@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>路由管理 · Zone LLM Gateway</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
+    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
+    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
+    line:'#1F2A3D', line2:'#263349',
+    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B',4:'#7C8BA5'}
+  },
+  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
+  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', pop:'0 12px 40px -12px rgba(0,0,0,.7)' }
+}}}
+</script>
+<style>
+  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes popIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
+  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .pop{animation:popIn .2s ease both}
+  .menu-item{transition:all .15s ease}
+  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
+  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
+  .btn{transition:all .15s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .cand{transition:box-shadow .15s ease, opacity .15s ease}
+  .cand.dragging{opacity:.4}
+  .cand.over{box-shadow:0 0 0 2px rgba(34,211,238,.4)}
+  .grip{cursor:grab}
+  .grip:active{cursor:grabbing}
+  .arrow{color:#64748B}
+</style>
+</head>
+<body class="bg-deep text-tx-1 antialiased">
+<div class="flex min-h-screen">
+  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
+    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center"><i class="fa-solid fa-bolt text-primary"></i></div>
+      <div><div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div><div class="text-[10px] text-tx-3 font-mono">GATEWAY</div></div>
+    </div>
+    <nav class="flex-1 py-3 text-[13px] text-tx-2">
+      <a href="dashboard.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
+      <a href="apps.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
+      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
+      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
+      <a href="routes.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
+      <a href="logs.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
+      <a href="stats.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
+      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
+      <a href="alerts.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-bell w-4 text-center"></i>告警与审计</a>
+    </nav>
+    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
+      <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div><span class="text-xs text-tx-2">admin</span></div>
+      <a href="login.html" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <main class="flex-1 min-w-0">
+    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
+      <div class="text-sm text-tx-2 flex items-center gap-2"><span>路由管理</span><span class="text-tx-3">/</span><span class="text-tx-1">Routes</span></div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
+        <button onclick="openAliasModal()" class="btn text-xs px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1"></i>新建别名</button>
+      </div>
+    </div>
+
+    <div class="p-7 space-y-5" id="routes"></div>
+  </main>
+</div>
+
+<!-- 新建路由别名弹层 -->
+<div id="aliasModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
+  <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[520px] p-6">
+    <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建路由别名</h3><button onclick="closeAliasModal()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="space-y-4 text-[13px]">
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>对外模型别名</span><span class="text-[10px] text-tx-3 font-mono">alias</span></label>
+        <input placeholder="如 gpt-4o-mini（下游以该名称调用）" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>路由名称</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
+        <input placeholder="如 文本主力链（默认跟随别名）" class="w-full bg-card border border-line rounded-lg px-3 py-2 text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>单请求最大切换</span><span class="text-[10px] text-tx-3 font-mono">max_failover</span></label>
+        <input value="3" class="w-[120px] bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
+        <p class="text-[11px] text-tx-3 mt-1">调用失败时单次请求最多尝试的候选数</p>
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>备注</span><span class="text-[10px] text-tx-3 font-mono">remark</span></label>
+        <input placeholder="用途说明" class="w-full bg-card border border-line rounded-lg px-3 py-2 placeholder-tx4 focus:outline-none focus:border-primary/60">
+      </div>
+      <p class="text-[11px] text-tx-3">创建后请进入「编辑链」添加候选（渠道×模型）并保存，否则该别名调用将返回 model_not_found。</p>
+    </div>
+    <div class="mt-6 flex justify-end gap-2.5">
+      <button onclick="closeAliasModal()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
+      <button onclick="closeAliasModal()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑抽屉 -->
+<div id="drawer" class="hidden fixed inset-0 z-40">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeDrawer()"></div>
+  <div class="pop absolute right-0 top-0 h-full w-[520px] bg-elevated border-l border-line2 shadow-pop p-6 overflow-y-auto">
+    <div class="flex items-center justify-between mb-1">
+      <h3 class="font-medium">编辑容灾链 · <span class="text-tx-1 text-[13px] font-medium" id="dName">文本主力链</span> <code class="text-primary font-mono text-sm" id="dAlias">glm-4-flash</code></h3>
+      <button onclick="closeDrawer()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <p class="text-[11px] text-tx-3 mb-5">拖拽候选调整优先级（上=先试）；保存后 5s 内热生效</p>
+    <div id="dTargets" class="space-y-2.5"></div>
+    <div class="mt-4 flex items-center justify-between text-xs">
+      <button class="btn text-tx-2 hover:text-primary border border-dashed border-line2 rounded-lg px-3 py-2 w-full"><i class="fa-solid fa-plus mr-1.5"></i>添加候选（渠道 × 模型）</button>
+    </div>
+    <div class="mt-5 grid grid-cols-2 gap-3 text-xs">
+      <div class="col-span-2">
+        <label class="flex items-baseline gap-1.5 text-tx-2 mb-1.5"><span>路由名称</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
+        <input value="文本主力链" class="w-full bg-card border border-line rounded-lg px-3 py-2 focus:outline-none focus:border-primary/60">
+        <p class="text-[11px] text-tx-3 mt-1">列表展示用，可随时修改；不影响下游调用（下游仍按别名调用）</p>
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-tx-2 mb-1.5"><span>单请求最大切换</span><span class="text-[10px] text-tx-3 font-mono">max_failover</span></label>
+        <input value="3" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-primary/60">
+        <p class="text-[11px] text-tx-3 mt-1">调用失败时单次请求最多尝试的候选数</p>
+      </div>
+      <div><label class="text-tx-2 block mb-1.5">备注</label><input value="文本主力" class="w-full bg-card border border-line rounded-lg px-3 py-2 focus:outline-none focus:border-primary/60"></div>
+    </div>
+    <div class="mt-6 flex justify-end gap-2.5">
+      <button onclick="closeDrawer()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
+      <button onclick="closeDrawer()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-floppy-disk mr-1.5"></i>保存（热生效）</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const routes = [
+  {alias:'glm-4-flash', name:'文本主力链', status:1, maxFailover:3, remark:'文本主力（对齐 LLM_PROVIDERS）',
+   chain:[
+     {code:'zhipu-01', model:'glm-4-flash', p:100, w:100, degraded:false},
+     {code:'siliconflow-01', model:'Qwen/Qwen2.5-7B-Instruct', p:200, w:100, degraded:true},
+     {code:'deepseek-01', model:'deepseek-chat', p:300, w:100, degraded:true}]},
+  {alias:'glm-4.1v-thinking-flash', name:'视觉链', status:1, maxFailover:2, remark:'视觉推理',
+   chain:[
+     {code:'zhipu-01', model:'glm-4.1v-thinking-flash', p:100, w:100, degraded:false},
+     {code:'zhipu-01', model:'glm-4v-flash', p:200, w:100, degraded:false}]},
+  {alias:'deepseek-chat', name:'DeepSeek 主力链', status:1, maxFailover:3, remark:'余额异常自动降级',
+   chain:[
+     {code:'deepseek-01', model:'deepseek-chat', p:100, w:100, degraded:false},
+     {code:'zhipu-01', model:'glm-4-flash', p:200, w:100, degraded:true}]},
+  {alias:'qwen2.5-7b', name:'Qwen 开源链', status:1, maxFailover:2, remark:'Qwen 开源',
+   chain:[{code:'siliconflow-01', model:'Qwen/Qwen2.5-7B-Instruct', p:100, w:100, degraded:false}]},
+];
+
+function chainHtml(chain, editable) {
+  return chain.map((t,i) => `
+    <div class="flex items-center gap-2 ${editable?'cand grip':'contents'}" ${editable?`draggable="true" ondragstart="dragStart(event)" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="drop(event)"`:''}>
+      ${editable?'<i class="fa-solid fa-grip-vertical text-tx-3 text-xs"></i>':''}
+      ${editable?'':(i>0?'<i class="fa-solid fa-arrow-right-long arrow text-xs"></i>':'')}
+      <span class="inline-flex items-center gap-1.5 bg-elevated border ${t.degraded?'border-warn/40':'border-line'} rounded-lg px-2.5 py-1.5 font-mono text-[11px]">
+        <span class="text-tx-3">${t.p}</span>
+        <span class="text-tx-1">${t.code}</span>
+        <span class="text-tx-3">/</span>
+        <span class="${t.degraded?'text-warn':'text-primary'}">${t.model}</span>
+        ${t.degraded?'<span class="text-[9px] px-1 rounded bg-warn/15 text-warn">DEGRADED</span>':''}
+      </span>
+      ${editable?`<span class="text-[10px] text-tx-3 font-mono">w${t.w}</span><button class="text-tx-3 hover:text-bad"><i class="fa-solid fa-xmark text-xs"></i></button>`:''}
+    </div>`).join('');
+}
+
+document.getElementById('routes').innerHTML = routes.map((r,i) => `
+  <div class="fade-up bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*60}ms">
+    <div class="px-5 py-3.5 flex items-center justify-between border-b border-line">
+      <div class="flex items-center gap-2.5">
+        <span class="text-sm font-semibold ${r.status?'text-tx-1':'text-tx-3'}">${r.name}</span>
+        <code class="text-xs font-mono px-2 py-0.5 rounded bg-elevated border border-line ${r.status?'text-primary':'text-tx-3'}">${r.alias}</code>
+        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-ok/40 text-ok">启用</span>
+        <span class="text-[11px] text-tx-3 font-mono">maxFailover=${r.maxFailover} · ${r.remark}</span>
+      </div>
+      <button class="btn text-xs px-3 py-1.5 rounded-lg border border-line2 text-tx-2 hover:text-primary" onclick="openDrawer('${r.alias}')"><i class="fa-solid fa-pen mr-1"></i>编辑链</button>
+    </div>
+    <div class="px-5 py-4 flex items-center flex-wrap gap-y-2">${chainHtml(r.chain, false)}</div>
+  </div>`).join('');
+
+function openDrawer(alias){
+  const r = routes.find(x => x.alias === alias);
+  document.getElementById('dAlias').textContent = r.alias;
+  document.getElementById('dName').textContent = r.name;
+  renderDrawer(r.chain);
+  document.getElementById('drawer').classList.remove('hidden');
+}
+let drawerChain = [];
+function renderDrawer(chain){ drawerChain = [...chain]; document.getElementById('dTargets').innerHTML = chainHtml(chain, true); }
+function closeDrawer(){ document.getElementById('drawer').classList.add('hidden'); }
+let dragIdx = null;
+function dragStart(e){ dragIdx = [...e.target.parentElement.children].indexOf(e.target.closest('.cand')); e.target.closest('.cand').classList.add('dragging'); }
+function dragOver(e){ const el = e.target.closest('.cand'); if (el) { e.preventDefault(); el.classList.add('over'); } }
+function dragLeave(e){ e.target.closest('.cand')?.classList.remove('over'); }
+function drop(e){
+  e.preventDefault();
+  const el = e.target.closest('.cand'); el?.classList.remove('over');
+  const to = [...el.parentElement.children].indexOf(el);
+  if (dragIdx === null || to === dragIdx) return;
+  const [moved] = drawerChain.splice(dragIdx, 1);
+  drawerChain.splice(to, 0, moved);
+  drawerChain.forEach((t,i) => t.p = (i+1)*100);
+  renderDrawer(drawerChain);
+}
+function openAliasModal(){ document.getElementById('aliasModal').classList.remove('hidden'); }
+function closeAliasModal(){ document.getElementById('aliasModal').classList.add('hidden'); }
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# test：独立 Redis db 隔离（15），数据库连接同 dev 库结构；未引 h2 前直连 MySQL
+server:
+  port: 8215
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/zone_llm_gateway?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: rootroot
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 15           # 测试隔离 db（总纲惯例）
+      connect-timeout: 2s    # 预设层拆除后显式声明（对齐模板基线）
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: 2s
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+  nacos:
+    config:
+      username: nacos
+      password: nacos-gw-2026   # test 字面回退值（同 dev）
+
+zone:
+  middleware:
+    web:
+      exception-advice-enabled: true
+      trace-filter-enabled: true
+    security:
+      sign:
+        enabled: true                  # 管理面签名鉴权链（api-sign-auth）：Zone-Access-Token 校验 + requireLogin 登录态 + nonce 防重放
+        secret: ${ZONE_SIGN_SECRET:zone-gw-sign-2026-dev}   # 双端共享密钥：前端 web/.env VITE_ZONE_SIGN_SECRET 同值（下发模型）；生产必须经根 .env 覆盖
+      token:
+        ttl: 2h                   # 管理面会话（suite-auth-migration：可吊销，替代 JWT 2h）
+        multi-device: false       # 管理员单端互斥：新登录踢掉全部旧令牌（强制下线语义）
+
+springdoc:
+  api-docs:
+    enabled: false
+knife4j:
+  enable: false

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.zone.llmgateway</groupId>
+        <artifactId>zone-llm-gateway-server</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>zone-llm-gateway-domain</artifactId>
+    <name>zone-llm-gateway-domain</name>
+    <description>领域层：充血实体/值对象/领域服务/事件/仓储接口/防腐网关接口（零框架依赖）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- 领域契约依赖：fastjson2（工作区 JSON 标准，UpstreamFrame.usage 载荷）与
+             reactor-core（上游防腐接口 Flux 签名，design D3）；均不在 ArchUnit 规则 1 禁用列表 -->
+        <dependency>
+            <groupId>com.alibaba.fastjson2</groupId>
+            <artifactId>fastjson2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+        </dependency>
+        <!-- 测试域依赖不进入主代码（ArchUnit 规则 1 只查主类） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Tooltip } from 'antd';
+import {
+  GaugeHigh, KeySolid, Server, Building, DiagramProject, ClockRotateLeft, ChartPie,
+  Terminal, Bell, RightFromBracket, Bolt,
+} from './Icons';
+import CommandPalette from './CommandPalette';
+import { useAuth } from '../stores/auth';
+import api from '../api/client';
+
+/** 全站壳：深色侧边栏（品牌光晕 + 分组导航）+ 白色毛玻璃顶栏 + ⌘K 命令面板（对齐 zone-api-gateway 风格） */
+export default function Shell() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { username, logout } = useAuth();
+  const [unread, setUnread] = useState(0);
+  const crumb = pathname.startsWith('/') ? pathname.slice(1) : pathname;
+  const titleMap: Record<string, string> = {
+    dashboard: 'Dashboard', apps: 'Apps', channels: 'Channels', providers: 'Providers', routes: 'Routes',
+    logs: 'Logs', stats: 'Stats', playground: 'Playground', alerts: 'Alerts & Audit',
+  };
+  const zhMap: Record<string, string> = {
+    dashboard: '总览', apps: '应用与密钥', channels: '渠道与模型', providers: '厂商管理', routes: '路由管理',
+    logs: '调用日志', stats: '用量统计', playground: 'Playground', alerts: '告警与审计',
+  };
+
+  // 分组导航（对齐 OpenRouter/Portkey 的信息架构：总览 / 资源管理 / 可观测）
+  const groups: Array<{ group: string; items: Array<{ to: string; icon: JSX.Element; label: string }> }> = [
+    { group: '', items: [{ to: '/dashboard', icon: <GaugeHigh />, label: '总览' }] },
+    {
+      group: '资源管理',
+      items: [
+        { to: '/apps', icon: <KeySolid />, label: '应用与密钥' },
+        { to: '/channels', icon: <Server />, label: '渠道与模型' },
+        { to: '/providers', icon: <Building />, label: '厂商管理' },
+        { to: '/routes', icon: <DiagramProject />, label: '路由管理' },
+      ],
+    },
+    {
+      group: '可观测',
+      items: [
+        { to: '/logs', icon: <ClockRotateLeft />, label: '调用日志' },
+        { to: '/stats', icon: <ChartPie />, label: '用量统计' },
+        { to: '/playground', icon: <Terminal />, label: 'Playground' },
+        { to: '/alerts', icon: <Bell />, label: '告警与审计' },
+      ],
+    },
+  ];
+
+  // 告警红点：真实未读数（30s 轮询 + 路由变化刷新）
+  useEffect(() => {
+    let alive = true;
+    const pull = () => api<{ unread: number }>('POST', '/notifications/page', { limit: 1 })
+      .then((d) => { if (alive) setUnread(d.unread); })
+      .catch(() => { /* 静默 */ });
+    pull();
+    const t = setInterval(pull, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [pathname]);
+
+  return (
+    <div style={{ minHeight: '100vh' }}>
+      <aside
+        style={{
+          width: 220, flexShrink: 0, position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: 30,
+          background: 'var(--sidebar)',
+          backgroundImage: 'radial-gradient(1200px 500px at -200px -200px, rgba(79,70,229,.28), transparent 60%)',
+          display: 'flex', flexDirection: 'column', color: '#CBD5E1',
+        }}
+      >
+        <div className="fade-up" style={{ padding: '20px 20px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{
+            width: 40, height: 40, borderRadius: 12, flex: 'none', display: 'grid', placeItems: 'center',
+            background: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
+            boxShadow: '0 4px 14px rgba(79,70,229,.45)',
+          }}><Bolt /></div>
+          <div>
+            <div style={{ color: '#fff', fontWeight: 700, fontSize: 15, lineHeight: '18px', letterSpacing: '.2px' }}>
+              Zone <span style={{ color: '#A5B4FC' }}>LLM</span>
+            </div>
+            <div className="mono" style={{ fontSize: 10, color: '#64748B', letterSpacing: 1 }}>GATEWAY</div>
+          </div>
+        </div>
+        <nav style={{ flex: 1, paddingTop: 2, overflowY: 'auto' }} className="fade-up">
+          {groups.map((g) => (
+            <div key={g.group || '_root'}>
+              {g.group && (
+                <div style={{ fontSize: 11, color: '#64748B', letterSpacing: 2, fontWeight: 600, padding: '14px 20px 6px' }}>
+                  {g.group}
+                </div>
+              )}
+              {g.items.map((it) => (
+                <NavLink
+                  key={it.to}
+                  to={it.to}
+                  className={`menu-item${pathname === it.to ? ' active' : ''}${it.to === '/alerts' && unread > 0 ? ' unread-dot' : ''}`}
+                >
+                  {it.icon}
+                  {it.label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div style={{ padding: '14px 16px 16px', borderTop: '1px solid rgba(148,163,184,.12)' }}>
+          <div
+            onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#94A3B8', cursor: 'pointer',
+              background: 'rgba(148,163,184,.08)', border: '1px solid rgba(148,163,184,.14)',
+              borderRadius: 10, padding: '8px 12px', marginBottom: 12,
+            }}
+            title="全局搜索（⌘K）"
+          >
+            <i className="fa-solid fa-magnifying-glass" style={{ fontSize: 11 }} />
+            <span style={{ flex: 1 }}>搜索或跳转…</span>
+            <kbd className="mono" style={{ fontSize: 10, color: '#A5B4FC', background: 'rgba(148,163,184,.12)', borderRadius: 5, padding: '1px 6px' }}>⌘K</kbd>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{
+              width: 34, height: 34, borderRadius: '50%', flex: 'none', display: 'grid', placeItems: 'center',
+              background: 'linear-gradient(135deg, #6366F1, #8B5CF6)', color: '#fff', fontSize: 13, fontWeight: 600,
+            }}>{(username || 'A').charAt(0).toUpperCase()}</div>
+            <div style={{ flex: 1, lineHeight: 1.3 }}>
+              <b style={{ display: 'block', color: '#E2E8F0', fontSize: 13 }}>{username || 'admin'}</b>
+              <span style={{ fontSize: 11, color: '#64748B' }}>管理员</span>
+            </div>
+            <Tooltip title="退出登录">
+              <a onClick={async () => { try { await api('POST', '/auth/logout'); } catch { /* 已失效也继续清理 */ } logout(); navigate('/login'); }} style={{ color: '#64748B', padding: 6, borderRadius: 8, transition: '.16s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = '#F43F5E'; e.currentTarget.style.background = 'rgba(244,63,94,.12)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = '#64748B'; e.currentTarget.style.background = 'none'; }}>
+                <RightFromBracket />
+              </a>
+            </Tooltip>
+          </div>
+        </div>
+      </aside>
+
+      <main style={{ marginLeft: 220, minWidth: 0, paddingTop: 64 }}>
+        <div style={{
+          height: 64, position: 'fixed', top: 0, left: 220, right: 0, zIndex: 20,
+          background: 'rgba(255,255,255,.85)', backdropFilter: 'blur(12px)',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 28px',
+        }}>
+          <div style={{ lineHeight: 1.25 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '.2px', color: 'var(--text-primary)' }}>{zhMap[crumb] || crumb}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: -2 }}>{titleMap[crumb] || ''}</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="env-pill">dev</span>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>server :8215</span>
+          </div>
+        </div>
+        <div style={{ padding: '24px 28px 40px' }} className="fade-up">
+          <Outlet />
+        </div>
+      </main>
+
+      <CommandPalette />
+    </div>
+  );
+}

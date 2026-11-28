@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>应用与密钥 · Zone LLM Gateway</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
+    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
+    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
+    line:'#1F2A3D', line2:'#263349',
+    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B',4:'#7C8BA5'}
+  },
+  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
+  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', pop:'0 12px 40px -12px rgba(0,0,0,.7)', glow:'0 0 0 1px rgba(34,211,238,.25), 0 8px 32px -8px rgba(34,211,238,.35)' }
+}}}
+</script>
+<style>
+  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes popIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
+  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .pop{animation:popIn .2s ease both}
+  .menu-item{transition:all .15s ease}
+  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
+  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
+  .btn{transition:all .15s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .quota-bar{height:6px;border-radius:4px;background:#1B2437;overflow:hidden}
+  .quota-fill{height:100%;border-radius:4px;transition:width .3s ease}
+  .switch{width:34px;height:18px;border-radius:10px;position:relative;cursor:pointer;transition:background .15s ease}
+  .switch .knob{position:absolute;top:2px;width:14px;height:14px;border-radius:50%;transition:left .15s ease}
+</style>
+</head>
+<body class="bg-deep text-tx-1 antialiased">
+<div class="flex min-h-screen">
+  <!-- 侧边栏 -->
+  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
+    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center"><i class="fa-solid fa-bolt text-primary"></i></div>
+      <div><div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div><div class="text-[10px] text-tx-3 font-mono">GATEWAY</div></div>
+    </div>
+    <nav class="flex-1 py-3 text-[13px] text-tx-2">
+      <a href="dashboard.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
+      <a href="apps.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
+      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
+      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
+      <a href="routes.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
+      <a href="logs.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
+      <a href="stats.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
+      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
+      <a href="alerts.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-bell w-4 text-center"></i>告警与审计</a>
+    </nav>
+    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
+      <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div><span class="text-xs text-tx-2">admin</span></div>
+      <a href="login.html" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <main class="flex-1 min-w-0">
+    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
+      <div class="text-sm text-tx-2 flex items-center gap-2"><span>应用与密钥</span><span class="text-tx-3">/</span><span class="text-tx-1">Apps</span></div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
+        <span class="text-[11px] font-mono text-tx-3">2 应用 · 3 密钥</span>
+      </div>
+    </div>
+
+    <div class="p-7 space-y-5">
+      <!-- 操作条 -->
+      <div class="fade-up flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <button onclick="openCreate()" class="btn bg-primary/15 border border-primary/40 text-primary text-[13px] rounded-lg px-3.5 py-2 hover:bg-primary/25"><i class="fa-solid fa-plus mr-1.5"></i>新建应用</button>
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-tx-3 text-xs"></i>
+            <input placeholder="搜索应用 / 编码" class="bg-elevated border border-line rounded-lg text-[13px] pl-8 pr-3 py-2 w-56 placeholder-tx4 focus:outline-none focus:border-primary/60 transition-colors">
+          </div>
+        </div>
+        <span class="text-[11px] text-tx-3 font-mono"><i class="fa-solid fa-shield-halved text-ok mr-1.5"></i>密钥仅签发时展示一次明文</span>
+      </div>
+
+      <!-- 应用列表 -->
+      <div class="space-y-4" id="apps"></div>
+    </div>
+  </main>
+</div>
+
+<!-- 新建应用弹层 -->
+<div id="createModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
+  <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[520px] p-6">
+    <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建应用</h3><button onclick="closeCreate()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="space-y-4 text-[13px]">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>应用编码</span><span class="text-[10px] text-tx-3 font-mono">app_code</span></label>
+          <input id="c_code" placeholder="my-app" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
+        </div>
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>名称</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
+          <input id="c_name" placeholder="我的应用" class="w-full bg-card border border-line rounded-lg px-3 py-2 placeholder-tx4 focus:outline-none focus:border-primary/60">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>限流 QPM</span><span class="text-[10px] text-tx-3 font-mono">qpm_limit</span></label>
+          <input id="c_qpm" value="60" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
+          <p class="text-[11px] text-tx-3 mt-1">每分钟最大请求数</p>
+        </div>
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>并发上限</span><span class="text-[10px] text-tx-3 font-mono">concurrency_limit</span></label>
+          <input id="c_conc" value="10" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
+          <p class="text-[11px] text-tx-3 mt-1">同时处理的最大请求数</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>日 Token 配额</span><span class="text-[10px] text-tx-3 font-mono">daily_token_quota</span></label>
+          <input id="c_daily" value="1000000" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
+          <p class="text-[11px] text-tx-3 mt-1">0 = 不限</p>
+        </div>
+        <div>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>月 Token 配额</span><span class="text-[10px] text-tx-3 font-mono">monthly_token_quota</span></label>
+          <input id="c_mon" value="0" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
+          <p class="text-[11px] text-tx-3 mt-1">0 = 不限</p>
+        </div>
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>备注</span><span class="text-[10px] text-tx-3 font-mono">remark</span></label>
+        <input id="c_remark" placeholder="用途说明" class="w-full bg-card border border-line rounded-lg px-3 py-2 placeholder-tx4 focus:outline-none focus:border-primary/60">
+      </div>
+    </div>
+    <div class="mt-6 flex justify-end gap-2.5">
+      <button onclick="closeCreate()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
+      <button onclick="closeCreate()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 签发密钥弹层（表单：密钥名必填 + 路由链路可选绑定 → 一次性明文） -->
+<div id="issueModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
+  <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[460px] p-6">
+    <div class="flex items-center justify-between mb-4"><h3 class="font-medium">签发密钥 · <span class="text-primary font-mono text-sm" id="issueApp"></span></h3><button onclick="closeIssue()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
+    <div id="issueForm" class="space-y-4 text-[13px]">
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>密钥名</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
+        <input id="issueName" placeholder="如：客服机器人-生产" class="w-full bg-card border border-line rounded-lg px-3 py-2 text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
+        <p class="text-[11px] text-tx-3 mt-1">建议以「人名 / 用途」命名，便于审计追溯</p>
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>路由链路</span><span class="text-[10px] text-tx-3 font-mono">route_id</span></label>
+        <select id="issueRoute" class="w-full bg-card border border-line rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-primary/60">
+          <option value="-1">跟随应用默认（暂不绑定）</option>
+          <option value="1">文本主力链（glm-4-flash）</option>
+          <option value="2">视觉链（glm-4.1v-thinking-flash）</option>
+          <option value="3">DeepSeek 主力链（deepseek-chat）</option>
+        </select>
+        <p class="text-[11px] text-tx-3 mt-1">该密钥的调用优先走此链路（覆盖应用默认）；不选则跟随应用默认，签发后可在密钥工作台「改绑」</p>
+      </div>
+      <p class="text-[11px] text-tx-3">签发后明文仅展示一次。</p>
+    </div>
+    <div id="issuePlain" class="hidden">
+      <p class="text-xs text-bad bg-bad/10 border border-bad/30 rounded-lg px-3 py-2 mb-4"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>明文仅此一次展示，关闭后无法再查看——请立即复制保存。</p>
+      <div class="flex items-center gap-2 bg-card border border-line rounded-lg px-3 py-3">
+        <i class="fa-solid fa-key text-warn"></i>
+        <code id="plainKey" class="flex-1 font-mono text-xs text-tx-1 select-all">sk-llm-51ff6a3b2c9d8e0f1a2b3c4d5e6f7a8b</code>
+        <button onclick="copyKey(this)" class="btn text-[11px] px-2.5 py-1.5 rounded-md bg-primary/15 border border-primary/40 text-primary"><i class="fa-regular fa-copy mr-1"></i>复制</button>
+      </div>
+    </div>
+    <div class="mt-5 flex justify-end gap-2.5">
+      <button id="issueCancelBtn" onclick="closeIssue()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
+      <button id="issueSubmitBtn" onclick="submitIssue()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25">签发</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openCreate(){ document.getElementById('createModal').classList.remove('hidden'); }
+function closeCreate(){ document.getElementById('createModal').classList.add('hidden'); }
+function openIssue(app){ document.getElementById('issueApp').textContent = app; document.getElementById('issueForm').classList.remove('hidden'); document.getElementById('issuePlain').classList.add('hidden'); document.getElementById('issueName').value=''; document.getElementById('issueRoute').value='-1'; document.getElementById('issueSubmitBtn').classList.remove('hidden'); document.getElementById('issueCancelBtn').textContent='取消'; document.getElementById('issueModal').classList.remove('hidden'); }
+function closeIssue(){ document.getElementById('issueModal').classList.add('hidden'); }
+function submitIssue(){
+  const name = document.getElementById('issueName').value.trim();
+  if (!name) { document.getElementById('issueName').focus(); document.getElementById('issueName').style.borderColor='rgba(248,113,113,.6)'; return; }
+  // 原型演示：表单 → 一次性明文
+  document.getElementById('issueForm').classList.add('hidden');
+  document.getElementById('issuePlain').classList.remove('hidden');
+  document.getElementById('issueSubmitBtn').classList.add('hidden');
+  document.getElementById('issueCancelBtn').textContent='我已保存，关闭';
+}
+function copyKey(btn){ navigator.clipboard && navigator.clipboard.writeText(document.getElementById('plainKey').textContent); btn.innerHTML='<i class="fa-solid fa-check mr-1"></i>已复制'; setTimeout(()=>btn.innerHTML='<i class="fa-regular fa-copy mr-1"></i>复制',1200); }
+function toggleKey(btn){ btn.checked=false; openIssue(btn.dataset.app); }
+
+const apps = [
+  {code:'demo-app', name:'示例应用', status:1, qpm:60, conc:10, daily:1000000, usedDay:26, mon:0, remark:'接入演示',
+   keys:[{name:'default', display:'sk-llm-51ff6…f9ea', status:1, lastUsed:'07:08', created:'2026-11-13'},
+         {name:'smoke',  display:'sk-llm-0fdab…6bd3', status:1, lastUsed:'07:11', created:'2026-11-13'}]},
+  {code:'playground', name:'Playground 调试台', status:1, qpm:60, conc:10, daily:0, usedDay:9, mon:0, remark:'控制台内置调试（内部虚拟应用）',
+   keys:[{name:'internal', display:'内部调用 · 无密钥', status:-1, lastUsed:'—', created:'2026-11-13'}]},
+];
+const quotaColor = (p) => p >= 80 ? 'bg-bad' : p >= 50 ? 'bg-warn' : 'bg-ok';
+document.getElementById('apps').innerHTML = apps.map((a,i) => {
+  const p = a.daily > 0 ? Math.min(100, a.usedDay / a.daily * 100) : 0;
+  return `
+  <div class="fade-up bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*60}ms">
+    <div class="px-5 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-10 h-10 rounded-lg bg-elevated border border-line grid place-items-center flex-none"><i class="fa-solid fa-cube text-primary"></i></div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5">
+            <span class="font-medium text-sm">${a.name}</span>
+            <code class="text-[10px] font-mono text-tx-3 bg-elevated border border-line rounded px-1.5 py-0.5">${a.code}</code>
+            <span class="badge ${a.status?'border-ok/40 text-ok':'border-tx-3/40 text-tx-3'}" style="font-size:10px;padding:1px 8px;border-radius:6px;border:1px solid">${a.status?'启用':'停用'}</span>
+          </div>
+          <div class="text-[11px] text-tx-3 mt-1 font-mono">QPM ${a.qpm} · 并发 ${a.conc}${a.remark?' · '+a.remark:''}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button onclick="openIssue('${a.code}')" class="btn text-xs px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1"></i>签发密钥</button>
+        <button class="btn text-xs px-3 py-1.5 rounded-lg border border-line2 text-tx-2 hover:text-tx-1"><i class="fa-solid fa-code mr-1"></i>接入示例</button>
+        <label class="switch ${a.status?'bg-primary/80':'bg-line2'}" data-app="${a.code}" onclick="toggleKey(this)">
+          <span class="knob bg-white" style="left:${a.status?'18px':'2px'}"></span>
+        </label>
+      </div>
+    </div>
+    <div class="px-5 pb-4 grid grid-cols-2 gap-5">
+      <div>
+        <div class="flex items-center justify-between text-[11px] text-tx-3 mb-1.5 font-mono">
+          <span>日配额 ${a.daily>0 ? a.usedDay.toLocaleString()+' / '+a.daily.toLocaleString() : a.usedDay+'（不限）'}</span>
+          <span class="${p>=80?'text-bad':'text-tx-3'}">${a.daily>0?p.toFixed(1)+'%':'∞'}</span>
+        </div>
+        <div class="quota-bar"><div class="quota-fill ${quotaColor(p)}" style="width:${p}%"></div></div>
+      </div>
+      <div class="text-[11px] text-tx-3 font-mono self-end">月配额 ${a.mon>0?a.mon.toLocaleString():'不限'} · 今日已用 <span class="text-tx-1">${a.usedDay}</span> tokens</div>
+    </div>
+    <div class="border-t border-line">
+      <table class="w-full text-xs">
+        <thead class="text-tx-3 text-[10px] font-mono bg-surface/60"><tr><th class="text-left px-5 py-2 font-normal">密钥名</th><th class="text-left font-normal">密钥（掩码）</th><th class="text-left font-normal">状态</th><th class="text-left font-normal">最近使用</th><th class="text-left font-normal">签发</th><th class="text-right font-normal pr-5">操作</th></tr></thead>
+        <tbody class="divide-y divide-line/60 font-mono">
+          ${a.keys.map(k => `
+          <tr class="hover:bg-elevated/40">
+            <td class="px-5 py-2.5 text-tx-1">${k.name}</td>
+            <td class="text-tx-2">${k.display}</td>
+            <td>${k.status===1?'<span class="text-ok">启用</span>':k.status===0?'<span class="text-bad">禁用</span>':'<span class="text-tx-3">—</span>'}</td>
+            <td class="text-tx-3">${k.lastUsed}</td>
+            <td class="text-tx-3">${k.created}</td>
+            <td class="text-right pr-5 space-x-3">
+              ${k.status>=0?`<button class="text-tx-2 hover:${k.status?'text-bad':'text-ok'} transition-colors">${k.status?'禁用':'启用'}</button><button class="text-tx-2 hover:text-bad transition-colors">删除</button>`:'<span class="text-tx-3">—</span>'}
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}).join('');
+</script>
+</body>
+</html>

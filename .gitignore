@@ -1,0 +1,29 @@
+# --- Java/Maven ---
+server/*/target/
+*.class
+*.jar
+!**/maven-wrapper.jar
+
+# --- Node/Vite ---
+web/node_modules/
+web/dist/
+*.local
+
+# --- 日志 ---
+logs/
+*.log
+
+# --- 敏感信息（总纲第七节：密钥/凭据不入库）---
+.env
+web/.env
+.env.*
+!.env.example
+!web/.env.example
+
+# --- IDE / 工具状态 ---
+.idea/
+.trae/
+.zcode/
+.vscode/
+.DS_Store
+*.iml

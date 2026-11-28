@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.zone.llmgateway</groupId>
+        <artifactId>zone-llm-gateway-server</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>zone-llm-gateway-bootstrap</artifactId>
+    <name>zone-llm-gateway-bootstrap</name>
+    <description>装配层（组合根）：唯一启动入口、多环境配置、@MapperScan、ArchUnit 守护</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.zone.llmgateway</groupId>
+            <artifactId>zone-llm-gateway-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zone.llmgateway</groupId>
+            <artifactId>zone-llm-gateway-service</artifactId>
+        </dependency>
+        <!-- 依赖倒置的运行期装配：显式聚合 infrastructure -->
+        <dependency>
+            <groupId>com.zone.llmgateway</groupId>
+            <artifactId>zone-llm-gateway-infrastructure</artifactId>
+        </dependency>
+        <!-- 全量套件坐标只落一处；suite 是 pom 聚合坐标，必须 type=pom -->
+        <dependency>
+            <groupId>com.zone.middleware</groupId>
+            <artifactId>zone-middleware-suite</artifactId>
+            <type>pom</type>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- ArchUnit 六条分层守护（DddLayerRulesTest） -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>com.zone.llmgateway.bootstrap.GatewayApplication</mainClass>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>repackage</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

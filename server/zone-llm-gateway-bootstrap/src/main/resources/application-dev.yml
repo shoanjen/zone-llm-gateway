@@ -1,0 +1,62 @@
+# dev：直连共享 MySQL 独立库 + Redis db4；Knife4j 开启
+server:
+  port: 8215
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/zone_llm_gateway?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: rootroot
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 30      # 200 并发 SSE 下鉴权/计量共用（NFR-02）
+      minimum-idle: 10
+      connection-timeout: 5000
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 4            # db4（总纲登记），key 前缀 lg:
+      connect-timeout: 2s    # 二方包 v1.66/v1.67 预设层拆除：原 LOCAL 预设值显式声明（对齐模板 dev 基线）
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 8      # 池需显式配置方启用（commons-pool2 已随 zone-middleware-redis 传入）
+          max-idle: 8
+          min-idle: 0
+          max-wait: 2s
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1      # 存量 13 表由 V1__init_schema.sql 承载，存量库仅标记基线不执行 DDL
+    locations: classpath:db/migration
+  nacos:
+    config:
+      username: nacos
+      password: nacos-gw-2026   # dev 字面回退值（=根 .env NACOS_PASSWORD，容器 llmgw-nacos 初始化凭据）；Nacos 不可用时 optional 导入跳过、本地兜底生效
+
+# zone 行为键（去方言化：连接/池一律官方键）
+zone:
+  middleware:
+    web:
+      exception-advice-enabled: true   # 全局异常处理：ZoneBusinessException 原码透传 / 校验异常 BIZ-4001 / 兜底 SYS-9999
+      trace-filter-enabled: true       # Trace Filter：Zone-Trace-Id 透传/生成、reqId、出口清理、响应头回写
+    security:
+      sign:
+        enabled: true                  # 管理面签名鉴权链（api-sign-auth）：Zone-Access-Token 校验 + requireLogin 登录态 + nonce 防重放
+        secret: ${ZONE_SIGN_SECRET:zone-gw-sign-2026-dev}   # 双端共享密钥：前端 web/.env VITE_ZONE_SIGN_SECRET 同值（下发模型）；生产必须经根 .env 覆盖
+      token:
+        ttl: 2h                   # 管理面会话（suite-auth-migration：可吊销，替代 JWT 2h）
+        multi-device: false       # 管理员单端互斥：新登录踢掉全部旧令牌（强制下线语义）
+    # log 模块无 enabled 开关（EnvironmentPostProcessor 早期常开）：zone.middleware.log.enabled 为无效键，2026-11-28 对齐批次移除
+
+# Knife4j：仅 dev 开启（basic 认证，口令勿用默认值对外部署）
+springdoc:
+  api-docs:
+    enabled: true
+knife4j:
+  enable: true
+  basic:
+    enable: true
+    username: admin
+    password: zgGw-2026-Doc

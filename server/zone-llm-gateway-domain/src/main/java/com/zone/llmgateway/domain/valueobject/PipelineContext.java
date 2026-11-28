@@ -1,0 +1,29 @@
+package com.zone.llmgateway.domain.valueobject;
+
+import com.zone.llmgateway.domain.entity.App;
+import lombok.Builder;
+import lombok.Value;
+
+/**
+ * 数据面管道执行上下文（不可变值对象）：认证产出、管道与计量共读。
+ * 管道解析态（请求摘要/路由来源）随 PipelineCall 承载，不在此处。
+ */
+@Value
+@Builder
+public class PipelineContext {
+
+    String traceId;
+    App app;
+    /** 内部调用（Playground）为空 */
+    Long apiKeyId;
+    /** API Key 绑定的路由覆盖（NULL=跟随应用默认），认证时带入 */
+    Long apiKeyRouteId;
+    String clientIp;
+    /** 对外模型别名 */
+    String alias;
+    long startTimeMs;
+
+    public long elapsedMs() {
+        return System.currentTimeMillis() - startTimeMs;
+    }
+}

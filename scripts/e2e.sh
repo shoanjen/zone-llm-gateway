@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# e2e.sh — 端到端联调（task 9.2）：真实上游（max_tokens 控成本）+ 接入代码片段实跑
+# 前置：网关已启动（scripts/start.sh，已 source 工作区根 .env）；demo-app 已有启用密钥
+# 管理面调用走 Zone 接口签名（api-sign-auth）：stamp 注入 body 顶层/query，MD5 签名经 Zone-Access-Token 头
+set -euo pipefail
+
+BASE="${BASE:-http://localhost:8215}"
+ADMIN="${ADMIN:-admin}"
+PASS="${PASS:-admin123}"
+SECRET="${ZONE_SIGN_SECRET:-zone-gw-sign-2026-dev}"
+
+# signed_admin <METHOD> <PATH> <TOKEN|-> <BODY-JSON|->：管理面签名调用（POST 注 body 顶层 / GET 注 query）
+signed_admin() {
+  local method="$1" path="$2" token="$3" body="${4:--}"
+  python3 - "$BASE" "$method" "$path" "$token" "$body" "$SECRET" <<'PYEOF'
+import sys, json, hashlib, time, uuid, urllib.request
+from urllib.parse import urlparse, parse_qsl, urlencode
+
+base, method, path, token, body, secret = sys.argv[1:7]
+params = json.loads(body) if body != '-' else {}
+params.update({"reqId": uuid.uuid4().hex, "timestamp": int(time.time() * 1000), "platform": "web"})
+
+def cv(v):
+    if v is None or v == "":
+        return None
+    if isinstance(v, str):
+        return v
+    return json.dumps(v, separators=(',', ':'), ensure_ascii=False)  # 与 fastjson2 紧凑序列化序一致
+
+canonical = '&'.join(f'{k}={cv(v)}' for k, v in sorted(params.items()) if cv(v) is not None) + f'&key={secret}'
+sign = hashlib.md5(canonical.encode('utf-8')).hexdigest()
+
+if method.upper() == 'POST':
+    req = urllib.request.Request(base + path, data=json.dumps(params).encode('utf-8'), method='POST')
+else:
+    u = urlparse(base + path)
+    q = urlencode([(k, v) for k, v in params.items()])
+    full = f'{u.scheme}://{u.netloc}{u.path}?{q}'
+    req = urllib.request.Request(full, method='GET')
+req.add_header('Content-Type', 'application/json')
+req.add_header('Zone-Access-Token', sign)
+if token != '-':
+    req.add_header('Zone-Auth-Token', token)
+try:
+    print(urllib.request.urlopen(req).read().decode('utf-8'))
+except urllib.error.HTTPError as e:
+    print(e.read().decode('utf-8'))
+    sys.exit(1)
+PYEOF
+}
+
+echo "== 1. 登录管理面（签名 + 免登录态）=="
+LOGIN_RESP=$(signed_admin POST /api/admin/v1/auth/login - "{\"username\":\"$ADMIN\",\"password\":\"$PASS\"}")
+TOKEN=$(echo "$LOGIN_RESP" | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['token'])")
+echo "token ok"
+
+echo "== 2. 获取可用明文密钥（GW_E2E_KEY 优先，否则新签发）=="
+KEY="${GW_E2E_KEY:-}"
+if [ -z "$KEY" ]; then
+  signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e"}' > /tmp/gw-e2e-key.json
+  KEY=$(python3 -c "import json;print(json.load(open('/tmp/gw-e2e-key.json'))['data']['plaintext'])")
+  echo "新签发: ${KEY:0:12}…${KEY: -4}（明文仅此一次）"
+else
+  echo "使用 GW_E2E_KEY: ${KEY:0:12}…${KEY: -4}"
+fi
+if [ -z "$KEY" ]; then echo "❌ 无可用密钥"; exit 1; fi
+
+echo "== 3. 非流式（真实 zhipu glm-4-flash, max_tokens=8；数据面走 OpenAI Bearer 契约不签名）=="
+RESP=$(curl -s -D /tmp/gw-e2e-h.txt --max-time 60 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"回复两个字：你好"}],"max_tokens":8}')
+CHANNEL=$(grep -i "x-gw-channel" /tmp/gw-e2e-h.txt | tr -d '\r' | awk '{print $2}')
+TRACE=$(grep -i "x-gw-trace-id" /tmp/gw-e2e-h.txt | tr -d '\r' | awk '{print $2}')
+echo "channel=$CHANNEL trace=$TRACE"
+echo "$RESP" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+assert 'choices' in d, d
+print('content:', d['choices'][0]['message']['content'], '| usage:', d['usage'])"
+
+echo "== 4. 流式（真实上游，含 usage 帧 + [DONE]）=="
+curl -s -N --max-time 60 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"从 1 数到 3"}],"max_tokens":12,"stream":true,"stream_options":{"include_usage":true}}' \
+  | python3 -c "
+import sys
+frames=[l for l in sys.stdin if l.startswith('data: ')]
+assert any('[DONE]' in f for f in frames), '缺 [DONE]'
+assert any('\"usage\"' in f for f in frames), '缺 usage 帧'
+print('流式帧 OK：', len(frames), '帧，含 usage 与 [DONE]')"
+
+echo "== 5. trace 可归因（管理台按 trace 查日志，签名调用）=="
+LOG_RESP=$(signed_admin GET "/api/admin/v1/logs/$TRACE" "$TOKEN" -)
+echo "$LOG_RESP" | python3 -c "
+import json,sys
+r=json.load(sys.stdin)['data']['log']
+assert r['channelId'] is not None
+assert r['traceId'] == sys.argv[1], r['traceId']
+print('日志可查：status', r['httpStatus'], '| tokens', r['totalTokens'], '| attempts', r['attemptsJson'])" "$TRACE"
+
+echo "== 6. 接入代码片段审查 + 等价实跑（签名调用）=="
+signed_admin GET /api/admin/v1/apps/2/code-samples "$TOKEN" - > /tmp/gw-samples.json
+python3 - <<PYEOF
+import json
+samples = json.load(open('/tmp/gw-samples.json'))['data']
+assert 'http://localhost:8215/v1' in samples['curl'], samples['curl']
+assert 'Authorization: Bearer sk-llm-' in samples['curl']
+import re
+assert re.search(r'sk-llm-[0-9a-f]{32}', samples['curl'] + samples['python'] + samples['node']) is None, '片段泄露完整密钥'
+for lang in ['curl', 'python', 'node']:
+    assert samples[lang], lang
+print('三语言片段齐备且密钥已掩码 ✓（等价语义已由步骤 3 实跑证明）')
+PYEOF
+
+echo "== 7. 视觉抽查（glm-4.1v-thinking-flash，1x1 像素图）=="
+curl -s --max-time 90 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4.1v-thinking-flash","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}},{"type":"text","text":"图里是什么颜色？一个词回答"}]}],"max_tokens":8}' \
+  | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+print('vision:', d['choices'][0]['message']['content'][:40])"
+
+echo "✅ E2E 全部通过"

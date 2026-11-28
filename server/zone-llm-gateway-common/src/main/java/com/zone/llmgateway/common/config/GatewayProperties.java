@@ -1,0 +1,100 @@
+package com.zone.llmgateway.common.config;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * 治理参数（对齐 docs/02 §11 application.yml）。
+ */
+@Data
+@ConfigurationProperties(prefix = "llm-gateway")
+public class GatewayProperties {
+
+    private DataPlane dataPlane = new DataPlane();
+    private Admin admin = new Admin();
+    private Cors cors = new Cors();
+    private Failover failover = new Failover();
+    private RateLimit ratelimit = new RateLimit();
+    private Metering metering = new Metering();
+    private Alert alert = new Alert();
+    private Playground playground = new Playground();
+    /**
+     * 工作区根 .env 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
+     */
+    private String envFile = "";
+
+    @Data
+    public static class DataPlane {
+        private String pathPrefix = "/v1";
+        private boolean logSummary = true;
+        private int summaryMaxBytes = 2048;
+    }
+
+    @Data
+    public static class Admin {
+        private String pathPrefix = "/api/admin/v1";   // 版本化（Controller 路径规范第 3 条）
+    }
+
+    @Data
+    public static class Cors {
+        /**
+         * 管理面 CORS 白名单兜底默认值（Nacos zone-llm-gateway.json 动态覆盖，免重启热更；
+         * 运行期白名单经 domain CorsPolicyProvider 供 web CorsFilter 读取，见 NacosCorsPolicyHolder）
+         */
+        private java.util.List<String> allowedOrigins = java.util.List.of(
+                "http://localhost:5209", "http://127.0.0.1:5209",
+                "http://localhost:5210", "http://127.0.0.1:5210");
+    }
+
+    @Data
+    public static class Failover {
+        private int maxCandidates = 3;
+        private int connectTimeoutMs = 5000;
+        private int responseTimeoutMs = 120000;
+        /**
+         * 渠道失败拉黑 TTL（秒）
+         */
+        private int blacklistTtlSec = 60;
+        /**
+         * 402 连续 N 次触发长拉黑
+         */
+        private int balanceFailThreshold = 3;
+        private int balanceFailBlacklistSec = 600;
+        /**
+         * 1min 窗口失败率阈值（滑动窗口熔断）
+         */
+        private double healthFailRate = 0.5;
+        private int healthMinSamples = 5;
+        /**
+         * 流式相邻两帧（含首帧）最大间隔 ms
+         */
+        private int streamIdleTimeoutMs = 30000;
+    }
+
+    @Data
+    public static class RateLimit {
+        private int defaultQpm = 60;
+        private int defaultConcurrency = 10;
+    }
+
+    @Data
+    public static class Metering {
+        private boolean estimateFallback = true;
+        private int logRetentionDays = 90;
+        private int batchSize = 100;
+        private long flushIntervalMs = 1000;
+    }
+
+    @Data
+    public static class Alert {
+        private long evalIntervalMs = 30000;
+        private int dedupeTtlSec = 600;
+        private double errorRateThreshold = 0.5;
+        private double quotaUsageRatio = 0.8;
+    }
+
+    @Data
+    public static class Playground {
+        private String appCode = "playground";
+    }
+}

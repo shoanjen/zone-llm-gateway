@@ -1,0 +1,39 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import Shell from './components/Shell';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import Apps from './pages/Apps';
+import Channels from './pages/Channels';
+import Providers from './pages/Providers';
+import RoutePages from './pages/Routes';
+import Logs from './pages/Logs';
+import Stats from './pages/Stats';
+import Playground from './pages/Playground';
+import Alerts from './pages/Alerts';
+import { useAuth } from './stores/auth';
+
+function RequireAuth({ children }: { children: React.ReactElement }) {
+  const token = useAuth((s) => s.token);
+  return token ? children : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route element={<RequireAuth children={<Shell />} />} >
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/apps" element={<Apps />} />
+        <Route path="/channels" element={<Channels />} />
+        <Route path="/providers" element={<Providers />} />
+        <Route path="/routes" element={<RoutePages />} />
+        <Route path="/logs" element={<Logs />} />
+        <Route path="/stats" element={<Stats />} />
+        <Route path="/playground" element={<Playground />} />
+        <Route path="/alerts" element={<Alerts />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
+  );
+}

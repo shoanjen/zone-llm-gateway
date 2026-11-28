@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: zone-llm-gateway
+  profiles:
+    active: dev            # 默认激活 dev；test/prod 由启动参数 --spring.profiles.active 覆盖
+  threads:
+    virtual:
+      enabled: true        # NFR-02：虚拟线程承载 200+ 并发 SSE 长连接
+  nacos:
+    config:
+      server-addr: 127.0.0.1:8848   # 容器 llmgw-nacos（infra/nacos-compose.yaml，2026-11-28 引入）；凭据由各 profile 声明
+      # 值通道 = infra NacosCorsPolicyHolder 自管 ConfigService（GA 组件未传递凭据到客户端，见 design.md 降级登记），
+      # 不使用 spring.config.import 通道；JSON 载荷由 Holder 用 fastjson2 显式解析
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  file:
+    name: logs/zone-llm-gateway.log
+  level:
+    com.zone.llmgateway: INFO
+
+# llm-gateway 行为键（与环境无关，收敛主配置）
+llm-gateway:
+  cors:
+    allowed-origins:         # 管理面 CORS 白名单兜底默认值（Nacos zone-llm-gateway.json 动态覆盖，免重启热更）
+      - http://localhost:5209
+      - http://127.0.0.1:5209
+      - http://localhost:5210
+      - http://127.0.0.1:5210
+  data-plane:
+    path-prefix: /v1
+    log-summary: true        # 请求摘要脱敏落库开关
+    summary-max-bytes: 2048
+  admin:
+    path-prefix: /api/admin/v1    # 管理面版本化（Controller 路径规范第 3 条：必带版本号；数据面 /v1 同规）
+  failover:
+    max-candidates: 3
+    connect-timeout-ms: 5000
+    response-timeout-ms: 120000
+    blacklist-ttl-sec: 60
+    balance-fail-blacklist-sec: 600
+    balance-fail-threshold: 3

@@ -1,0 +1,38 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+context: |
+  本项目 zone-llm-gateway 是工作区自研 LLM 网关（全栈）：数据面 /v1/**（OpenAI 兼容 + SSE 流式透传）与管理面 /api/admin/**（JWT）共用端口 8215；React 控制台 5209（Vite，proxy /api → 8215）。
+  需求与设计基线 = docs/01-需求分析-LLM网关系统.md 与 docs/02-总体设计方案.md（FR/NFR/UC 编号直接引用，规格与基线冲突时以基线为准并显式标注差异）。
+  硬性约束（工作区根 AGENTS.md，不可违反）：
+  - JSON 统一 fastjson2（fastjson2-extension-spring6 注册 converter），业务代码禁用 jackson。
+  - Java 21 + Spring Boot 3.5.x，spring.threads.virtual.enabled=true；IO 模型固定为 MVC + SseEmitter + WebClient(reactor-netty)，不引 WebFlux/Netty/Spring AI。
+  - MySQL 8.4.5 共享实例 root/rootroot，独立库 zone_llm_gateway；Redis 6379 无密码共享实例，database 4，key 前缀 lg:。
+  - LLM 凭据只读工作区根 /Users/shoanjen/Projects/.env（ZHIPU/SILICONFLOW/DEEPSEEK，渠道表 ENV_REF 引用环境变量名），禁止把完整 key 写入本项目任何文件；不新增厂商密钥。
+  - 监听端口与 Docker 容器/中间件按工作区总纲登记流程引入：新端口须总纲第四节双重检查（lsof + 总表）并登记第三节/第五节，新容器同步登记；Qdrant 6333/6334 已被 mistake-qdrant 占用，禁止使用。（2026-11-28 introduce-nacos-config-center 批次修订：原「不新增监听端口、不新增 Docker 容器/中间件」系 2026-11-13 初始化范围快照，经 owner 裁决按登记流程放宽；首个登记引入为 Nacos 3.3.0 容器 llmgw-nacos，见总纲第三/四/五节与变更记录 v1.72）
+  - 前端流程：先产出 prototype/（纯 HTML + Tailwind CDN + 自定义主题令牌与关键帧动画，index.html + pages/*.html，对齐 zone-ai-mistake-assistant 原型惯例）→ React 工程（React 18 + TS + Vite + antd 5 + ECharts + Zustand）按原型 1:1 高度还原（页面结构、样式、交互、配色、动画一致），验收以浏览器逐页截图对照原型为准。
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules (optional).
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

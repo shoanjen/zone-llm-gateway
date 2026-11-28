@@ -1,0 +1,315 @@
+package com.zone.llmgateway.bootstrap.integration;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.zone.llmgateway.bootstrap.GatewayApplication;
+import com.zone.llmgateway.common.util.ApiKeyManager;
+import org.junit.jupiter.api.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 数据面全链路集成测试（task 5.4）：鉴权→限流→配额→路由→容灾注入→落库。
+ * 使用独立库 zone_llm_gateway_test 与 Redis db5，不污染开发数据；
+ * 全部上游走 mock 渠道（零真实额度），覆盖 data-plane / llm-routing / usage-governance 规格 Scenario。
+ */
+@SpringBootTest(classes = GatewayApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "spring.datasource.url=jdbc:mysql://localhost:3306/zone_llm_gateway_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
+                "spring.datasource.username=root",
+                "spring.datasource.password=rootroot",
+                "spring.data.redis.database=5",
+                "spring.flyway.enabled=false",
+                "spring.threads.virtual.enabled=false",
+                "llm-gateway.metering.estimate-fallback=true",
+        })
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class DataPlaneIntegrationTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final String TEST_DB_URL = "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true";
+    private static String key;
+    @LocalServerPort
+    private int port;
+
+    @BeforeAll
+    static void prepareDatabase() throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS zone_llm_gateway_test");
+            st.execute("CREATE DATABASE zone_llm_gateway_test DEFAULT CHARACTER SET utf8mb4");
+            st.execute("USE zone_llm_gateway_test");
+            for (String sql : splitStatements(loadSchema())) {
+                st.execute(sql);
+            }
+        }
+        seed();
+    }
+
+    @AfterAll
+    static void cleanup() throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS zone_llm_gateway_test");
+        }
+    }
+
+    private static String loadSchema() throws Exception {
+        try (var in = DataPlaneIntegrationTest.class.getResourceAsStream("/db/migration/V1__init_schema.sql")) {
+            if (in == null)
+                throw new IllegalStateException("V1__init_schema.sql 不在 classpath（bootstrap resources db/migration）");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static List<String> splitStatements(String big) {
+        // schema.sql 面向开发库 zone_llm_gateway；测试统一重定向到独立 _test 库
+        String redirected = big.replace("zone_llm_gateway", "zone_llm_gateway_test");
+        List<String> out = new ArrayList<>();
+        for (String raw : redirected.split(";")) {
+            String s = raw.replaceAll("--.*", "").trim();
+            if (!s.isEmpty()) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 测试种子：2 个 mock 渠道（A=500 注入 / B=正常）、别名 test-alias、应用 itest、密钥、QPM/配额由用例调整
+     */
+    private static void seed() throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             Statement st = conn.createStatement()) {
+            st.execute("INSERT INTO gw_app (id, app_code, name, status, qpm_limit, concurrency_limit, daily_token_quota, monthly_token_quota, remark) " +
+                    "VALUES (1, 'itest', '集成测试', 1, 1000, 50, 100000000, 0, 'integration test')");
+            // 厂商主数据：渠道 provider 引用，缺失则渠道视同待配置
+            st.execute("INSERT INTO gw_provider (id, code, display_name, adapter, base_url, env_key, status) VALUES " +
+                    "(1, 'mock', 'Mock 模拟', 'mock', NULL, NULL, 1)");
+            st.execute("INSERT INTO gw_channel (id, code, name, provider, base_url, timeout_ms, credential_mode, status, extra) VALUES " +
+                    "(1, 'mock-a', 'MockA', 'mock', NULL, 60000, 'NONE', 1, '{\"chunkIntervalMs\":1,\"totalTokens\":20,\"failRate\":1.0,\"failCode\":500}'), " +
+                    "(2, 'mock-b', 'MockB', 'mock', NULL, 60000, 'NONE', 1, '{\"chunkIntervalMs\":1,\"totalTokens\":30,\"failRate\":0.0}')");
+            st.execute("INSERT INTO gw_model (id, channel_id, model_name, capability, price_in, price_out, status) VALUES " +
+                    "(1, 1, 'mock-chat-a', 'chat', 0, 0, 1), (2, 2, 'mock-chat-b', 'chat', 0, 0, 1)");
+            st.execute("INSERT INTO gw_route (id, alias, max_failover, status) VALUES (1, 'test-alias', 3, 1)");
+            st.execute("INSERT INTO gw_route_target (route_id, channel_id, model_id, priority, weight, degraded, enabled) VALUES " +
+                    "(1, 1, 1, 100, 100, 0, 1), (1, 2, 2, 200, 100, 1, 1)");
+        }
+        // 密钥：盐化哈希入库，明文供测试使用
+        key = ApiKeyManager.generate();
+        String salt = ApiKeyManager.newSalt();
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             PreparedStatement ps = conn.prepareStatement(
+                     "INSERT INTO gw_api_key (app_id, name, key_prefix, salt, key_hash, status, created_at) VALUES (1, 'it', ?, ?, ?, 1, NOW())")) {
+            ps.setString(1, key.substring(0, 12) + key.substring(key.length() - 4));
+            ps.setString(2, salt);
+            ps.setString(3, ApiKeyManager.hash(salt, key));
+            ps.executeUpdate();
+        }
+    }
+
+    private HttpResponse<String> post(String path, JSONObject body, String bearer) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json");
+        if (bearer != null) {
+            b.header("Authorization", "Bearer " + bearer);
+        }
+        return HTTP.send(b.POST(HttpRequest.BodyPublishers.ofString(body.toJSONString())).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JSONObject chatBody(String alias, boolean stream) {
+        return new JSONObject()
+                .fluentPut("model", alias)
+                .fluentPut("messages", new JSONArray().fluentAdd(new JSONObject()
+                        .fluentPut("role", "user").fluentPut("content", "hi")))
+                .fluentPut("stream", stream)
+                .fluentPut("max_tokens", 8);
+    }
+
+    @Test
+    @Order(1)
+    void fullChain_shouldFailoverFromMockAtoMockB() throws Exception {
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("test-alias", false), key);
+        assertEquals(200, resp.statusCode(), resp.body());
+        assertTrue(resp.headers().firstValue("X-Gw-Trace-Id").isPresent());
+        assertEquals("mock-b", resp.headers().firstValue("X-Gw-Channel").orElse(""),
+                "主候选注入 500 应切换至 mock-b");
+        assertEquals("1", resp.headers().firstValue("X-Gw-Retried").orElse(""));
+        JSONObject body = JSON.parseObject(resp.body());
+        assertNotNull(body.getJSONObject("usage"));
+        assertTrue(body.getJSONObject("usage").getIntValue("total_tokens") > 0);
+    }
+
+    @Test
+    @Order(2)
+    void invalidKey_shouldReturn401OpenAiErrorBody() throws Exception {
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("test-alias", false), "sk-llm-" + "0".repeat(32));
+        assertEquals(401, resp.statusCode());
+        JSONObject err = JSON.parseObject(resp.body()).getJSONObject("error");
+        assertEquals("invalid_api_key", err.getString("code"));
+        assertNotNull(err.getString("trace_id"));
+        // 无密钥同语义（防枚举）
+        HttpResponse<String> none = post("/v1/chat/completions", chatBody("test-alias", false), null);
+        assertEquals(401, none.statusCode());
+        assertEquals("invalid_api_key", JSON.parseObject(none.body()).getJSONObject("error").getString("code"));
+    }
+
+    @Test
+    @Order(3)
+    void models_shouldOnlyExposeEnabledAliases() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/models"))
+                .header("Authorization", "Bearer " + key).GET().build();
+        HttpResponse<String> get = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, get.statusCode());
+        JSONArray data = JSON.parseObject(get.body()).getJSONArray("data");
+        assertEquals(1, data.size());
+        assertEquals("test-alias", data.getJSONObject(0).getString("id"));
+    }
+
+    @Test
+    @Order(4)
+    void stream_shouldEmitUsageAndDone() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/chat/completions"))
+                .header("Authorization", "Bearer " + key)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(chatBody("test-alias", true).toJSONString()))
+                .build();
+        HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+        String body = resp.body();
+        assertTrue(body.contains("data: [DONE]"), "应有终止帧");
+        assertTrue(body.contains("\"usage\""), "应有 usage 帧（mock 末帧携带）");
+        assertTrue(body.contains("data: "), "SSE 帧格式 data: 前缀");
+    }
+
+    @Test
+    @Order(5)
+    void quotaExceeded_shouldReturn403ThenRecover() throws Exception {
+        setApp("UPDATE gw_app SET daily_token_quota = 5 WHERE id = 1");
+        Thread.sleep(5100); // 等待配置缓存过期（5s TTL）
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("test-alias", false), key);
+        assertEquals(403, resp.statusCode());
+        assertEquals("quota_exceeded", JSON.parseObject(resp.body()).getJSONObject("error").getString("code"));
+        setApp("UPDATE gw_app SET daily_token_quota = 100000000 WHERE id = 1");
+        Thread.sleep(5100);
+        HttpResponse<String> ok = post("/v1/chat/completions", chatBody("test-alias", false), key);
+        assertEquals(200, ok.statusCode(), "提升配额后即时恢复");
+    }
+
+    @Test
+    @Order(6)
+    void qpmLimit_shouldReturn429() throws Exception {
+        setApp("UPDATE gw_app SET qpm_limit = 2 WHERE id = 1");
+        Thread.sleep(5100);
+        int third = -1;
+        for (int i = 0; i < 3; i++) {
+            third = post("/v1/chat/completions", chatBody("test-alias", false), key).statusCode();
+        }
+        assertEquals(429, third, "QPM=2 第 3 个请求应 429");
+        setApp("UPDATE gw_app SET qpm_limit = 1000 WHERE id = 1");
+        Thread.sleep(5100);
+    }
+
+    // ===== route-app-binding：三层解析集成场景（独立路由/绑定数据，跑在既有种子之上） =====
+
+    @Test
+    @Order(7)
+    void requestLog_shouldRecordFullChain() throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT trace_id, app_id, alias, channel_id, http_status, total_tokens, attempts_json, retried FROM gw_request_log ORDER BY id DESC LIMIT 1")) {
+            assertTrue(rs.next(), "应有请求日志");
+            assertEquals(1L, rs.getLong("app_id"));
+            assertEquals("test-alias", rs.getString("alias"));
+            assertEquals(2L, rs.getLong("channel_id"), "最终渠道为 mock-b");
+            assertEquals(200, rs.getInt("http_status"));
+            assertTrue(rs.getLong("total_tokens") > 0);
+            String attempts = rs.getString("attempts_json");
+            assertTrue(attempts.contains("mock-a") && attempts.contains("mock-b"), "attempts 链应含两跳: " + attempts);
+            assertEquals(1, rs.getInt("retried"));
+        }
+    }
+
+    @Test
+    @Order(90)
+    void routeBinding_globalMiss_fallsBackToAppDefaultRoute() throws Exception {
+        // 应用默认链=1（alias test-alias）；请求未知 alias → 兜底走链 1，route_source=APP
+        setApp("UPDATE gw_app SET default_route_id = 1 WHERE id = 1");
+        try {
+            HttpResponse<String> resp = post("/v1/chat/completions", chatBody("unknown-model", false), key);
+            assertEquals(200, resp.statusCode(), "全局未命中应兜底走应用默认链: " + resp.body());
+            Thread.sleep(1200); // 计量异步落库
+            try (var conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
+                 var rs = conn.createStatement().executeQuery(
+                         "SELECT route_id, route_source FROM gw_request_log ORDER BY id DESC LIMIT 1")) {
+                assertTrue(rs.next());
+                assertEquals(1L, rs.getLong("route_id"));
+                assertEquals("APP", rs.getString("route_source"));
+            }
+        } finally {
+            setApp("UPDATE gw_app SET default_route_id = NULL WHERE id = 1");
+        }
+    }
+
+    @Test
+    @Order(91)
+    void routeBinding_keyOverride_beatsGlobalAndAppDefault() throws Exception {
+        // 新增链 2（alias=bind-alias 指向 mock-b）；Key 绑定链 2：
+        // 请求 bind-alias → 绑定命中走链 2（route_source=KEY）；请求 test-alias（非绑定 alias，全局存在）→ 回落全局链 1
+        setApp("INSERT INTO gw_route (id, alias, max_failover, status) VALUES (2, 'bind-alias', 3, 1)");
+        setApp("INSERT INTO gw_route_target (route_id, channel_id, model_id, priority, weight, degraded, enabled) VALUES (2, 2, 2, 100, 100, 0, 1)");
+        setApp("UPDATE gw_api_key SET route_id = 2 WHERE app_id = 1");
+        try {
+            // 等 ConfigCache 5s TTL 与 Key 认证缓存 500ms 过期，让新路由/绑定进入快照
+            Thread.sleep(5500);
+            HttpResponse<String> hit = post("/v1/chat/completions", chatBody("bind-alias", false), key);
+            assertEquals(200, hit.statusCode(), "绑定链命中应直接使用: " + hit.body());
+            HttpResponse<String> fallback = post("/v1/chat/completions", chatBody("test-alias", false), key);
+            assertEquals(200, fallback.statusCode(), "非绑定 alias 应回落全局: " + fallback.body());
+            Thread.sleep(1200);
+            try (var conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
+                 var rs = conn.createStatement().executeQuery(
+                         "SELECT route_id, route_source FROM gw_request_log ORDER BY id DESC LIMIT 2")) {
+                rs.next();
+                assertEquals(1L, rs.getLong("route_id"), "后者为全局回落");
+                assertEquals("GLOBAL", rs.getString("route_source"));
+                rs.next();
+                assertEquals(2L, rs.getLong("route_id"), "前者为绑定命中");
+                assertEquals("KEY", rs.getString("route_source"));
+            }
+        } finally {
+            setApp("UPDATE gw_api_key SET route_id = NULL WHERE app_id = 1");
+            setApp("DELETE FROM gw_route_target WHERE route_id = 2");
+            setApp("DELETE FROM gw_route WHERE id = 2");
+        }
+    }
+
+    private void setApp(String sql) throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+             Statement st = conn.createStatement()) {
+            st.execute(sql);
+        }
+    }
+}

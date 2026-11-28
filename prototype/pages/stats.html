@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用量统计 · Zone LLM Gateway</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
+    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
+    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
+    line:'#1F2A3D', line2:'#263349',
+    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B'}
+  },
+  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
+  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', pop:'0 12px 40px -12px rgba(0,0,0,.7)' }
+}}}
+</script>
+<style>
+  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .menu-item{transition:all .15s ease}
+  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
+  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
+  .btn{transition:all .15s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .filter{transition:border-color .15s ease}
+  .filter:focus{outline:none;border-color:rgba(34,211,238,.6)}
+</style>
+</head>
+<body class="bg-deep text-tx-1 antialiased">
+<div class="flex min-h-screen">
+  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
+    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center"><i class="fa-solid fa-bolt text-primary"></i></div>
+      <div><div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div><div class="text-[10px] text-tx-3 font-mono">GATEWAY</div></div>
+    </div>
+    <nav class="flex-1 py-3 text-[13px] text-tx-2">
+      <a href="dashboard.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
+      <a href="apps.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
+      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
+      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
+      <a href="routes.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
+      <a href="logs.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
+      <a href="stats.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
+      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
+      <a href="alerts.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-bell w-4 text-center"></i>告警与审计</a>
+    </nav>
+    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
+      <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div><span class="text-xs text-tx-2">admin</span></div>
+      <a href="login.html" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <main class="flex-1 min-w-0">
+    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
+      <div class="text-sm text-tx-2 flex items-center gap-2"><span>用量统计</span><span class="text-tx-3">/</span><span class="text-tx-1">Stats</span></div>
+      <div class="flex items-center gap-2.5">
+        <select class="filter bg-elevated border border-line rounded-lg text-xs px-2.5 py-1.5 text-tx-2"><option>近 7 天</option><option>近 30 天</option><option>本月</option></select>
+        <button class="btn text-xs px-3 py-1.5 rounded-lg border border-line2 text-tx-2 hover:text-primary"><i class="fa-solid fa-download mr-1"></i>导出 CSV</button>
+        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
+      </div>
+    </div>
+
+    <div class="p-7 grid grid-cols-3 gap-5">
+      <!-- token 堆叠趋势 -->
+      <div class="fade-up bg-card border border-line rounded-xl p-5 col-span-2">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-sm font-medium">token 消耗趋势 <span class="text-tx-3 text-xs">（按别名堆叠）</span></h3>
+          <div class="flex items-center gap-3 text-[11px] text-tx-2">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-primary inline-block"></span>glm-4-flash</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-accent inline-block"></span>deepseek-chat</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-info inline-block"></span>qwen2.5-7b</span>
+          </div>
+        </div>
+        <div id="stack" class="h-[260px]"></div>
+      </div>
+      <!-- 模型分布 -->
+      <div class="fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:60ms">
+        <h3 class="text-sm font-medium mb-2">模型调用分布</h3>
+        <div id="pie" class="h-[260px]"></div>
+      </div>
+
+      <!-- 渠道成功率与延迟 -->
+      <div class="fade-up bg-card border border-line rounded-xl p-5 col-span-2" style="animation-delay:120ms">
+        <h3 class="text-sm font-medium mb-2">渠道成功率与平均延迟</h3>
+        <div id="bars" class="h-[220px]"></div>
+      </div>
+      <!-- 成本卡片 -->
+      <div class="fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:180ms">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-medium">7 日成本</h3>
+          <span class="text-[10px] text-tx-3 font-mono">按单价快照</span>
+        </div>
+        <div class="mt-4 font-mono text-3xl font-semibold text-warn">¥84.26</div>
+        <div class="mt-1 text-[11px] text-tx-3">环比 +12.4% · 月累计 <span class="text-tx-1 font-mono">¥312.08</span></div>
+        <div class="mt-4 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between"><span class="text-tx-2">demo-app</span><span class="font-mono text-tx-1">¥81.13</span></div>
+          <div class="quota-bar"><div class="quota-fill bg-primary" style="width:96%"></div></div>
+          <div class="flex items-center justify-between"><span class="text-tx-2">playground</span><span class="font-mono text-tx-1">¥3.13</span></div>
+          <div class="quota-bar"><div class="quota-fill bg-accent" style="width:4%"></div></div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-line text-[10px] text-tx-3 leading-5">
+          <i class="fa-solid fa-circle-info text-info mr-1"></i>成本 = Σ(tokens × 事件时刻单价快照)；模型改价不影响存量口径
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const axisCommon = { axisLine:{lineStyle:{color:'#1F2A3D'}}, axisLabel:{color:'#64748B',fontSize:10}, splitLine:{lineStyle:{color:'#1F2A3D'}} };
+const days = Array.from({length:7}, (_,i) => { const d = new Date(Date.now()-(6-i)*86400000); return `${d.getMonth()+1}/${d.getDate()}`; });
+
+const stack = echarts.init(document.getElementById('stack'));
+stack.setOption({
+  backgroundColor:'transparent',
+  grid:{left:52,right:20,top:26,bottom:26},
+  tooltip:{trigger:'axis', backgroundColor:'#1B2437', borderColor:'#263349', textStyle:{color:'#E5E9F0',fontSize:11}},
+  legend:{show:false},
+  xAxis:{type:'category', data:days, ...axisCommon},
+  yAxis:{type:'value', name:'tokens(k)', ...axisCommon},
+  series:[
+    {name:'glm-4-flash', type:'line', stack:'t', smooth:true, areaStyle:{color:'rgba(34,211,238,.30)'}, lineStyle:{width:1,color:'#22D3EE'}, data:[180,220,195,240,265,278,290], symbol:'none'},
+    {name:'deepseek-chat', type:'line', stack:'t', smooth:true, areaStyle:{color:'rgba(139,92,246,.30)'}, lineStyle:{width:1,color:'#8B5CF6'}, data:[20,28,24,32,38,42,48], symbol:'none'},
+    {name:'qwen2.5-7b', type:'line', stack:'t', smooth:true, areaStyle:{color:'rgba(96,165,250,.30)'}, lineStyle:{width:1,color:'#60A5FA'}, data:[8,14,12,17,21,18,18], symbol:'none'}
+  ]
+});
+
+const pie = echarts.init(document.getElementById('pie'));
+pie.setOption({
+  backgroundColor:'transparent',
+  tooltip:{backgroundColor:'#1B2437', borderColor:'#263349', textStyle:{color:'#E5E9F0',fontSize:11}},
+  series:[{
+    type:'pie', radius:['48%','72%'], center:['50%','52%'],
+    label:{color:'#94A3B8', fontSize:10, formatter:'{b}\n{d}%'},
+    itemStyle:{borderColor:'#0B0F1A', borderWidth:2},
+    data:[
+      {name:'glm-4-flash', value:1319, itemStyle:{color:'#22D3EE'}},
+      {name:'deepseek-chat', value:212, itemStyle:{color:'#8B5CF6'}},
+      {name:'qwen2.5-7b', value:108, itemStyle:{color:'#60A5FA'}},
+      {name:'vision', value:24, itemStyle:{color:'#FBBF24'}}
+    ]
+  }]
+});
+
+const bars = echarts.init(document.getElementById('bars'));
+bars.setOption({
+  backgroundColor:'transparent',
+  grid:{left:110,right:56,top:18,bottom:26},
+  tooltip:{backgroundColor:'#1B2437', borderColor:'#263349', textStyle:{color:'#E5E9F0',fontSize:11}},
+  xAxis:{type:'value', max:100, ...axisCommon, axisLabel:{formatter:'{value}%'}},
+  yAxis:{type:'category', data:['mock-01','deepseek-01','siliconflow-01','zhipu-01'], ...axisCommon},
+  series:[
+    {name:'成功率', type:'bar', barWidth:14,
+     data:[{value:100,itemStyle:{color:'#34D399'}},{value:62,itemStyle:{color:'#F87171'}},{value:99.2,itemStyle:{color:'#34D399'}},{value:99.8,itemStyle:{color:'#34D399'}}],
+     itemStyle:{borderRadius:[0,4,4,0]}, label:{show:true, position:'right', color:'#94A3B8', fontSize:10, formatter:'{c}%'}},
+    {name:'平均延迟', type:'scatter', data:[5, 940, 380, 812], xAxisIndex:0,
+     itemStyle:{color:'#8B5CF6'}, symbolSize:9,
+     markLine:{symbol:'none', data:[{xAxis:95, lineStyle:{color:'rgba(251,191,36,.4)', type:'dashed'}, label:{formatter:'95% SLA', color:'#FBBF24', fontSize:9}}]}}
+  ]
+});
+window.addEventListener('resize', () => {stack.resize();pie.resize();bars.resize();});
+</script>
+</body>
+</html>

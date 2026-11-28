@@ -1,0 +1,51 @@
+package com.zone.llmgateway.domain.entity;
+
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * 日聚合（应用×别名×渠道×日）。
+ */
+@Data
+public class UsageStatDay {
+
+    private Long id;
+
+    private LocalDate statDate;
+    private Long appId;
+    private String alias;
+    private Long channelId;
+    private Integer requestCount;
+    private Integer successCount;
+    private Long promptTokens;
+    private Long completionTokens;
+    private Long totalTokens;
+    private BigDecimal cost;
+    private Integer ttftAvgMs;
+    private Integer latencyAvgMs;
+
+    // ===== 业务规则（自 AggregationService 提炼） =====
+
+    private static long nvl(Long v) {
+        return v == null ? 0L : v;
+    }
+
+    private static int nvl(Integer v) {
+        return v == null ? 0 : v;
+    }
+
+    /**
+     * 累加一个统计批次的计数（次数/均值维度由聚合服务换算后传入）。
+     */
+    public void accumulate(int requests, int success, long prompt, long completion, long total,
+                           java.math.BigDecimal cost) {
+        this.requestCount = nvl(this.requestCount) + requests;
+        this.successCount = nvl(this.successCount) + success;
+        this.promptTokens = nvl(this.promptTokens) + prompt;
+        this.completionTokens = nvl(this.completionTokens) + completion;
+        this.totalTokens = nvl(this.totalTokens) + total;
+        this.cost = this.cost == null ? cost : this.cost.add(cost == null ? java.math.BigDecimal.ZERO : cost);
+    }
+}

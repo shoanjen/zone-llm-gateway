@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>总览 · Zone LLM Gateway</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
+    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
+    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
+    line:'#1F2A3D', line2:'#263349',
+    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B'}
+  },
+  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
+  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', glow:'0 0 0 1px rgba(34,211,238,.25), 0 8px 32px -8px rgba(34,211,238,.35)' }
+}}}
+</script>
+<style>
+  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes pulseDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.4}}
+  @keyframes blinkDot{0%,100%{opacity:1}50%{opacity:.15}}
+  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+  .dot-online{background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.15);animation:pulseDot 2s ease-in-out infinite}
+  .dot-blacklist{background:#F87171;box-shadow:0 0 0 3px rgba(248,113,113,.15);animation:blinkDot 1s step-end infinite}
+  .dot-disabled{background:#64748B}
+  .dot-unconfigured{background:#FBBF24;box-shadow:0 0 0 3px rgba(251,191,36,.15)}
+  .card{transition:transform .15s ease, box-shadow .15s ease}
+  .card:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(0,0,0,.4),0 16px 32px -12px rgba(34,211,238,.18)}
+  .menu-item{transition:all .15s ease}
+  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
+  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
+  .kpi-num{font-variant-numeric:tabular-nums}
+  .badge{font-size:10px;padding:2px 8px;border-radius:6px;border:1px solid}
+</style>
+</head>
+<body class="bg-deep text-tx-1 antialiased">
+<div class="flex min-h-screen">
+
+  <!-- ===== 侧边栏（全站统一） ===== -->
+  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
+    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center">
+        <i class="fa-solid fa-bolt text-primary"></i>
+      </div>
+      <div>
+        <div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div>
+        <div class="text-[10px] text-tx-3 font-mono">GATEWAY</div>
+      </div>
+    </div>
+    <nav class="flex-1 py-3 text-[13px] text-tx-2" id="menu">
+      <a href="dashboard.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
+      <a href="apps.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
+      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
+      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
+      <a href="routes.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
+      <a href="logs.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
+      <a href="stats.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
+      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
+      <a href="alerts.html" class="menu-item relative flex items-center gap-3 px-5 py-2.5">
+        <i class="fa-solid fa-bell w-4 text-center"></i>告警与审计
+        <span id="alertDot" class="absolute left-[46px] top-2 w-2 h-2 rounded-full bg-bad"></span>
+      </a>
+    </nav>
+    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div>
+        <span class="text-xs text-tx-2">admin</span>
+      </div>
+      <a href="login.html" title="退出" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <!-- ===== 主区 ===== -->
+  <main class="flex-1 min-w-0">
+    <!-- 顶栏 -->
+    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
+      <div class="text-sm text-tx-2 flex items-center gap-2">
+        <span>总览</span>
+        <span class="text-tx-3">/</span>
+        <span class="text-tx-1">Dashboard</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
+        <span class="text-[11px] font-mono text-tx-3">server :8215</span>
+      </div>
+    </div>
+
+    <div class="p-7 space-y-5">
+      <!-- KPI 行 -->
+      <div class="grid grid-cols-4 gap-5">
+        <div class="card fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:0ms">
+          <div class="flex items-center justify-between text-xs text-tx-2"><span><i class="fa-solid fa-paper-plane text-primary mr-2"></i>今日请求</span><i class="fa-solid fa-arrow-trend-up text-ok text-[10px]"></i></div>
+          <div class="mt-3 kpi-num text-3xl font-semibold font-mono" data-count="1247">0</div>
+          <div class="mt-1 text-[11px] text-tx-3">成功 <span class="text-ok font-mono">1,219</span> · 失败 <span class="text-bad font-mono">28</span></div>
+        </div>
+        <div class="card fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:60ms">
+          <div class="flex items-center justify-between text-xs text-tx-2"><span><i class="fa-solid fa-coins text-accent mr-2"></i>今日 tokens</span><span class="text-[10px] font-mono text-tx-3">+12.4%</span></div>
+          <div class="mt-3 kpi-num text-3xl font-semibold font-mono" data-count="356420">0</div>
+          <div class="mt-1 text-[11px] text-tx-3">输入 281k · 输出 75k</div>
+        </div>
+        <div class="card fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:120ms">
+          <div class="flex items-center justify-between text-xs text-tx-2"><span><i class="fa-solid fa-yen-sign text-warn mr-2"></i>今日成本</span><span class="text-[10px] font-mono text-tx-3">按单价快照</span></div>
+          <div class="mt-3 kpi-num text-3xl font-semibold font-mono text-warn" data-count="18.62">0</div>
+          <div class="mt-1 text-[11px] text-tx-3">元 · glm-4-flash 占 62%</div>
+        </div>
+        <div class="card fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:180ms">
+          <div class="flex items-center justify-between text-xs text-tx-2"><span><i class="fa-solid fa-gauge text-info mr-2"></i>实时（1min）</span><span class="text-[10px] font-mono text-tx-3">5s 轮询</span></div>
+          <div class="mt-3 flex items-baseline gap-4">
+            <div class="kpi-num text-3xl font-semibold font-mono" data-count="86">0</div>
+            <div class="text-xs text-tx-3">QPM · 并发 <span class="text-primary font-mono">4</span> · SSE <span class="text-primary font-mono">2</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 趋势 + 渠道健康 -->
+      <div class="grid grid-cols-3 gap-5">
+        <div class="card fade-up bg-card border border-line rounded-xl p-5 col-span-2" style="animation-delay:240ms">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-sm font-medium">7 日趋势</h3>
+            <div class="flex items-center gap-4 text-[11px] text-tx-2">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-primary inline-block"></span>请求数</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-accent inline-block"></span>tokens(k)</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-bad inline-block"></span>错误</span>
+            </div>
+          </div>
+          <div id="trend" class="h-[240px]"></div>
+        </div>
+        <div class="card fade-up bg-card border border-line rounded-xl p-5" style="animation-delay:300ms">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-medium">渠道健康</h3>
+            <span class="text-[10px] text-tx-3 font-mono">llm-routing</span>
+          </div>
+          <div class="space-y-3" id="channels"></div>
+          <div class="mt-4 pt-3 border-t border-line text-[11px] text-tx-3 leading-5">
+            <i class="fa-solid fa-circle-info text-info mr-1.5"></i>灯色：在线呼吸绿 / 拉黑闪烁红（含剩余 TTL）/ 待配置黄 / 禁用灰
+          </div>
+        </div>
+      </div>
+
+      <!-- 最近失败请求 -->
+      <div class="card fade-up bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:360ms">
+        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between">
+          <h3 class="text-sm font-medium">最近失败请求 <span class="text-tx-3 text-xs font-mono ml-2">Top 5</span></h3>
+          <a href="logs.html" class="text-xs text-primary hover:underline">查看全部 <i class="fa-solid fa-angle-right ml-0.5"></i></a>
+        </div>
+        <table class="w-full text-[13px]">
+          <thead class="text-tx-3 text-[11px] font-mono bg-surface/60">
+            <tr><th class="text-left px-5 py-2.5 font-normal">时间</th><th class="text-left font-normal">trace</th><th class="text-left font-normal">应用</th><th class="text-left font-normal">别名</th><th class="text-left font-normal">失败链</th><th class="text-left font-normal">错误码</th></tr>
+          </thead>
+          <tbody class="font-mono text-xs divide-y divide-line/60" id="fails"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// KPI 数字滚动（count-up 600ms ease-out）
+document.querySelectorAll('[data-count]').forEach(el => {
+  const target = parseFloat(el.dataset.count), dur = 600, t0 = performance.now();
+  const isFloat = !Number.isInteger(target);
+  const step = (t) => {
+    const p = Math.min((t - t0) / dur, 1), e = 1 - Math.pow(1 - p, 3);
+    const v = target * e;
+    el.textContent = isFloat ? v.toFixed(2) : Math.round(v).toLocaleString();
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+});
+
+// 渠道健康灯
+const ch = [
+  {code:'zhipu-01',       name:'智谱 BigModel', state:'online',        detail:'glm-4-flash · 1min 失败 0/24'},
+  {code:'siliconflow-01', name:'SiliconFlow',   state:'online',        detail:'Qwen2.5-7B · 1min 失败 1/18'},
+  {code:'deepseek-01',    name:'DeepSeek',      state:'blacklist',     detail:'402 余额异常 · 拉黑剩余 542s'},
+  {code:'mock-01',        name:'Mock 模拟渠道',  state:'unconfigured', detail:'演示/压测 · failRate 0'},
+];
+document.getElementById('channels').innerHTML = ch.map(c => `
+  <div class="flex items-center justify-between bg-elevated/60 border border-line rounded-lg px-3 py-2.5">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="dot dot-${c.state}"></span>
+      <div class="min-w-0">
+        <div class="text-xs text-tx-1 truncate">${c.name} <span class="text-tx-3 font-mono text-[10px] ml-1">${c.code}</span></div>
+        <div class="text-[10px] text-tx-3 truncate font-mono">${c.detail}</div>
+      </div>
+    </div>
+    <span class="badge ml-2 flex-none ${c.state==='online'?'border-ok/40 text-ok':c.state==='blacklist'?'border-bad/40 text-bad':c.state==='unconfigured'?'border-warn/40 text-warn':'border-tx-3/40 text-tx-3'}">${
+      {online:'在线', blacklist:'拉黑', disabled:'禁用', unconfigured:'待配置'}[c.state]}</span>
+  </div>`).join('');
+
+// 最近失败
+const fails = [
+  ['07:02:11','01M7907MTC…','demo-app','glm-4-flash','mock-01 → zhipu-01 → ok','—'],
+  ['06:58:41','01M7905ABC…','demo-app','glm-4-flash','zhipu-01 → siliconflow-01 → deepseek-01','all_channels_failed'],
+  ['06:44:02','01M78XQWXY…','demo-app','glm-4-flash','deepseek-01','http_402'],
+  ['06:31:55','01M78PPLM…','playground','deepseek-chat','deepseek-01 → zhipu-01 → ok','—'],
+  ['06:12:19','01M78HHDD…','demo-app','glm-4-flash','zhipu-01','http_429'],
+];
+document.getElementById('fails').innerHTML = fails.map((r,i) => `
+  <tr class="hover:bg-elevated/50 cursor-pointer transition-colors">
+    <td class="px-5 py-2.5 text-tx-2">${r[0]}</td>
+    <td class="text-tx-3">${r[1]}</td>
+    <td class="text-tx-2">${r[2]}</td>
+    <td class="text-primary">${r[3]}</td>
+    <td class="${r[4].endsWith('ok') ? 'text-tx-2' : 'text-bad'}">${r[4]}</td>
+    <td>${r[5]==='—' ? '<span class="text-tx-3">—</span>' : `<span class="badge border-bad/40 text-bad">${r[5]}</span>`}</td>
+  </tr>`).join('');
+
+// 7 日趋势（ECharts）
+const chart = echarts.init(document.getElementById('trend'), null, {renderer:'canvas'});
+const days = Array.from({length:7}, (_,i) => {
+  const d = new Date(Date.now() - (6-i)*86400000);
+  return `${d.getMonth()+1}/${d.getDate()}`;
+});
+chart.setOption({
+  backgroundColor:'transparent',
+  grid:{left:44,right:52,top:28,bottom:26},
+  legend:{show:false},
+  tooltip:{trigger:'axis', backgroundColor:'#1B2437', borderColor:'#263349', textStyle:{color:'#E5E9F0',fontSize:11}},
+  xAxis:{type:'category', data:days, axisLine:{lineStyle:{color:'#1F2A3D'}}, axisLabel:{color:'#64748B',fontSize:11}},
+  yAxis:[
+    {type:'value', name:'请求', splitLine:{lineStyle:{color:'#1F2A3D'}}, axisLabel:{color:'#64748B',fontSize:10}},
+    {type:'value', name:'tokens(k)', splitLine:{show:false}, axisLabel:{color:'#64748B',fontSize:10}}
+  ],
+  series:[
+    {name:'请求数', type:'line', smooth:true, symbol:'circle', symbolSize:5,
+     data:[830, 910, 745, 1062, 1188, 1103, 1247],
+     lineStyle:{color:'#22D3EE', width:2}, itemStyle:{color:'#22D3EE'},
+     areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(34,211,238,.25)'},{offset:1,color:'rgba(34,211,238,0)'}])}},
+    {name:'tokens(k)', type:'line', yAxisIndex:1, smooth:true, symbol:'none',
+     data:[210, 262, 231, 289, 324, 338, 356],
+     lineStyle:{color:'#8B5CF6', width:2}, itemStyle:{color:'#8B5CF6'}},
+    {name:'错误', type:'bar', barWidth:10, barGap:'-100%',
+     data:[12, 9, 21, 15, 8, 33, 28], itemStyle:{color:'rgba(248,113,113,.55)', borderRadius:[3,3,0,0]}}
+  ]
+});
+window.addEventListener('resize', () => chart.resize());
+</script>
+</body>
+</html>

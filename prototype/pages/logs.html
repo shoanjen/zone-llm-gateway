@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>调用日志 · Zone LLM Gateway</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
+    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
+    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
+    line:'#1F2A3D', line2:'#263349',
+    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B',4:'#7C8BA5'}
+  },
+  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
+  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', pop:'0 12px 40px -12px rgba(0,0,0,.7)' }
+}}}
+</script>
+<style>
+  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes slideIn{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .menu-item{transition:all .15s ease}
+  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
+  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
+  .btn{transition:all .15s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .filter{transition:border-color .15s ease}
+  .filter:focus{outline:none;border-color:rgba(34,211,238,.6)}
+  .tl-dot{width:10px;height:10px;border-radius:50%;border:2px solid;flex:none;margin-top:4px}
+  .tl-line{position:absolute;left:4.5px;top:14px;bottom:-6px;width:1px;background:#263349}
+</style>
+</head>
+<body class="bg-deep text-tx-1 antialiased">
+<div class="flex min-h-screen">
+  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
+    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center"><i class="fa-solid fa-bolt text-primary"></i></div>
+      <div><div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div><div class="text-[10px] text-tx-3 font-mono">GATEWAY</div></div>
+    </div>
+    <nav class="flex-1 py-3 text-[13px] text-tx-2">
+      <a href="dashboard.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
+      <a href="apps.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
+      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
+      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
+      <a href="routes.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
+      <a href="logs.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
+      <a href="stats.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
+      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
+      <a href="alerts.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-bell w-4 text-center"></i>告警与审计</a>
+    </nav>
+    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
+      <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div><span class="text-xs text-tx-2">admin</span></div>
+      <a href="login.html" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <main class="flex-1 min-w-0">
+    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
+      <div class="text-sm text-tx-2 flex items-center gap-2"><span>调用日志</span><span class="text-tx-3">/</span><span class="text-tx-1">Logs</span></div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
+        <span class="text-[11px] font-mono text-tx-3">1,247 条（90 天保留）</span>
+      </div>
+    </div>
+
+    <div class="p-7">
+      <!-- 过滤条 -->
+      <div class="fade-up flex items-center gap-2.5 flex-wrap mb-5">
+        <select class="filter bg-elevated border border-line rounded-lg text-[13px] px-3 py-2 text-tx-2"><option>全部应用</option><option>demo-app</option><option>playground</option></select>
+        <select class="filter bg-elevated border border-line rounded-lg text-[13px] px-3 py-2 text-tx-2"><option>全部别名</option><option>glm-4-flash</option><option>deepseek-chat</option><option>glm-4.1v-thinking-flash</option><option>qwen2.5-7b</option></select>
+        <select class="filter bg-elevated border border-line rounded-lg text-[13px] px-3 py-2 text-tx-2"><option>全部渠道</option><option>zhipu-01</option><option>siliconflow-01</option><option>deepseek-01</option><option>mock-01</option></select>
+        <select class="filter bg-elevated border border-line rounded-lg text-[13px] px-3 py-2 text-tx-2"><option>全部状态</option><option>成功</option><option>失败</option></select>
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-tx-3 text-xs"></i>
+          <input placeholder="trace_id / 时间范围" class="filter bg-elevated border border-line rounded-lg text-[13px] pl-8 pr-3 py-2 w-56 font-mono placeholder-tx4">
+        </div>
+        <button class="btn text-xs px-3 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary"><i class="fa-solid fa-rotate mr-1"></i>刷新</button>
+      </div>
+
+      <!-- 日志表 -->
+      <div class="fade-up bg-card border border-line rounded-xl overflow-hidden">
+        <table class="w-full text-[13px]">
+          <thead class="text-tx-3 text-[11px] font-mono bg-surface/60">
+            <tr><th class="text-left px-5 py-2.5 font-normal">时间</th><th class="text-left font-normal">trace_id</th><th class="text-left font-normal">应用</th><th class="text-left font-normal">别名 → 上游</th><th class="text-left font-normal">渠道</th><th class="text-right font-normal">tokens</th><th class="text-right font-normal">TTFT</th><th class="text-right font-normal">延迟</th><th class="text-left font-normal pl-4">状态</th><th class="text-right font-normal pr-5">重试</th></tr>
+          </thead>
+          <tbody class="font-mono text-xs divide-y divide-line/60" id="rows"></tbody>
+        </table>
+        <div class="px-5 py-3 border-t border-line flex items-center justify-between text-xs text-tx-3 font-mono">
+          <span>共 1,247 条</span>
+          <div class="flex items-center gap-1.5">
+            <button class="px-2 py-1 rounded border border-line2 hover:text-tx-1"><i class="fa-solid fa-angle-left"></i></button>
+            <span class="px-2 py-1 rounded bg-primary/15 border border-primary/40 text-primary">1</span>
+            <button class="px-2 py-1 rounded border border-line2 hover:text-tx-1">2</button>
+            <button class="px-2 py-1 rounded border border-line2 hover:text-tx-1">3</button>
+            <span>…</span>
+            <button class="px-2 py-1 rounded border border-line2 hover:text-tx-1">63</button>
+            <button class="px-2 py-1 rounded border border-line2 hover:text-tx-1"><i class="fa-solid fa-angle-right"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 详情抽屉 -->
+<div id="drawer" class="hidden fixed inset-0 z-40">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeDrawer()"></div>
+  <div class="absolute right-0 top-0 h-full w-[560px] bg-elevated border-l border-line2 shadow-pop overflow-y-auto" style="animation:slideIn .25s cubic-bezier(.22,1,.36,1) both">
+    <div class="sticky top-0 bg-elevated/95 backdrop-blur px-6 py-4 border-b border-line2 flex items-center justify-between z-10">
+      <div>
+        <h3 class="font-medium text-sm">请求详情</h3>
+        <code class="text-[11px] font-mono text-primary" id="dTrace">01M7907MTCDRF5N5SHFHXJTST9</code>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="copyCurl(this)" class="btn text-[11px] px-2.5 py-1.5 rounded-md border border-line2 text-tx-2 hover:text-primary"><i class="fa-regular fa-terminal mr-1"></i>复制 cURL</button>
+        <button onclick="closeDrawer()" class="text-tx-3 hover:text-tx-1 ml-2"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="p-6 space-y-5 text-[13px]">
+      <!-- 概要 -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-card border border-line rounded-lg p-3"><div class="text-[10px] text-tx-3 mb-1">状态</div><span class="text-ok font-mono text-sm">200 OK</span></div>
+        <div class="bg-card border border-line rounded-lg p-3"><div class="text-[10px] text-tx-3 mb-1">TTFT / 总延迟</div><span class="font-mono text-sm text-tx-1">612ms / 1,437ms</span></div>
+        <div class="bg-card border border-line rounded-lg p-3"><div class="text-[10px] text-tx-3 mb-1">tokens（估）</div><span class="font-mono text-sm text-tx-1">9 / 37 / <span class="text-warn">46*</span></span></div>
+      </div>
+      <!-- attempts 时间线 -->
+      <div>
+        <h4 class="text-xs text-tx-2 mb-3"><i class="fa-solid fa-timeline text-primary mr-1.5"></i>容灾尝试链（attempts）</h4>
+        <div class="relative pl-1">
+          <div class="tl-dot border-ok bg-ok/20" style="position:relative"><span class="tl-line" style="position:absolute"></span></div>
+          <div class="mb-3 ml-5 -mt-[15px]">
+            <div class="text-xs">mock-01 <span class="text-tx-3 font-mono">/ mock-chat</span> <span class="badge border-bad/40 text-bad ml-1">http_500</span> <span class="text-tx-3 font-mono text-[10px] ml-1">2ms</span></div>
+          </div>
+          <div class="tl-dot border-ok bg-ok/20" style="position:relative"></div>
+          <div class="ml-5 -mt-[15px]">
+            <div class="text-xs">zhipu-01 <span class="text-tx-3 font-mono">/ glm-4-flash</span> <span class="badge border-ok/40 text-ok ml-1">ok</span> <span class="text-tx-3 font-mono text-[10px] ml-1">577ms</span></div>
+            <div class="text-[10px] text-tx-3 mt-1 font-mono">容灾切换 1 次 · 全部候选均按 priority 顺序尝试</div>
+          </div>
+        </div>
+      </div>
+      <!-- 请求摘要（脱敏） -->
+      <div>
+        <h4 class="text-xs text-tx-2 mb-2"><i class="fa-regular fa-comment-dots text-accent mr-1.5"></i>请求摘要（脱敏 · 截断 2KB）</h4>
+        <pre class="bg-card border border-line rounded-lg p-3 text-[11px] font-mono text-tx-2 whitespace-pre-wrap leading-5">[{"role":"user","content":"回复两个字：你好"}]</pre>
+      </div>
+      <!-- cURL -->
+      <div>
+        <h4 class="text-xs text-tx-2 mb-2"><i class="fa-solid fa-terminal text-info mr-1.5"></i>语义重放（密钥掩码，替换后可执行）</h4>
+        <pre id="curl" class="bg-card border border-line rounded-lg p-3 text-[11px] font-mono text-tx-2 whitespace-pre-wrap leading-5">curl -s http://localhost:8215/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-llm-****MASKED****" \
+  -d '{"model":"glm-4-flash","messages":[…(truncated)],"stream":false}'</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const rows = [
+  ['07:11:20','01M790C3H…','demo-app','glm-4-flash → glm-4-flash','zhipu-01','9/3/12','—','812ms','200','0'],
+  ['07:08:41','01M7909HV…','playground','glm-4-flash → glm-4-flash','zhipu-01','9/3/12','—','1,204ms','200','0'],
+  ['07:02:11','01M7907MT…','demo-app','glm-4-flash → glm-4-flash','zhipu-01','9/5/14','612ms','1,437ms','200','1'],
+  ['07:01:44','01M7906AB…','demo-app','glm-4-flash → mock-chat','—','—/—/—','—','9ms','502','2'],
+  ['06:58:41','01M7905AB…','demo-app','glm-4-flash → glm-4-flash','—','—/—/—','—','3,120ms','429','3'],
+  ['06:44:02','01M78XQWX…','demo-app','deepseek-chat → deepseek-chat','—','—/—/—','—','420ms','403','0'],
+];
+const statusBadge = (s) => {
+  const n = parseInt(s);
+  if (n < 300) return '<span class="badge border-ok/40 text-ok">200</span>';
+  if (n === 499) return '<span class="badge border-warn/40 text-warn">499 断连</span>';
+  if (n === 429) return '<span class="badge border-warn/40 text-warn">429</span>';
+  if (n === 403) return '<span class="badge border-warn/40 text-warn">403</span>';
+  return `<span class="badge border-bad/40 text-bad">${s}</span>`;
+};
+document.getElementById('rows').innerHTML = rows.map(r => `
+  <tr class="hover:bg-elevated/50 cursor-pointer transition-colors" onclick="openDrawer()">
+    <td class="px-5 py-2.5 text-tx-2">${r[0]}</td>
+    <td class="text-primary">${r[1]}</td>
+    <td class="text-tx-2">${r[2]}</td>
+    <td>${r[3].split('→')[0].trim()} <i class="fa-solid fa-arrow-right-long arrow text-[10px]"></i> <span class="${r[3].includes('mock-chat')?'text-warn':'text-tx-1'}">${r[3].split('→')[1].trim()}</span></td>
+    <td class="${r[4]==='—'?'text-bad':'text-tx-1'}">${r[4]}</td>
+    <td class="text-right text-tx-2">${r[5]}</td>
+    <td class="text-right text-tx-3">${r[6]}</td>
+    <td class="text-right text-tx-3">${r[7]}</td>
+    <td class="pl-4">${statusBadge(r[8])}</td>
+    <td class="text-right pr-5 text-tx-2">${r[9]}</td>
+  </tr>`).join('');
+
+function openDrawer(){ document.getElementById('drawer').classList.remove('hidden'); }
+function closeDrawer(){ document.getElementById('drawer').classList.add('hidden'); }
+function copyCurl(btn){ navigator.clipboard && navigator.clipboard.writeText(document.getElementById('curl').textContent); btn.innerHTML='<i class="fa-solid fa-check mr-1"></i>已复制'; setTimeout(()=>btn.innerHTML='<i class="fa-regular fa-terminal mr-1"></i>复制 cURL',1200); }
+</script>
+</body>
+</html>

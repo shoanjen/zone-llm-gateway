@@ -1,0 +1,295 @@
+/* ============================================================
+ * Aurora NOC 设计令牌 v6（ZoneGateway 对齐版，2026-11-21 定稿）
+ * 参考 zone-api-gateway/console 设计体系（用户认可的好看舒服基准）：
+ *  1) 浅色内容区 #F8FAFC + 深色侧边栏 #0F172A 双区对比，侧边栏带品牌光晕
+ *  2) indigo #4F46E5 唯一当家色，实心主按钮（白字+品牌色投影）
+ *  3) 卡片 16px 圆角 + 极轻阴影；药丸徽章；表格浅灰表头
+ *  4) slate 灰阶文字（#0F172A/#475569/#94A3B8）；系统字体栈 14px
+ *  5) 语义色纯语义（emerald/amber/rose）；渐变仅限 logo/进度条小面积
+ * ============================================================ */
+:root {
+  --brand: #4F46E5;
+  --brand-dark: #4338CA;
+  --brand-light: #EEF2FF;
+  --brand-border: #C7D2FE;
+  --violet: #7C3AED;
+  --cyan: #0891B2;
+  --emerald: #10B981;
+  --amber: #F59E0B;
+  --rose: #F43F5E;
+  --bg-deep: #F8FAFC;
+  --bg-surface: #F1F5F9;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F8FAFC;
+  --sidebar: #0F172A;
+  --sidebar-2: #1E293B;
+  --primary: #4F46E5;
+  --success: #059669;
+  --warning: #D97706;
+  --danger: #E11D48;
+  --info: #0891B2;
+  /* 暖琥珀点睛：仅 dev 环境徽标一处 */
+  --warm: #B45309;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #94A3B8;
+  --text-placeholder: #94A3B8;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px rgba(15, 23, 42, .05);
+  --shadow-pop: 0 12px 40px rgba(15, 23, 42, .18);
+  --ease-aurora: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- 动效（仅保留功能性） ---------- */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ping {
+  0% { transform: scale(.6); opacity: .7; }
+  80%, 100% { transform: scale(1.4); opacity: 0; }
+}
+@keyframes blink-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+@keyframes blink-caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.fade-up { animation: fade-up 0.3s var(--ease-aurora) both; }
+.caret {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  background: var(--brand);
+  vertical-align: -3px;
+  animation: blink-caret 0.8s step-end infinite;
+  margin-left: 2px;
+}
+
+/* ---------- 状态灯（zone 式 ping 外圈；语义：绿=在线 / 闪红=拉黑 / 灰=禁用 / 空心灰=待配置） ---------- */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  position: relative;
+}
+.dot-online { background: var(--emerald); }
+.dot-online::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--emerald);
+  opacity: .5;
+  animation: ping 2s ease-out infinite;
+}
+.dot-blacklist { background: var(--rose); animation: blink-dot 1s step-end infinite; }
+.dot-disabled { background: #CBD5E1; }
+.dot-unconfigured { background: transparent; border: 1.5px solid #94A3B8; }
+
+/* ---------- 全局 ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: rgba(79, 70, 229, .18); }
+.mono { font-family: var(--mono); }
+.kpi-num { font-variant-numeric: tabular-nums; }
+
+/* 占位提示兜底原生 input/textarea（antd 走 theme.ts 同值） */
+input::placeholder, textarea::placeholder { color: var(--text-placeholder); opacity: 1; }
+
+/* 键盘导航焦点环 */
+:focus-visible {
+  outline: 2px solid rgba(79, 70, 229, 0.45);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #D3DCE6; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #B6C2CF; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 卡片（zone 式 16px 圆角 + 极轻阴影） ---------- */
+.gw-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s var(--ease-aurora), box-shadow 0.2s var(--ease-aurora), border-color 0.2s ease;
+}
+.gw-card:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(15, 23, 42, .09); }
+
+/* ---------- 深色侧边栏菜单（zone 式：圆角项 + active 品牌渐变 + 左指示条） ---------- */
+.menu-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; margin: 0 8px 2px;
+  border-radius: 10px; font-size: 13.5px;
+  color: #94A3B8; text-decoration: none;
+  transition: all 0.16s ease;
+  position: relative;
+}
+.menu-item svg, .menu-item i { width: 18px; text-align: center; }
+.menu-item.active {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(79, 70, 229, .9), rgba(79, 70, 229, .55));
+  font-weight: 600;
+}
+.menu-item.active::before {
+  content: '';
+  position: absolute;
+  left: -8px; top: 8px; bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #818CF8;
+}
+.menu-item:not(.active):hover { color: #E2E8F0; background: rgba(148, 163, 184, .1); }
+.menu-item.unread-dot::after {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--rose); margin-left: auto; margin-right: 4px;
+}
+
+/* ---------- 按钮（页面 inline 只定尺寸，静态色统一在此；zone 实心主按钮） ---------- */
+.btn-primary {
+  display: inline-flex; align-items: center;
+  color: #fff;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, .35);
+  transition: all 0.16s ease;
+  cursor: pointer;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand-dark);
+  border-color: var(--brand-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(79, 70, 229, .4);
+}
+.btn-primary:not(:disabled):active { transform: scale(.97); box-shadow: none; }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-ghost {
+  display: inline-flex; align-items: center;
+  color: var(--text-secondary);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  transition: all 0.16s ease;
+  cursor: pointer;
+}
+.btn-ghost:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); background: var(--brand-light); }
+.btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
+.btn-danger {
+  display: inline-flex; align-items: center;
+  color: #E11D48;
+  background: #fff;
+  border: 1px solid #FECDD3;
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  transition: all 0.16s ease;
+  cursor: pointer;
+}
+.btn-danger:hover:not(:disabled) { background: #FFF1F2; border-color: #F43F5E; }
+.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- 徽标（zone 式药丸；页面 inline 定语义色） ---------- */
+.env-pill {
+  display: inline-flex; align-items: center;
+  font-size: 11px; padding: 3px 11px; border-radius: 999px;
+  background: rgba(180, 83, 9, .07); border: 1px solid rgba(180, 83, 9, .35); color: var(--warm);
+  font-family: var(--mono); font-weight: 600;
+}
+.badge {
+  display: inline-flex; align-items: center;
+  font-size: 11.5px; font-weight: 500; padding: 1.5px 9px;
+  border-radius: 999px; border: 1px solid transparent;
+  background: #fff;
+  font-family: var(--mono); white-space: nowrap;
+}
+.ai-grad-text { color: var(--brand); }
+
+/* ---------- 表格（zone 式：浅灰表头 + 行 hover 淡蓝） ---------- */
+.gw-table { border-collapse: collapse; }
+.gw-table .ant-table { background: transparent; }
+.gw-table th, .gw-table td { border-bottom: none; }
+.gw-table thead > tr > th, .gw-table .ant-table-thead > tr > th {
+  background: #FAFBFD;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--mono);
+  border-bottom: 1px solid var(--border);
+}
+.gw-table thead > tr > th:first-child { border-radius: 12px 0 0 0; }
+.gw-table thead > tr > th:last-child { border-radius: 0 12px 0 0; }
+.gw-table tbody tr { transition: background 0.15s ease; }
+.gw-table td { font-variant-numeric: tabular-nums; }
+.gw-table tbody tr:hover { background: #F8FAFF !important; }
+.gw-table tbody tr + tr td { border-top: 1px solid #F1F5F9; }
+
+/* ---------- antd 分页器（浅色微调 + active 品牌色） ---------- */
+.ant-pagination .ant-pagination-item {
+  background: #fff;
+  border-color: var(--border);
+}
+.ant-pagination .ant-pagination-item a { color: var(--text-secondary); }
+.ant-pagination .ant-pagination-item:hover { border-color: var(--brand); }
+.ant-pagination .ant-pagination-item:hover a { color: var(--brand); }
+.ant-pagination .ant-pagination-item-active {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.ant-pagination .ant-pagination-item-active a { color: #fff; }
+.ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.ant-pagination .ant-pagination-next .ant-pagination-item-link {
+  background: #fff;
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+.ant-pagination .ant-pagination-prev:hover .ant-pagination-item-link,
+.ant-pagination .ant-pagination-next:hover .ant-pagination-item-link {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* ---------- 时间线 / diff / AI 气泡 ---------- */
+.tl-line { position: absolute; left: 4.5px; top: 14px; bottom: -6px; width: 1px; background: #F1F5F9; }
+.tl-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid; flex: none; }
+.diff-old { background: rgba(225, 29, 72, 0.04); border-left: 2px solid #FECDD3; }
+.diff-new { background: rgba(5, 150, 105, 0.05); border-left: 2px solid #A7F3D0; }
+.bubble-ai {
+  background: var(--brand-light);
+  border: 1px solid var(--brand-border);
+}
+
+/* ---------- 无障碍：偏好减少动效时全部静止 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

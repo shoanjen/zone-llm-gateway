@@ -1,0 +1,43 @@
+package com.zone.llmgateway.common.error;
+
+import com.zone.middleware.common.error.ZoneError;
+
+/**
+ * 网关自定义业务码（BIZ-7xxx 段，登记于 docs/错误码登记.md）：
+ * 与旧管理面字符串错误类别一一对应（spec admin-api-contract「类别语义保持」）。
+ */
+public enum GatewayBizError implements ZoneError {
+
+    /**
+     * 旧码 route_not_found：绑定/默认路由不存在或已停用
+     */
+    ROUTE_NOT_FOUND("BIZ-7001", "路由不存在或已停用"),
+
+    /**
+     * 旧码 app_disabled 类管理面场景预留
+     */
+    APP_DISABLED("BIZ-7002", "应用已禁用"),
+
+    /**
+     * 旧码 invalid_api_key 类管理面场景预留（签发/密钥状态语义）
+     */
+    API_KEY_INVALID("BIZ-7003", "密钥无效或已停用");
+
+    private final String code;
+    private final String message;
+
+    GatewayBizError(String code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+    @Override
+    public String getCode() {
+        return code;
+    }
+
+    @Override
+    public String getMessage() {
+        return message;
+    }
+}

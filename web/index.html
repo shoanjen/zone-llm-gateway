@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zone LLM Gateway · 控制台</title>
+  <script>
+    try {
+      window.__lt = [];
+      new PerformanceObserver(function (l) {
+        var es = l.getEntries();
+        for (var i = 0; i < es.length; i++) window.__lt.push({ d: Math.round(es[i].duration), s: Math.round(es[i].startTime) });
+        if (window.__lt.length > 60) window.__lt = window.__lt.slice(-60);
+        try { localStorage.setItem('longtasks', JSON.stringify(window.__lt)); } catch (e) {}
+      }).observe({ type: 'longtask', buffered: true });
+      window.addEventListener('error', function (e) {
+        try { var arr = JSON.parse(localStorage.getItem('pageerrs') || '[]'); arr.push({ m: String(e.message).slice(0, 160), src: String(e.filename || '').slice(-40), at: Date.now() }); localStorage.setItem('pageerrs', JSON.stringify(arr.slice(-30))); } catch (e2) {}
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        try { var arr = JSON.parse(localStorage.getItem('pageerrs') || '[]'); arr.push({ m: 'rejection: ' + String(e.reason).slice(0, 140), at: Date.now() }); localStorage.setItem('pageerrs', JSON.stringify(arr.slice(-30))); } catch (e2) {}
+      });
+    } catch (e) { }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

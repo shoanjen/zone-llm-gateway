@@ -1,0 +1,87 @@
+package com.zone.llmgateway.domain.entity;
+
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+/**
+ * 应用（限流/配额归属单位）。
+ */
+@Data
+public class App {
+
+    private Long id;
+
+    private String appCode;
+    private String name;
+    /**
+     * 1启用 0禁用
+     */
+    private Integer status;
+    private Integer qpmLimit;
+    private Integer concurrencyLimit;
+    private Long dailyTokenQuota;
+    private Long monthlyTokenQuota;
+    /**
+     * 应用默认路由链（NULL=未设置，走全局 alias 匹配）
+     */
+    private Long defaultRouteId;
+    private String remark;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
+    // ===== 业务规则（自 AppController 提炼） =====
+
+    public boolean isEnabled() {
+        return status != null && status == 1;
+    }
+
+    public void disable() {
+        this.status = 0;
+    }
+
+    public void enable() {
+        this.status = 1;
+    }
+
+    /**
+     * 应用级 QPM 限制（null=不限）。
+     */
+    public Integer qpmLimit() {
+        return qpmLimit;
+    }
+
+    /**
+     * 日配额（token 数，null=不限）。
+     */
+    public boolean withinDailyQuota(long usedTokens) {
+        return dailyTokenQuota == null || usedTokens < dailyTokenQuota;
+    }
+
+    /**
+     * 月配额（token 数，null=不限）。
+     */
+    public boolean withinMonthlyQuota(long usedTokens) {
+        return monthlyTokenQuota == null || usedTokens < monthlyTokenQuota;
+    }
+
+    /**
+     * 绑定应用默认路由：必须指向存在且启用的路由（route-app-binding spec R1）。
+     */
+    public void bindDefaultRoute(Route route) {
+        if (route == null) {
+            throw new IllegalStateException("route not found");
+        }
+        if (!route.isEnabled()) {
+            throw new IllegalStateException("route not found or disabled: " + route.getId());
+        }
+        this.defaultRouteId = route.getId();
+    }
+
+    /**
+     * 清除应用默认路由：该应用下未单独绑定的 Key 回到全局 alias 匹配。
+     */
+    public void clearDefaultRoute() {
+        this.defaultRouteId = null;
+    }
+}
