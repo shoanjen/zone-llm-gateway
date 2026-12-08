@@ -3,7 +3,6 @@ package com.zone.llmgateway.service.service.impl;
 import com.zone.llmgateway.domain.entity.Route;
 import com.zone.llmgateway.domain.repository.*;
 import com.zone.llmgateway.service.converter.RouteConverter;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.IdReq;
 import com.zone.llmgateway.service.request.RoutePageReq;
 import com.zone.llmgateway.service.request.RouteTargetsReq;
@@ -37,7 +36,6 @@ public class RouteAdminServiceImpl implements RouteAdminService {
     private final RouteRepository routeRepository;
     private final AppRepository appRepository;
     private final ApiKeyRepository apiKeyRepository;
-    private final AuditContext auditContext;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
     private final RouteConverter routeConverter;
@@ -60,7 +58,7 @@ public class RouteAdminServiceImpl implements RouteAdminService {
         }
         return new PageRes<>(records, result.total());
     }
-
+    /** 创建路由：登记对外模型别名与容灾上限（alias 唯一，保存后 5s 热生效）。 */
     public RouteRes create(RouteUpsertReq req) {
         return guard("create", () -> doCreate(req));
     }
@@ -87,14 +85,13 @@ public class RouteAdminServiceImpl implements RouteAdminService {
         invalidateConfig();
         return routeConverter.toRes(saved, List.of(), 0L);
     }
-
+    /** 更新路由：修改名称/容灾上限等基础信息（候选链经 saveTargets 整链提交）。 */
     public RouteRes update(RouteUpsertReq req) {
         return guard("update", () -> doUpdate(req));
     }
 
     private RouteRes doUpdate(RouteUpsertReq req) {
         Route old = routeRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         Route patch = new Route();
         patch.setId(req.getId());
         patch.setName(req.getName());
@@ -116,21 +113,19 @@ public class RouteAdminServiceImpl implements RouteAdminService {
 
     private List<RouteTargetRes> doSaveTargets(RouteTargetsReq req) {
         Route old = routeRepository.requireById(req.getRouteId());
-        auditContext.holdBefore(old);
         List<RouteTargetRes> saved = transactionTemplate.execute(tx -> routeRepository
                 .replaceTargets(req.getRouteId(), req.toTargets()).stream()
                 .map(routeConverter::toTargetRes).toList());
         invalidateConfig(); // 事务提交后发布
         return saved;
     }
-
+    /** 删除路由：解除应用默认路由与密钥绑定引用（route-app-binding spec R4）。 */
     public DeletedRes delete(IdReq req) {
         return guard("delete", () -> doDelete(req));
     }
 
     private DeletedRes doDelete(IdReq req) {
         Route old = routeRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         transactionTemplate.executeWithoutResult(tx -> routeRepository.deleteWithUnbind(req.getId()));
         invalidateConfig(); // 事务提交后发布
         return new DeletedRes(old.getId(), "route");

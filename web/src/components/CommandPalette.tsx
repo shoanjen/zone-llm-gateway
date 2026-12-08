@@ -11,10 +11,8 @@ const COMMANDS: Array<{ icon: string; label: string; hint: string; path?: string
   { icon: 'fa-server', label: '渠道与模型', hint: 'Channels · 上游渠道/模型/探测', path: '/channels' },
   { icon: 'fa-building', label: '厂商管理', hint: 'Providers · 厂商主数据', path: '/providers' },
   { icon: 'fa-diagram-project', label: '路由管理', hint: 'Routes · 别名与容灾链', path: '/routes' },
-  { icon: 'fa-clock-rotate-left', label: '调用日志', hint: 'Logs · 检索/详情/重放', path: '/logs' },
   { icon: 'fa-chart-pie', label: '用量统计', hint: 'Stats · tokens/成本/成功率', path: '/stats' },
   { icon: 'fa-terminal', label: 'Playground', hint: '调试台 · 在线发起对话', path: '/playground' },
-  { icon: 'fa-bell', label: '告警与审计', hint: 'Alerts · 通知与操作审计', path: '/alerts' },
   { icon: 'fa-right-from-bracket', label: '退出登录', hint: 'Logout', action: 'logout' },
 ];
 

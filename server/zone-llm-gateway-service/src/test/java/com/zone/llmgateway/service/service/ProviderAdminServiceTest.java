@@ -6,7 +6,6 @@ import com.zone.llmgateway.domain.gateway.UpstreamRegistry;
 import com.zone.llmgateway.domain.repository.PageQuery;
 import com.zone.llmgateway.domain.repository.PageResult;
 import com.zone.llmgateway.domain.repository.ProviderRepository;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.IdReq;
 import com.zone.llmgateway.service.request.ProviderPageReq;
 import com.zone.llmgateway.service.request.ProviderReq;
@@ -32,8 +31,7 @@ class ProviderAdminServiceTest {
     private final EnvCredentialStore envStore = mock(EnvCredentialStore.class);
     private final ProviderAdminService svc = new ProviderAdminServiceImpl(providerRepository,
             upstreamRegistry, new com.zone.llmgateway.service.converter.ProviderConverter(),
-            envStore, mock(AuditContext.class),
-            mock(org.springframework.context.ApplicationEventPublisher.class));
+            envStore,             mock(org.springframework.context.ApplicationEventPublisher.class));
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {

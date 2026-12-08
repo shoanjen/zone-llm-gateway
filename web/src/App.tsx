@@ -6,10 +6,8 @@ import Apps from './pages/Apps';
 import Channels from './pages/Channels';
 import Providers from './pages/Providers';
 import RoutePages from './pages/Routes';
-import Logs from './pages/Logs';
 import Stats from './pages/Stats';
 import Playground from './pages/Playground';
-import Alerts from './pages/Alerts';
 import { useAuth } from './stores/auth';
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
@@ -28,10 +26,8 @@ export default function App() {
         <Route path="/channels" element={<Channels />} />
         <Route path="/providers" element={<Providers />} />
         <Route path="/routes" element={<RoutePages />} />
-        <Route path="/logs" element={<Logs />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/playground" element={<Playground />} />
-        <Route path="/alerts" element={<Alerts />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

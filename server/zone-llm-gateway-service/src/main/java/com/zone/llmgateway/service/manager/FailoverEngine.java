@@ -5,16 +5,15 @@ import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.domain.GatewayErrorCode;
 import com.zone.llmgateway.domain.GatewayException;
 import com.zone.llmgateway.domain.entity.Model;
-import com.zone.llmgateway.domain.entity.Notification;
 import com.zone.llmgateway.domain.gateway.UpstreamException;
 import com.zone.llmgateway.domain.repository.BlacklistRepository;
 import com.zone.llmgateway.domain.repository.ChannelHealthRepository;
 import com.zone.llmgateway.domain.repository.GatewayConfigRepository;
-import com.zone.llmgateway.domain.repository.NotificationRepository;
 import com.zone.llmgateway.domain.service.RouteSelector;
 import com.zone.llmgateway.domain.valueobject.UpstreamCall;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
+import com.zone.middleware.log.ZoneLog;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,7 +38,6 @@ public class FailoverEngine {
     private final GatewayConfigRepository configRepository;
     private final BlacklistRepository blacklistRepository;
     private final ChannelHealthRepository healthRecorder;
-    private final NotificationRepository notificationRepository;
     private final com.zone.llmgateway.domain.gateway.UpstreamRegistry upstreamRegistry;
     private final GatewayProperties props;
 
@@ -254,15 +252,10 @@ public class FailoverEngine {
         } else if (e.getHttpStatus() == 402) {
             boolean longBlacklisted = blacklistRepository.recordBalanceFail(channelId);
             if (longBlacklisted) {
-                Notification n = new Notification();
-                n.setType("balance_exhausted");
-                n.setLevel("critical");
-                n.setTitle("渠道余额异常");
-                n.setContent("渠道 " + pa.getCandidate().channelCode() + " 连续 402（余额不足），已长拉黑 "
-                        + props.getFailover().getBalanceFailBlacklistSec() + "s，建议充值或下线该渠道");
-                n.setResourceType("channel");
-                n.setResourceId(String.valueOf(channelId));
-                notificationRepository.record(n);
+                // 站内通知退役：拉黑诊断日志保持原关键内容（平台 diag 流可检索）
+                ZoneLog.error("FailoverEngine", "handleFailureSideEffects",
+                        "渠道余额异常：渠道 {} 连续 402（余额不足），已长拉黑 {}s，建议充值或下线该渠道 channelId={}",
+                        pa.getCandidate().channelCode(), props.getFailover().getBalanceFailBlacklistSec(), channelId);
             }
         }
     }

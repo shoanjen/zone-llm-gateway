@@ -49,10 +49,14 @@ zone:
         multi-device: false       # 管理员单端互斥：新登录踢掉全部旧令牌（强制下线语义）
 
 # prod 禁用文档端点（spec admin-api-contract：Knife4j dev 开、prod 禁）
+# swagger-ui 同关 + knife4j.production 屏蔽 doc.html 静态页——满足 spec:86-88「404 或明确拒绝，不暴露接口元数据」
 springdoc:
   api-docs:
     enabled: false
+  swagger-ui:
+    enabled: false
 knife4j:
   enable: false
+  production: true
   basic:
     enable: false

@@ -7,7 +7,6 @@ import com.zone.llmgateway.domain.repository.PageQuery;
 import com.zone.llmgateway.domain.repository.PageResult;
 import com.zone.llmgateway.domain.repository.ProviderRepository;
 import com.zone.llmgateway.service.converter.ProviderConverter;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.IdReq;
 import com.zone.llmgateway.service.request.ProviderPageReq;
 import com.zone.llmgateway.service.request.ProviderReq;
@@ -43,9 +42,8 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
     private final UpstreamRegistry upstreamRegistry;
     private final ProviderConverter providerConverter;
     private final EnvCredentialStore envCredentialStore;
-    private final AuditContext auditContext;
     private final ApplicationEventPublisher events;
-
+    /** 厂商分页：keyword 匹配显示名称/编码/适配器/base_url。 */
     public PageRes<ProviderRes> page(ProviderPageReq req) {
         return guard("page", () -> doPage(req));
     }
@@ -54,7 +52,7 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         PageResult<Provider> result = providerRepository.page(new PageQuery(req.getPage(), req.getSize(), req.getKeyword()));
         return new PageRes<>(result.records().stream().map(providerConverter::toRes).toList(), result.total());
     }
-
+    /** 创建厂商：登记名称/适配器/API Key（明文直写根 .env 后丢弃，免重启生效）。 */
     public ProviderRes create(ProviderReq req) {
         return guard("create", () -> doCreate(req));
     }
@@ -74,14 +72,13 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         invalidateConfig();
         return providerConverter.toRes(provider);
     }
-
+    /** 更新厂商：修改名称/适配器/换绑 API Key（响应不含 apiKey）。 */
     public ProviderRes update(ProviderReq req) {
         return guard("update", () -> doUpdate(req));
     }
 
     private ProviderRes doUpdate(ProviderReq req) {
         Provider old = providerRepository.requireById(req.getId() == null ? null : req.getId());
-        auditContext.holdBefore(old);
         Provider patch = validate(req, false);
         if (patch.getCode() != null && !patch.getCode().equals(old.getCode())
                 && providerRepository.existsByCode(patch.getCode())) {
@@ -101,14 +98,13 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         invalidateConfig();
         return providerConverter.toRes(providerRepository.requireById(req.getId()));
     }
-
+    /** 删除厂商：被渠道引用时不可删（先解除渠道引用）。 */
     public DeletedRes delete(IdReq req) {
         return guard("delete", () -> doDelete(req));
     }
 
     private DeletedRes doDelete(IdReq req) {
         Provider old = providerRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         long refs = providerRepository.countChannelRefs(old.getCode());
         if (refs > 0) {
             throw new ZoneBusinessException(BusinessError.DATA_CONFLICT,

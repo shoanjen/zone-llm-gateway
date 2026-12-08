@@ -1,11 +1,9 @@
 package com.zone.llmgateway.service.service.impl;
 
 import com.zone.llmgateway.domain.entity.App;
-import com.zone.llmgateway.domain.entity.RequestLog;
 import com.zone.llmgateway.domain.entity.UsageStatDay;
 import com.zone.llmgateway.domain.repository.AppRepository;
 import com.zone.llmgateway.domain.repository.QuotaUsageRepository;
-import com.zone.llmgateway.domain.repository.RequestLogRepository;
 import com.zone.llmgateway.domain.repository.UsageStatRepository;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.llmgateway.domain.GatewayException;
@@ -35,7 +33,6 @@ import java.util.stream.Collectors;
 public class StatsServiceImpl implements StatsService {
 
     private final UsageStatRepository usageStatRepository;
-    private final RequestLogRepository requestLogRepository;
     private final QuotaUsageRepository quotaUsageRepository;
     private final AppRepository appRepository;
 
@@ -71,23 +68,27 @@ public class StatsServiceImpl implements StatsService {
         }
         return out;
     }
-
+    /** 今日总览：调用量/成功率/tokens/成本四项当日汇总。 */
     public StatsOverviewRes overview() {
         return guard("overview", () -> doOverview());
     }
 
+    /**
+     * 今日总览：数据源改为聚合表当日行
+     * （事件流实时 upsert，不再全量扫描明细——明细表已退役，检索归平台）。
+     */
     private StatsOverviewRes doOverview() {
-        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
-        List<RequestLog> today = requestLogRepository.listByCreatedAtRange(dayStart, LocalDateTime.now());
-        long total = today.size();
-        long success = today.stream().filter(l -> l.getHttpStatus() != null && l.getHttpStatus() < 400).count();
-        long tokens = today.stream().mapToLong(l -> l.getTotalTokens() == null ? 0 : l.getTotalTokens()).sum();
-        BigDecimal cost = today.stream()
-                .map(l -> l.getCost() == null ? BigDecimal.ZERO : l.getCost())
+        LocalDate today = LocalDate.now();
+        List<UsageStatDay> rows = usageStatRepository.listByDateRange(today, today);
+        long total = rows.stream().mapToInt(UsageStatDay::getRequestCount).sum();
+        long success = rows.stream().mapToInt(UsageStatDay::getSuccessCount).sum();
+        long tokens = rows.stream().mapToLong(UsageStatDay::getTotalTokens).sum();
+        BigDecimal cost = rows.stream()
+                .map(r -> r.getCost() == null ? BigDecimal.ZERO : r.getCost())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return new StatsOverviewRes(total, success, tokens, cost);
     }
-
+    /** 调用趋势：近 N 日按日聚合的调用量/tokens/成本/错误数。 */
     public List<TrendPointRes> trend(TrendReq req) {
         return guard("trend", () -> doTrend(req));
     }
@@ -108,7 +109,7 @@ public class StatsServiceImpl implements StatsService {
         }
         return out;
     }
-
+    /** 按应用分组统计：区间内调用量/成功率/tokens/成本。 */
     public List<GroupRowRes> byApp(RangeReq req) {
         return guard("byApp", () -> doByApp(req));
     }
@@ -116,7 +117,7 @@ public class StatsServiceImpl implements StatsService {
     private List<GroupRowRes> doByApp(RangeReq req) {
         return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAppId);
     }
-
+    /** 按模型（路由别名）分组统计：区间内调用量/成功率/tokens/成本。 */
     public List<GroupRowRes> byModel(RangeReq req) {
         return guard("byModel", () -> doByModel(req));
     }
@@ -124,7 +125,7 @@ public class StatsServiceImpl implements StatsService {
     private List<GroupRowRes> doByModel(RangeReq req) {
         return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAlias);
     }
-
+    /** 按渠道分组统计：区间内调用量/成功率/tokens/成本。 */
     public List<GroupRowRes> byChannel(RangeReq req) {
         return guard("byChannel", () -> doByChannel(req));
     }
@@ -132,7 +133,7 @@ public class StatsServiceImpl implements StatsService {
     private List<GroupRowRes> doByChannel(RangeReq req) {
         return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getChannelId);
     }
-
+    /** 成本核算：按渠道×日期的成本分组（单价取计量事件时刻快照，调价不追溯）。 */
     public GroupedRes cost(RangeReq req) {
         return guard("cost", () -> doCost(req));
     }

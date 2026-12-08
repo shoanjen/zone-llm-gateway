@@ -14,23 +14,41 @@ public interface DataPlanePipelineService {
 
     /**
      * 治理前置（QPM/并发/配额预检），Playground 与数据面一致；返回 null=通过，异常=治理拒绝。
+     *
+     * @param ctx 管道调用上下文
+     * @throws com.zone.llmgateway.domain.GatewayException QPM 超限（rate_limited/429）、并发占满（429）或配额超限（quota_exceeded/403）
      */
     void checkGovernance(PipelineContext ctx);
 
+    /**
+     * 释放并发槽（无 TTL 计数器，泄漏即永久占用——调用方必须在 finally/收尾路径调用）。
+     *
+     * @param ctx 管道调用上下文（按应用归还额度）
+     */
     void releaseConcurrency(PipelineContext ctx);
 
     /**
      * 非流式执行（治理由调用方先做）：容灾 → 计量 → 配额累加。
+     *
+     * @param call 管道调用命令（上下文+请求体+运行期解析态）
+     * @return 非流式结果（响应体与归因元数据）
+     * @throws com.zone.llmgateway.domain.GatewayException 路由不存在（model_not_found/404）或候选穷尽（all_channels_failed/502 等）
      */
     NonStreamResult runNonStream(PipelineCall call);
 
     /**
      * 流式执行：治理由调用方先做；返回包装了计量的帧流（payload 为 data: 行负载）。
+     *
+     * @param call 管道调用命令
+     * @return 计量旁路帧流（doFinally 内 finalizeStream：状态归因/用量/meta 回填）
      */
     Flux<UpstreamFrame> runStream(PipelineCall call);
 
     /**
      * 流式 + 元数据（Playground 用）。
+     *
+     * @param call 管道调用命令
+     * @return 帧流与 meta 回填句柄（metaFuture 在 doFinally 完成时置值）
      */
     StreamRun runStreamDetailed(PipelineCall call);
 

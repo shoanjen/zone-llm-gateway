@@ -65,10 +65,8 @@ const pages = [
   {href:'pages/channels.html',   icon:'fa-server',           title:'渠道与模型',     desc:'四态状态灯 · 探测 · 克隆 · 模型单价', tag:'P0'},
   {href:'pages/providers.html',  icon:'fa-building',         title:'厂商管理',       desc:'厂商主数据 CRUD · adapter 分发 · 引用保护', tag:'P0'},
   {href:'pages/routes.html',     icon:'fa-diagram-project',  title:'路由管理',       desc:'容灾链候选 · 拖拽排序 · 降级标记', tag:'P0'},
-  {href:'pages/logs.html',       icon:'fa-clock-rotate-left',title:'调用日志',       desc:'多维过滤 · attempts 时间线 · cURL 复制', tag:'P0'},
   {href:'pages/stats.html',      icon:'fa-chart-pie',        title:'用量统计',       desc:'token 堆叠 · 成本报表 · CSV 导出', tag:'P1'},
   {href:'pages/playground.html', icon:'fa-terminal',         title:'Playground',     desc:'流式对话 · 参数调节 · 命中渠道元数据', tag:'P1'},
-  {href:'pages/alerts.html',     icon:'fa-bell',             title:'告警与审计',     desc:'通知中心红点/已读 · 管理操作审计', tag:'P1'},
 ];
 document.getElementById('pages').innerHTML = pages.map((p,i)=>`
   <a href="${p.href}" class="pg-card fade-up block bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*40}ms">

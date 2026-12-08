@@ -119,7 +119,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
             // 观测失败不影响主流程
         }
     }
-
+    /** 释放并发槽（无 TTL 计数器，泄漏即永久占用——调用方必须在 finally/收尾路径调用）。 */
     @Override
     public void releaseConcurrency(PipelineContext ctx) {
         guardRun("releaseConcurrency", () -> doReleaseConcurrency(ctx));
@@ -304,6 +304,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
         BigDecimal cost = computeCost(model, promptTokens, completionTokens);
         UsageRecorded ev = UsageRecorded.builder()
                 .traceId(ctx.getTraceId())
+                .path(ctx.getPath())
                 .appId(ctx.getApp().getId())
                 .apiKeyId(ctx.getApiKeyId())
                 .clientIp(ctx.getClientIp())

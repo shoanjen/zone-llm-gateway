@@ -1,4 +1,4 @@
-# Nacos 3.3.0 单机配置中心（归属 zone-llm-gateway，openspec 变更 introduce-nacos-config-center）
+# Nacos 3.3.0 单机配置中心（归属 zone-llm-gateway）
 # 端口登记：宿主 8848(主 API) / 9848(gRPC=8848+1000) / 9849(gRPC 备用) / 8850(控制台 8080 映射，避开热门端口 8080)
 # 登记位置：工作区总纲第三节共享服务表 + 第四节 4.1 保留端口 + 第五节总表（2026-11-28 introduce-nacos-config-center 批次）
 # 仅本机访问：全部绑定 127.0.0.1；数据存储复用 MySQL 3306 共享实例（独立库 nacos_config）

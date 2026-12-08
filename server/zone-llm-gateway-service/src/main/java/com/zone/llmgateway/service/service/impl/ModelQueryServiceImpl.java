@@ -13,6 +13,8 @@ import com.zone.llmgateway.service.service.ModelQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+
 /**
  * 数据面模型清单应用服务实现（FR-02 / spec data-plane R3）：鉴权 → 配置快照投影启用别名。
  */
@@ -22,7 +24,7 @@ public class ModelQueryServiceImpl implements ModelQueryService {
 
     private final DataPlaneAuthService dataPlaneAuthService;
     private final com.zone.llmgateway.domain.repository.GatewayConfigRepository configRepository;
-
+    /** OpenAI 兼容模型清单（{"object":"list","data":[...]}； */
     @Override
     public JSONObject listModels(DataPlaneAuthCmd cmd) {
         return guard("listModels", () -> doListModels(cmd));
@@ -38,7 +40,7 @@ public class ModelQueryServiceImpl implements ModelQueryService {
                 .compareTo(String.valueOf(((JSONObject) b).get("id"))));
         return new JSONObject().fluentPut("object", "list").fluentPut("data", data);
     }
-
+    /** 单模型详情（OpenAI 兼容 model 对象； */
     @Override
     public JSONObject modelDetail(DataPlaneAuthCmd cmd) {
         return guard("modelDetail", () -> doModelDetail(cmd));

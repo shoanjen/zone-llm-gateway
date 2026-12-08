@@ -50,5 +50,7 @@ zone:
 springdoc:
   api-docs:
     enabled: false
+  swagger-ui:
+    enabled: false   # 与 prod 一致：文档 UI 全禁（api-docs 已关，双保险）
 knife4j:
   enable: false

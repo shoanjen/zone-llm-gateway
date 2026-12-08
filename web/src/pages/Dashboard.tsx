@@ -9,7 +9,6 @@ interface Monitor {
   channels: Array<{ channelId: number; code: string; name: string; provider: string; health: string; blacklistTtlSec?: number; windowSamples: number; windowFails: number }>;
 }
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }
-interface LogRow { traceId: string; alias: string; httpStatus: number; gwCode?: string; createdAt: string; attemptsJson?: string; }
 
 /** 数字滚动（600ms ease-out，对齐原型 count-up） */
 function useCountUp(target: number, duration = 600) {
@@ -38,7 +37,6 @@ export default function Dashboard() {
   const [overview, setOverview] = useState<Overview>({ requests: 0, success: 0, tokens: 0, cost: 0 });
   const [monitor, setMonitor] = useState<Monitor | null>(null);
   const [trend, setTrend] = useState<TrendRow[]>([]);
-  const [fails, setFails] = useState<LogRow[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -46,8 +44,6 @@ export default function Dashboard() {
         setOverview(await api<Overview>('POST', '/stats/overview'));
         setMonitor(await api<Monitor>('POST', '/monitor/snapshot'));
         setTrend(await api<TrendRow[]>('POST', '/stats/trend', { days: 7 }));
-        const page = await api<{ records: LogRow[] }>('POST', '/logs/page', { status: 'failed', size: 5 });
-        setFails(page.records || []);
       } catch { /* 轮询容错 */ }
     };
     load();
@@ -136,29 +132,24 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 最近失败请求 */}
-      <div className="gw-card" style={{ overflow: 'hidden' }}>
-        <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: 14, fontWeight: 500, margin: 0 }}>最近失败请求 <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>Top 5</span></h3>
-          <a href="/logs" style={{ fontSize: 12, color: 'var(--primary)' }}>查看全部 <i className="fa-solid fa-angle-right" style={{ marginLeft: 2 }} /></a>
+      {/* 失败请求检索（明细检索跳平台 Grafana 预过滤失败视图） */}
+      <div className="gw-card" style={{ padding: '18px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ lineHeight: 1.5 }}>
+          <h3 style={{ fontSize: 14, fontWeight: 500, margin: 0 }}>失败请求检索</h3>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+            调用明细已迁至 zone-log-platform（access 流，保留 90 天）；trace 排障经 Grafana 全链路关联视图
+          </div>
         </div>
-        <table style={{ width: '100%', fontSize: 12 }}>
-          <thead className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', background: 'var(--bg-surface)' }}>
-            <tr>{['时间', 'trace', '别名', '状态/错误码', '重试'].map((h) => <th key={h} style={{ textAlign: 'left', padding: '10px 20px', fontWeight: 400 }}>{h}</th>)}</tr>
-          </thead>
-          <tbody className="mono" style={{ fontSize: 12 }}>
-            {fails.map((l) => (
-              <tr key={l.traceId} style={{ borderTop: '1px solid var(--border)' }}>
-                <td style={{ padding: '10px 20px', color: 'var(--text-secondary)' }}>{String(l.createdAt).slice(11, 19)}</td>
-                <td style={{ color: 'var(--primary)' }}>{l.traceId.slice(0, 12)}…</td>
-                <td style={{ color: 'var(--text-primary)' }}>{l.alias}</td>
-                <td><span className="badge" style={{ borderColor: 'rgba(225,29,72,.4)', color: 'var(--danger)' }}>{l.httpStatus} {l.gwCode ?? ''}</span></td>
-                <td style={{ color: 'var(--text-secondary)' }}>{l.attemptsJson ? JSON.parse(l.attemptsJson).length : 0} 跳</td>
-              </tr>
-            ))}
-            {fails.length === 0 && <tr><td colSpan={5} style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)' }}>近端无失败请求</td></tr>}
-          </tbody>
-        </table>
+        <a
+          href="http://127.0.0.1:4702/d/zlog-search?viewPanel=14&from=now-24h&to=now"
+          target="_blank"
+          rel="noreferrer"
+          className="btn btn-primary"
+          style={{ flexShrink: 0, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <i className="fa-solid fa-arrow-up-right-from-square" style={{ fontSize: 11 }} />
+          在 Grafana 中查看失败请求
+        </a>
       </div>
     </div>
   );

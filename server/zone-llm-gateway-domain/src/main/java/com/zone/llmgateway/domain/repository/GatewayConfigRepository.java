@@ -8,6 +8,11 @@ import com.zone.llmgateway.domain.valueobject.ConfigSnapshot;
  */
 public interface GatewayConfigRepository {
 
+    /**
+     * 当前生效配置快照（含已解引用凭据；实现侧 Caffeine 5s TTL 缓存）。
+     *
+     * @return 配置快照
+     */
     ConfigSnapshot snapshot();
 
     /**

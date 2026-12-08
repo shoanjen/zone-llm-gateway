@@ -12,7 +12,6 @@ import com.zone.llmgateway.domain.gateway.UpstreamRegistry;
 import com.zone.llmgateway.domain.repository.BlacklistRepository;
 import com.zone.llmgateway.domain.repository.ChannelHealthRepository;
 import com.zone.llmgateway.domain.repository.GatewayConfigRepository;
-import com.zone.llmgateway.domain.repository.NotificationRepository;
 import com.zone.llmgateway.domain.valueobject.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +38,6 @@ class FailoverEngineTest {
 
     private final BlacklistRepository blacklist = Mockito.mock(BlacklistRepository.class);
     private final ChannelHealthRepository health = Mockito.mock(ChannelHealthRepository.class);
-    private final NotificationRepository notify = Mockito.mock(NotificationRepository.class);
     private final GatewayConfigRepository configRepository = Mockito.mock(GatewayConfigRepository.class);
     private final UpstreamRegistry upstreamRegistry = Mockito.mock(UpstreamRegistry.class);
     private final GatewayProperties props = new GatewayProperties();
@@ -143,7 +141,7 @@ class FailoverEngineTest {
     }
 
     private FailoverEngine engine() {
-        return new FailoverEngine(configRepository, blacklist, health, notify, upstreamRegistry, props);
+        return new FailoverEngine(configRepository, blacklist, health, upstreamRegistry, props);
     }
 
     private JSONObject body() {
@@ -206,10 +204,7 @@ class FailoverEngineTest {
                 .body(new JSONObject().fluentPut("id", "ok2")).build());
         FailoverEngine.NonStreamOutcome outcome = engine().runNonStream(body(), "test");
         verify(blacklist).recordBalanceFail(1L);
-        verify(notify).record(org.mockito.ArgumentMatchers.argThat(n ->
-                "balance_exhausted".equals(n.getType()) && "critical".equals(n.getLevel())
-                        && n.getContent() != null && n.getContent().contains("ch-1")
-                        && "channel".equals(n.getResourceType()) && "1".equals(n.getResourceId())));
+        // 站内通知已退役（migrate-logging-to-platform）：402 长拉黑仅留诊断日志，业务链路不受影响
         assertEquals("ch-2", outcome.getAttempts().get(1).channelCode());
     }
 

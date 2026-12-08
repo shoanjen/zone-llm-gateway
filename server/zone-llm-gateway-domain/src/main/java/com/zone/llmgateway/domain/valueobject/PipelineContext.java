@@ -21,6 +21,8 @@ public class PipelineContext {
     String clientIp;
     /** 对外模型别名 */
     String alias;
+    /** 请求 URI（如 /v1/chat/completions），落平台 access 行 path 列；Playground 为固定值 */
+    String path;
     long startTimeMs;
 
     public long elapsedMs() {

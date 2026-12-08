@@ -165,7 +165,7 @@ class DomainEntityRulesTest {
         assertEquals(15000, c.effectiveTimeoutMs(8000));
     }
 
-    // ===== QuotaCheckpoint / Notification / AdminUser =====
+    // ===== QuotaCheckpoint / AdminUser =====
 
     @Test
     void quotaCheckpoint_accumulates() {
@@ -173,15 +173,6 @@ class DomainEntityRulesTest {
         cp.accumulate(100);
         cp.accumulate(50);
         assertEquals(150, cp.usedTokens());
-    }
-
-    @Test
-    void notification_markRead_isIdempotent() {
-        Notification n = new Notification();
-        n.markRead();
-        LocalDateTime first = n.getReadAt();
-        n.markRead();
-        assertEquals(first, n.getReadAt());
     }
 
     @Test

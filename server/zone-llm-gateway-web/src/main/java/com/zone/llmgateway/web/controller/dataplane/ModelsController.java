@@ -22,17 +22,23 @@ public class ModelsController {
 
     private final ModelQueryService modelQueryService;
 
+    /**
+     * 模型列表（OpenAI 兼容）：仅列出已启用路由别名，OpenAI models 对象形态。
+     */
     @GetMapping("/models")
     public JSONObject models(HttpServletRequest request) {
         return modelQueryService.listModels(authCmd(request, null));
     }
 
+    /**
+     * 单模型详情（OpenAI 兼容）：别名不存在时 OpenAI 风格 404 model_not_found。
+     */
     @GetMapping("/models/{alias}")
     public JSONObject model(@PathVariable String alias, HttpServletRequest request) {
         return modelQueryService.modelDetail(authCmd(request, alias));
     }
 
     private DataPlaneAuthCmd authCmd(HttpServletRequest request, String alias) {
-        return new DataPlaneAuthCmd(request.getHeader("Authorization"), ZoneIpUtils.getClientIp(request), alias);
+        return new DataPlaneAuthCmd(request.getHeader("Authorization"), ZoneIpUtils.getClientIp(request), alias, request.getRequestURI());
     }
 }

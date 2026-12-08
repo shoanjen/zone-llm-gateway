@@ -4,9 +4,8 @@ import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.domain.event.UsageRecorded;
 import com.zone.llmgateway.domain.repository.MeteringRepository;
 import com.zone.llmgateway.domain.service.MeterWindow;
-import com.zone.llmgateway.infrastructure.persistence.dataobject.GwRequestLogDO;
+import com.zone.llmgateway.infrastructure.log.StructuredLogEmitter;
 import com.zone.llmgateway.infrastructure.persistence.dataobject.GwUsageStatDayDO;
-import com.zone.llmgateway.infrastructure.persistence.mapper.GwRequestLogMapper;
 import com.zone.llmgateway.infrastructure.persistence.mapper.GwUsageStatDayMapper;
 import com.zone.middleware.log.ZoneLog;
 import jakarta.annotation.PostConstruct;
@@ -23,14 +22,14 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 计量管道（FR-10/11 / design §7.5）：UsageRecorded → 有界队列（满则丢弃计数）→
- * 微批（batchSize 条或 1s）落 gw_request_log + 增量 UPSERT gw_usage_stat_day。
- * 虚拟线程消费，不阻塞请求关键路径。
+ * 计量管道：UsageRecorded → 有界队列（满则丢弃计数）→
+ * 微批（batchSize 条或 1s）发射 access JSON 行（平台 access 流，gw_request_log 落库退役）+
+ * 增量 UPSERT gw_usage_stat_day。虚拟线程消费，不阻塞请求关键路径。
  */
 @Service
 public class MeterCollector implements MeteringRepository {
 
-    private final GwRequestLogMapper requestLogMapper;
+    private final StructuredLogEmitter emitter;
     private final GwUsageStatDayMapper statMapper;
     private final GatewayProperties props;
     private final MeterWindow meterWindow;
@@ -39,9 +38,9 @@ public class MeterCollector implements MeteringRepository {
     private volatile boolean running = true;
     private volatile long droppedCount = 0;
 
-    public MeterCollector(GwRequestLogMapper requestLogMapper, GwUsageStatDayMapper statMapper,
+    public MeterCollector(StructuredLogEmitter emitter, GwUsageStatDayMapper statMapper,
                           GatewayProperties props, MeterWindow meterWindow) {
-        this.requestLogMapper = requestLogMapper;
+        this.emitter = emitter;
         this.statMapper = statMapper;
         this.props = props;
         this.meterWindow = meterWindow;
@@ -92,35 +91,7 @@ public class MeterCollector implements MeteringRepository {
 
     private void flush(List<UsageRecorded> events) {
         for (UsageRecorded ev : events) {
-            GwRequestLogDO row = new GwRequestLogDO();
-            row.setTraceId(ev.getTraceId());
-            row.setAppId(ev.getAppId());
-            row.setApiKeyId(ev.getApiKeyId());
-            row.setClientIp(ev.getClientIp());
-            row.setAlias(ev.getAlias());
-            row.setRouteId(ev.getRouteId());
-            row.setRouteSource(ev.getRouteSource());
-            row.setChannelId(ev.getChannelId());
-            row.setUpstreamModel(ev.getUpstreamModel());
-            row.setHttpStatus(ev.getHttpStatus());
-            row.setGwCode(ev.getGwCode());
-            row.setPromptTokens(ev.getPromptTokens());
-            row.setCompletionTokens(ev.getCompletionTokens());
-            row.setTotalTokens(ev.getTotalTokens());
-            row.setEstimated(ev.isEstimated() ? 1 : 0);
-            row.setCost(ev.getCost());
-            row.setTtftMs(ev.getTtftMs());
-            row.setLatencyMs(ev.getLatencyMs());
-            row.setRetried(ev.getRetried());
-            row.setAttemptsJson(ev.getAttemptsJson());
-            row.setSummary(ev.getSummary());
-            row.setCreatedAt(ev.getCreatedAt());
-            try {
-                requestLogMapper.insert(row);
-            } catch (Exception e) {
-                ZoneLog.warn("MeterCollector", "flush", "请求日志插入失败 traceId={}: {}", ev.getTraceId(), e.toString());
-                continue;
-            }
+            emitter.emitAccess(ev);
             upsertStat(ev);
         }
     }

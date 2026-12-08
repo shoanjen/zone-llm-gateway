@@ -3,7 +3,6 @@ package com.zone.llmgateway.service.service;
 import com.zone.llmgateway.domain.entity.Route;
 import com.zone.llmgateway.domain.entity.RouteTarget;
 import com.zone.llmgateway.domain.repository.*;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.RoutePageReq;
 import com.zone.llmgateway.service.request.RouteTargetsReq;
 import com.zone.llmgateway.service.request.RouteUpsertReq;
@@ -27,8 +26,7 @@ class RouteAdminServiceTest {
     private final AppRepository appRepository = mock(AppRepository.class);
     private final ApiKeyRepository apiKeyRepository = mock(ApiKeyRepository.class);
     private final RouteAdminService svc = new RouteAdminServiceImpl(routeRepository, appRepository,
-            apiKeyRepository, mock(AuditContext.class),
-            mock(org.springframework.context.ApplicationEventPublisher.class),
+            apiKeyRepository,             mock(org.springframework.context.ApplicationEventPublisher.class),
             TxTestSupport.passthrough(), new com.zone.llmgateway.service.converter.RouteConverter());
 
     @Test

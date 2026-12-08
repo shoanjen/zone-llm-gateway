@@ -3,6 +3,11 @@ server:
   port: 8215
 
 spring:
+  autoconfigure:
+    # 排除 Knife4jAutoConfiguration：其 knife4jOpenApiCustomizer 调 springdoc ≥2.7 已重构的
+    # getGroupConfigs()（NoSuchMethodError）——该 Bean 仅为分组排序增强；basic 认证/prod 盾/
+    # 操作定制器三个健康 Bean 由 web/config/Knife4jCompatConfig 以 knife4j 自身类重注册
+    exclude: com.github.xiaoymin.knife4j.spring.configuration.Knife4jAutoConfiguration
   datasource:
     url: jdbc:mysql://localhost:3306/zone_llm_gateway?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: root
@@ -51,6 +56,9 @@ zone:
     # log 模块无 enabled 开关（EnvironmentPostProcessor 早期常开）：zone.middleware.log.enabled 为无效键，2026-11-28 对齐批次移除
 
 # Knife4j：仅 dev 开启（basic 认证，口令勿用默认值对外部署）
+# 排除 Knife4jAutoConfiguration：其 knife4jOpenApiCustomizer 调 springdoc ≥2.7 已重构的
+# getGroupConfigs()（NoSuchMethodError）——该 Bean 仅为分组排序增强；basic/prod 盾/操作定制器
+# 三个健康 Bean 由 web/config/Knife4jCompatConfig 以 knife4j 自身类重注册（springdoc 钉 2.8.6）
 springdoc:
   api-docs:
     enabled: true

@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 public class UsageRecorded {
 
     private String traceId;
+    /** 请求 URI（如 /v1/chat/completions），落平台 common_log path 列 */
+    private String path;
     private Long appId;
     private Long apiKeyId;
     private String clientIp;

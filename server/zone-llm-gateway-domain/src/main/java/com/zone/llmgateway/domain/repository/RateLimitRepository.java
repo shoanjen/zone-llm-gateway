@@ -8,11 +8,19 @@ public interface RateLimitRepository {
 
     /**
      * 尝试放行；false=超限应返回 429。limit≤0 直接放行。
+     *
+     * @param appId 应用 id
+     * @param qpmLimit 每分钟调用上限
+     * @return true=放行 false=超限应返回 429
      */
     boolean tryAcquireQpm(long appId, int qpmLimit);
 
     /**
      * 当前分钟计数（管理台配额页可读）；降级时返回本地窗口值。
+     *
+     * @param appId 应用 id
+     * @param limit 分钟上限（当前实现未使用，保留参数位）
+     * @return 当前分钟计数
      */
     long currentQpmCount(long appId, int limit);
 }

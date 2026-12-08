@@ -13,6 +13,12 @@ public class ConcurrencyLimiter {
 
     private final Map<Long, AtomicInteger> active = new ConcurrentHashMap<>();
 
+    /** 尝试占用一个并发槽（JVM 内 per-app 计数，CAS 循环）。
+         *
+         * @param appId 应用 id
+         * @param limit 并发上限（≤0 直接放行）
+         * @return false = 已占满应拒绝
+         */
     public boolean tryAcquire(long appId, int limit) {
         if (limit <= 0) {
             return true;
@@ -29,6 +35,10 @@ public class ConcurrencyLimiter {
         }
     }
 
+    /** 释放并发槽（无 TTL 计数器，调用方必须在收尾路径调用防泄漏）。
+         *
+         * @param appId 应用 id
+         */
     public void release(long appId) {
         AtomicInteger counter = active.get(appId);
         if (counter != null) {
@@ -36,6 +46,11 @@ public class ConcurrencyLimiter {
         }
     }
 
+    /** 当前应用活跃并发数（监控展示）。
+         *
+         * @param appId 应用 id
+         * @return 活跃计数
+         */
     public int activeOf(long appId) {
         AtomicInteger counter = active.get(appId);
         return counter == null ? 0 : counter.get();

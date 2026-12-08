@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Modal, Input, InputNumber, Select, App } from 'antd';
+import { Modal, Input, InputNumber, Select, App, Popover, Checkbox } from 'antd';
 import { StatusDot, type DotState } from '../components/Icons';
 import Field, { cnEn } from '../components/Field';
 import Pager from '../components/Pager';
+import ModelsDrawer from '../components/ModelsDrawer';
 import { FALLBACK_PROVIDERS, metaOf, type ProviderRecord } from '../providers';
-import EmptyState from '../components/EmptyState';
 import api from '../api/client';
 
 interface Channel {
   id: number; code: string; name: string; provider: string; baseUrl?: string;
   timeoutMs: number; credentialMode: string; credentialRef?: string; credentialMasked: string;
-  status: number; extra?: string;
+  status: number; extra?: string; modelCount?: number;
 }
-interface Model { id: number; channelId: number; modelName: string; capability: string; contextLength?: number; priceIn: number; priceOut: number; status: number; }
 
-const stateText: Record<string, string> = { online: '在线', blacklisted: '拉黑', disabled: '禁用', unconfigured: '待配置' };
-const toState = (s: string): DotState => (s === 'online' ? 'online' : s === 'blacklisted' ? 'blacklist' : s === 'unconfigured' ? 'unconfigured' : 'disabled');
-const stateColor = (s: string) =>
-  s === 'online' ? 'var(--success)' : s === 'blacklisted' ? 'var(--danger)' : s === 'unconfigured' ? 'var(--warning)' : 'var(--text-muted)';
+/** 渠道表可显隐列（状态/操作固定） */
+type ColumnKey = 'name' | 'code' | 'provider' | 'baseUrl' | 'credential' | 'models';
+const COLUMN_DEFS: Array<{ key: ColumnKey; label: string }> = [
+  { key: 'name', label: '名称' },
+  { key: 'code', label: '编码' },
+  { key: 'provider', label: '厂商' },
+  { key: 'baseUrl', label: '接口地址' },
+  { key: 'credential', label: '凭据' },
+  { key: 'models', label: '模型' },
+];
+const COLUMN_CODES: readonly string[] = COLUMN_DEFS.map((d) => d.key);
 
 /** 凭据模式（value=后端枚举，label/hint 带中文含义） */
 const CREDENTIAL_MODES = [
@@ -27,33 +33,37 @@ const CREDENTIAL_MODES = [
   { value: 'NONE', cn: '不使用凭据', hint: '该渠道无需鉴权' },
 ] as const;
 
-/** 模型能力 */
-const CAPABILITIES = [
-  { value: 'chat', cn: '对话' },
-  { value: 'vision', cn: '视觉' },
-  { value: 'embedding', cn: '向量嵌入' },
-] as const;
+const stateText: Record<string, string> = { online: '在线', blacklisted: '拉黑', disabled: '禁用', unconfigured: '待配置' };
+const toState = (s: string): DotState => (s === 'online' ? 'online' : s === 'blacklisted' ? 'blacklist' : s === 'unconfigured' ? 'unconfigured' : 'disabled');
+const stateColor = (s: string) =>
+  s === 'online' ? 'var(--success)' : s === 'blacklisted' ? 'var(--danger)' : s === 'unconfigured' ? 'var(--warning)' : 'var(--text-muted)';
 
-/** 渠道与模型（FR-05/06/25）：新建/编辑/克隆/启停/探测/批量探测/模型编辑，ENCRYPTED 明文仅录入不回读 */
+/** 渠道与模型（FR-05/06/25）：表格列表 + 模型工作台抽屉（后端分页）+ 列显隐自定义，ENCRYPTED 明文仅录入不回读 */
 export default function Channels() {
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [models, setModels] = useState<Record<number, Model[]>>({});
   // 厂商下拉数据源：优先管理面 API（厂商管理页维护），失败退化为内置 fallback
   const [providers, setProviders] = useState<ProviderRecord[]>(FALLBACK_PROVIDERS);
   const [createOpen, setCreateOpen] = useState(false);
   const [editChannel, setEditChannel] = useState<Channel | null>(null);
-  const [editingModel, setEditingModel] = useState<Model | null>(null);
-  const [createModelFor, setCreateModelFor] = useState<Channel | null>(null);
-  const [modelErrors, setModelErrors] = useState<Record<string, string>>({});
-  const [probeResults, setProbeResults] = useState<Record<number, string>>({});
+  const [modelsFor, setModelsFor] = useState<Channel | null>(null);
   const emptyForm = { code: '', name: '', provider: 'zhipu', baseUrl: '', timeoutMs: '120000', credentialMode: 'ENV_REF', credentialRef: '', credentialPlain: '', extra: '' };
-  // 渠道卡片折叠状态（默认折叠，仅头部常显）；标准分页 + 后端 keyword（含模型名匹配）
-  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(8);
+  const [size, setSize] = useState(10);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
+  // 列显隐自定义：localStorage 记住；脏数据（非 JSON/未知列 code）回退全显
+  const [hiddenCols, setHiddenCols] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('gw.channels.columns') ?? '[]');
+      return Array.isArray(saved) ? saved.filter((c: string) => COLUMN_CODES.includes(c)) : [];
+    } catch { return []; }
+  });
+  const toggleCol = (key: ColumnKey) => setHiddenCols((p) => {
+    const next = p.includes(key) ? p.filter((x) => x !== key) : [...p, key];
+    localStorage.setItem('gw.channels.columns', JSON.stringify(next));
+    return next;
+  });
   // 新建表单按默认厂商预填充 base_url/凭据引用（厂商记录已有默认值，无需手填）
   const freshCreateForm = () => {
     const def = providers.find((p) => p.code === emptyForm.provider);
@@ -63,20 +73,13 @@ export default function Channels() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   // 表单任意变更即清除错误提示（下次提交时重新校验）
   const setFormClean = (f: typeof emptyForm) => { setForm(f); if (Object.keys(errors).length) setErrors({}); };
-  const [modelForm, setModelForm] = useState({ modelName: '', capability: 'chat', contextLength: '0', priceIn: '0', priceOut: '0', status: 1 });
   const kw = search;
   const visible = channels;
-  const allExpanded = visible.length > 0 && visible.every((c) => expanded[c.id]);
-  const toggleAll = () => {
-    const next: Record<number, boolean> = {};
-    if (!allExpanded) visible.forEach((c) => { next[c.id] = true; });
-    setExpanded(next);
-  };
   const { pathname } = useLocation();
   // 静态 message/Modal.confirm 不继承 ConfigProvider 暗色主题，须用 App 实例
   const { message, modal } = App.useApp();
   // 路由切换时自动关闭弹窗
-  useEffect(() => { setCreateOpen(false); setEditChannel(null); setEditingModel(null); setCreateModelFor(null); setModelErrors({}); }, [pathname]);
+  useEffect(() => { setCreateOpen(false); setEditChannel(null); setModelsFor(null); setErrors({}); }, [pathname]);
 
   // 关键字 debounce 300ms → 后端检索并回第一页
   useEffect(() => {
@@ -88,10 +91,6 @@ export default function Channels() {
     const out = await api<{ total: number; records: Channel[] }>('POST', '/channels/page', { page, size, keyword: search || undefined });
     setChannels(out.records);
     setTotal(out.total);
-    for (const c of out.records) {
-      const m = await api<Model[]>('GET', `/channels/${c.id}/models`);
-      setModels((prev) => ({ ...prev, [c.id]: m }));
-    }
   };
   const loadProviders = async () => {
     try {
@@ -102,19 +101,22 @@ export default function Channels() {
   useEffect(() => { load(); loadProviders(); }, [page, size, search]);
 
   const probe = async (id: number) => {
-    setProbeResults((p) => ({ ...p, [id]: '探测中…' }));
     try {
-      const r = await api<{ online: boolean; latencyMs?: number; reason?: string }>('POST', `/channels/${id}/probe`);
-      setProbeResults((p) => ({ ...p, [id]: r.online ? `在线 ${r.latencyMs}ms` : `离线 ${r.reason ?? ''}` }));
+      // 单渠道探测复用批量端点（POST /channels/probe + ids；结果以 message 通知，不占表格行）
+      const rs = await api<Array<{ channelId: number; online: boolean; latencyMs?: number; reason?: string }>>(
+        'POST', '/channels/probe', { ids: [id] });
+      const r = rs.find((x) => x.channelId === id);
+      if (!r) { message.warning('无探测结果'); return; }
+      if (r.online) message.success(`在线 ${r.latencyMs}ms`);
+      else message.warning(`离线 ${r.reason ?? ''}`);
     } catch (e) {
-      setProbeResults((p) => ({ ...p, [id]: `失败 ${e instanceof Error ? e.message : ''}` }));
+      message.error(`探测失败 ${e instanceof Error ? e.message : ''}`);
     }
-    setTimeout(() => setProbeResults((p) => ({ ...p, [id]: '' })), 2500);
   };
 
   const probeAll = async () => {
     const rs = await api<Array<{ channelId: number; online: boolean; latencyMs?: number }>>('POST', '/channels/probe', {});
-    setProbeResults(Object.fromEntries(rs.map((r) => [r.channelId, r.online ? `在线 ${r.latencyMs}ms` : '离线'])));
+    message.success(`探测完成：在线 ${rs.filter((r) => r.online).length}/${rs.length}`);
     load();
   };
 
@@ -192,158 +194,97 @@ export default function Channels() {
     load();
   };
 
-  // 模型表单任意变更即清除错误提示
-  const setModelFormClean = (f: typeof modelForm) => { setModelForm(f); if (Object.keys(modelErrors).length) setModelErrors({}); };
-
-  const saveModelEdit = async () => {
-    if (!editingModel) return;
-    if (!modelForm.modelName.trim()) { setModelErrors({ modelName: '请输入上游模型名' }); return; }
-    await api('POST', '/models/update', {
-      id: editingModel.id,
-      modelName: modelForm.modelName, capability: modelForm.capability,
-      contextLength: +modelForm.contextLength || null,
-      priceIn: +modelForm.priceIn, priceOut: +modelForm.priceOut, status: modelForm.status,
-    });
-    setEditingModel(null); setModelErrors({});
-    message.success('模型已更新');
-    load();
-  };
-
-  const openCreateModel = (c: Channel) => {
-    setCreateModelFor(c);
-    setModelErrors({});
-    setModelForm({ modelName: '', capability: 'chat', contextLength: '0', priceIn: '0', priceOut: '0', status: 1 });
-  };
-
-  const submitCreateModel = async () => {
-    if (!createModelFor) return;
-    if (!modelForm.modelName.trim()) { setModelErrors({ modelName: '请输入上游模型名' }); return; }
-    await api('POST', '/channels/models/create', {
-      channelId: createModelFor.id,
-      modelName: modelForm.modelName, capability: modelForm.capability,
-      contextLength: +modelForm.contextLength || null,
-      priceIn: +modelForm.priceIn, priceOut: +modelForm.priceOut, status: modelForm.status,
-    });
-    setCreateModelFor(null); setModelErrors({});
-    message.success('模型已添加');
-    load();
-  };
-
-  const removeModel = (m: Model) => {
-    modal.confirm({
-      title: `删除模型 ${m.modelName}？`,
-      content: '引用该模型的路由候选将失效，请先在路由管理中调整。',
-      okText: '删除', okButtonProps: { danger: true },
-      onOk: async () => { await api('POST', '/models/delete', { id: m.id }); message.success('模型已删除'); load(); },
-    });
-  };
+  const colVisible = (key: ColumnKey) => !hiddenCols.includes(key);
+  const shownCols = COLUMN_DEFS.filter((d) => colVisible(d.key));
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, alignItems: 'start' }}>
-      <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'stretch' }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <Input allowClear
           prefix={<i className="fa-solid fa-magnifying-glass" style={{ color: 'var(--text-muted)', marginRight: 2 }} />}
           placeholder="搜索 编码 / 名称 / 厂商 / 地址 / 模型名"
           value={keyword} onChange={(e) => setKeyword(e.target.value)}
           style={{ maxWidth: 380 }} />
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn-ghost" onClick={toggleAll} style={ghostBtn}>
-            <i className={`fa-solid fa-${allExpanded ? 'chevron-up' : 'chevron-down'}`} style={{ marginRight: 6 }} />
-            {allExpanded ? '全部收起' : '全部展开'}
-          </button>
-          <button className="btn-ghost" onClick={probeAll} style={ghostBtn}><i className="fa-solid fa-heart-pulse" style={{ marginRight: 6 }} />批量探测</button>
-          <button className="btn-primary" onClick={() => { setForm(freshCreateForm()); setErrors({}); setCreateOpen(true); }} style={primaryBtn}><i className="fa-solid fa-plus" style={{ marginRight: 6 }} />新建渠道</button>
-        </div>
+        <Popover
+          trigger="click"
+          title={<span style={{ fontSize: 12 }}>显示列<span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 6 }}>状态 / 操作固定</span></span>}
+          content={(
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {COLUMN_DEFS.map((d) => (
+                <label key={d.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                  <Checkbox checked={colVisible(d.key)} onChange={() => toggleCol(d.key)} />{d.label}
+                </label>
+              ))}
+            </div>
+          )}>
+          <button className="btn-ghost" style={ghostBtn}><i className="fa-solid fa-table-columns" style={{ marginRight: 6 }} />列设置</button>
+        </Popover>
+        <span style={{ marginLeft: 'auto' }} />
+        <button className="btn-ghost" onClick={probeAll} style={ghostBtn}><i className="fa-solid fa-heart-pulse" style={{ marginRight: 6 }} />批量探测</button>
+        <button className="btn-primary" onClick={() => { setForm(freshCreateForm()); setErrors({}); setCreateOpen(true); }} style={primaryBtn}><i className="fa-solid fa-plus" style={{ marginRight: 6 }} />新建渠道</button>
       </div>
-      {visible.map((c, i) => (
-        <div key={c.id} className="gw-card" style={{ overflow: 'hidden', animationDelay: `${i * 60}ms` }}>
-          <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              <StatusDot state={toState(c.status === 0 ? 'disabled' : c.status === 2 ? 'unconfigured' : 'online')} />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontWeight: 500, fontSize: 14 }}>{c.name}</span>
-                  <code className="mono" style={{ fontSize: 10, color: 'var(--text-muted)', background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 4, padding: '2px 6px' }}>{c.code}</code>
-                  <span className="badge" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}>{c.provider}</span>
-                </div>
-                <div className="mono" style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.baseUrl || '进程内 · 不发起网络调用'}</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-              <span className="badge" style={{ borderColor: `${stateColor(c.status === 1 ? 'online' : c.status === 2 ? 'unconfigured' : 'disabled')}66`, color: stateColor(c.status === 1 ? 'online' : c.status === 2 ? 'unconfigured' : 'disabled') }}>
-                {stateText[c.status === 1 ? 'online' : c.status === 2 ? 'unconfigured' : 'disabled']}
-              </span>
-              <button className="btn-ghost" title={expanded[c.id] ? '收起' : '展开模型'}
-                onClick={() => setExpanded((p) => ({ ...p, [c.id]: !p[c.id] }))}
-                style={{ ...miniBtn, color: 'var(--text-secondary)' }}>
-                <i className={`fa-solid fa-chevron-${expanded[c.id] ? 'up' : 'down'}`} />
-              </button>
-            </div>
-          </div>
-          {probeResults[c.id] && (() => {
-            const okResult = probeResults[c.id].startsWith('在线');
-            return (
-              <div className="fade-up" style={{
-                padding: '6px 20px', fontSize: 11, lineHeight: 1.6,
-                color: okResult ? 'var(--success)' : 'var(--danger)',
-                background: okResult ? 'rgba(5,150,105,.08)' : 'rgba(225,29,72,.08)',
-                borderBottom: '1px solid var(--border)', wordBreak: 'break-all',
-              }}>
-                <i className={`fa-solid ${okResult ? 'fa-circle-check' : 'fa-triangle-exclamation'}`} style={{ marginRight: 6 }} />
-                {probeResults[c.id]}
-              </div>
-            );
-          })()}
-          <div style={{ padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, borderBottom: '1px solid var(--border)' }} className="mono">
-            <span style={{ color: 'var(--text-muted)' }}><i className="fa-solid fa-key" style={{ color: 'var(--warning)', marginRight: 6 }} />{c.credentialMasked}</span>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button className="btn-ghost" onClick={() => probe(c.id)} style={miniBtn}><i className="fa-solid fa-heart-pulse" style={{ marginRight: 4 }} />探测</button>
-              <button className="btn-ghost" onClick={() => clone(c)} style={miniBtn}><i className="fa-regular fa-clone" style={{ marginRight: 4 }} />克隆</button>
-              <button className="btn-primary" onClick={() => openEdit(c)} style={miniBtn}><i className="fa-solid fa-pen" style={{ marginRight: 4 }} />编辑</button>
-              <button className="btn-ghost" onClick={() => toggle(c)} style={miniBtn} title="启停"><i className="fa-solid fa-power-off" /></button>
-              <button className="btn-danger" onClick={() => remove(c)} style={miniBtn} title="删除"><i className="fa-solid fa-trash" /></button>
-            </div>
-          </div>
-          {expanded[c.id] && <>
-          <table className="gw-table" style={{ width: '100%', fontSize: 12 }}>
-            <thead><tr>{['上游模型', '能力', '上下文', '单价 元/M（入/出）', '状态', ''].map((h, idx) => (
-              <th key={h} style={{ textAlign: idx === 5 ? 'right' : 'left', padding: '8px 20px', fontWeight: 400 }}>{h}</th>
-            ))}</tr></thead>
-            <tbody className="mono">
-              {(models[c.id] ?? []).map((m) => (
-                <tr key={m.id}>
-                  <td style={{ padding: '8px 20px', color: 'var(--text-primary)' }}>{m.modelName}</td>
-                  <td><span className="badge" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}>{m.capability}</span></td>
-                  <td style={{ color: 'var(--text-secondary)' }}>{m.contextLength ? `${Math.round(m.contextLength / 1000)}k` : '—'}</td>
-                  <td style={{ color: 'var(--text-secondary)' }}>{m.priceIn} / {m.priceOut}</td>
-                  <td style={{ color: m.status ? 'var(--success)' : 'var(--text-muted)' }}>{m.status ? '启用' : '停用'}</td>
-                  <td style={{ textAlign: 'right', paddingRight: 20, display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                    <a onClick={() => { setEditingModel(m); setModelErrors({}); setModelForm({ modelName: m.modelName, capability: m.capability, contextLength: String(m.contextLength ?? 0), priceIn: String(m.priceIn), priceOut: String(m.priceOut), status: m.status }); }} style={{ color: 'var(--text-secondary)' }}>
-                      <i className="fa-solid fa-pen" style={{ fontSize: 11 }} />
-                    </a>
-                    <a onClick={() => removeModel(m)} style={{ color: 'var(--text-secondary)' }}>
-                      <i className="fa-solid fa-trash" style={{ fontSize: 11 }} />
-                    </a>
+
+      <div className="gw-card" style={{ overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+        <table className="gw-table" style={{ width: '100%', minWidth: 980, fontSize: 12 }}>
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'left', padding: '8px 12px', fontWeight: 400, whiteSpace: 'nowrap' }}>状态</th>
+              {shownCols.map((d) => (
+                <th key={d.key} style={{ textAlign: 'left', padding: '8px 12px', fontWeight: 400, whiteSpace: 'nowrap' }}>{d.label}</th>
+              ))}
+              <th style={{ textAlign: 'right', padding: '8px 12px', fontWeight: 400, whiteSpace: 'nowrap' }}>操作</th>
+            </tr>
+          </thead>
+          <tbody className="mono">
+            {visible.map((c, i) => {
+              const st = c.status === 1 ? 'online' : c.status === 2 ? 'unconfigured' : 'disabled';
+              return (
+                <tr key={c.id} className="fade-up" style={{ animationDelay: `${i * 40}ms` }}>
+                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <StatusDot state={toState(st)} />
+                      <span className="badge" style={{ borderColor: `${stateColor(st)}66`, color: stateColor(st) }}>{stateText[st]}</span>
+                    </div>
+                  </td>
+                  {colVisible('name') && <td className="mono" style={{ padding: '10px 12px', fontWeight: 500, whiteSpace: 'nowrap', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }} title={c.name}>{c.name}</td>}
+                  {colVisible('code') && <td style={{ padding: '10px 12px' }}><code className="mono" style={{ fontSize: 10, color: 'var(--text-muted)', background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 4, padding: '2px 6px', whiteSpace: 'nowrap' }}>{c.code}</code></td>}
+                  {colVisible('provider') && <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}><span className="badge" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}>{c.provider}</span></td>}
+                  {colVisible('baseUrl') && <td className="mono" style={{ padding: '10px 12px', color: 'var(--text-secondary)', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.baseUrl || '进程内 · 不发起网络调用'}</td>}
+                  {colVisible('credential') && <td className="mono" style={{ padding: '10px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }} title={c.credentialMasked}><i className="fa-solid fa-key" style={{ color: 'var(--warning)', marginRight: 6 }} />{c.credentialMasked}</td>}
+                  {colVisible('models') && (
+                    <td style={{ padding: '10px 12px' }}>
+                      <a onClick={() => setModelsFor(c)} style={{ color: 'var(--brand)', fontSize: 12, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                        {c.modelCount ?? 0} <i className="fa-solid fa-angle-right" style={{ fontSize: 9 }} />
+                      </a>
+                    </td>
+                  )}
+                  <td style={{ textAlign: 'right', padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                      <button className="btn-ghost" onClick={() => probe(c.id)} style={miniBtn} title="探测"><i className="fa-solid fa-heart-pulse" /></button>
+                      <button className="btn-ghost" onClick={() => clone(c)} style={miniBtn} title="克隆"><i className="fa-regular fa-clone" /></button>
+                      <button className="btn-ghost" onClick={() => openEdit(c)} style={miniBtn} title="编辑"><i className="fa-solid fa-pen" /></button>
+                      <button className="btn-ghost" onClick={() => toggle(c)} style={miniBtn} title="启停"><i className="fa-solid fa-power-off" /></button>
+                      <button className="btn-danger" onClick={() => remove(c)} style={miniBtn} title="删除"><i className="fa-solid fa-trash" /></button>
+                    </span>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ borderTop: '1px solid var(--border)', padding: '8px 20px', display: 'flex', justifyContent: 'flex-end' }}>
-            <button className="btn-primary" onClick={() => openCreateModel(c)} style={miniBtn}><i className="fa-solid fa-plus" style={{ marginRight: 4 }} />新增模型</button>
-          </div>
-          </>}
+              );
+            })}
+            {visible.length === 0 && (
+              <tr><td colSpan={2 + shownCols.length} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
+                {kw ? `关键字「${kw}」没有命中任何渠道或模型` : '新建渠道并接入上游模型后在此展示'}
+              </td></tr>
+            )}
+          </tbody>
+        </table>
         </div>
-      ))}
-      {visible.length === 0 && (
-        <div className="gw-card fade-up" style={{ gridColumn: '1 / -1' }}>
-          <EmptyState icon="fa-server" title="无匹配渠道" hint={kw ? `关键字「${kw}」没有命中任何渠道或模型` : '新建渠道并接入上游模型后在此展示'} />
-        </div>
-      )}
-
-      <div className="gw-card" style={{ gridColumn: '1 / -1' }}>
-        <Pager page={page} size={size} total={total} sizes={['8', '16', '32', '64']} onChange={(p, s) => { setPage(p); setSize(s); }} />
+        <Pager page={page} size={size} total={total} sizes={['10', '20', '50', '100']} onChange={(p, s) => { setPage(p); setSize(s); }} />
       </div>
+
+      {/* 模型工作台抽屉：按需加载（模型列表不再随页面逐渠道拉取） */}
+      <ModelsDrawer channel={modelsFor ? { id: modelsFor.id, code: modelsFor.code, name: modelsFor.name } : null}
+        open={!!modelsFor} onClose={() => setModelsFor(null)} onChanged={load} />
 
       {/* 新建渠道 */}
       <Modal open={createOpen} title="新建渠道" onCancel={() => setCreateOpen(false)} onOk={submitCreate} okText="创建" cancelText="取消" okButtonProps={{ style: okBtn }}>
@@ -353,16 +294,6 @@ export default function Channels() {
       {/* 编辑渠道 */}
       <Modal open={!!editChannel} title={`编辑渠道 · ${editChannel?.code ?? ''}`} onCancel={() => setEditChannel(null)} onOk={submitEdit} okText="保存" cancelText="取消" okButtonProps={{ style: okBtn }}>
         <ChannelForm form={form} setForm={setFormClean} editing errors={errors} providers={providers} />
-      </Modal>
-
-      {/* 新建模型 */}
-      <Modal open={!!createModelFor} title={`新建模型 · ${createModelFor?.code ?? ''}`} onCancel={() => { setCreateModelFor(null); setModelErrors({}); }} onOk={submitCreateModel} okText="添加" cancelText="取消" okButtonProps={{ style: okBtn }}>
-        <ModelFields form={modelForm} setForm={setModelFormClean} errors={modelErrors} />
-      </Modal>
-
-      {/* 编辑模型 */}
-      <Modal open={!!editingModel} title={`编辑模型 · ${editingModel?.modelName ?? ''}`} onCancel={() => setEditingModel(null)} onOk={saveModelEdit} okText="保存" cancelText="取消" okButtonProps={{ style: okBtn }}>
-        <ModelFields form={modelForm} setForm={setModelFormClean} errors={modelErrors} />
       </Modal>
     </div>
   );
@@ -445,46 +376,7 @@ function ChannelForm({ form, setForm, editing, errors, providers }: {
   );
 }
 
-/** 模型表单字段（新建/编辑共用） */
-function ModelFields({ form, setForm, errors }: {
-  form: { modelName: string; capability: string; contextLength: string; priceIn: string; priceOut: string; status: number };
-  setForm: (f: any) => void;
-  errors?: Record<string, string>;
-}) {
-  const err = (k: string) => errors?.[k];
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Field label="上游模型名" en="model_name" required error={err('modelName')}>
-        <Input value={form.modelName} onChange={(e) => setForm({ ...form, modelName: e.target.value })}
-          placeholder="如 glm-4-flash" className="mono" status={err('modelName') ? 'error' : undefined} />
-      </Field>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Field label="能力" en="capability">
-          <Select style={{ width: '100%' }} value={form.capability} onChange={(v) => setForm({ ...form, capability: v })}
-            options={CAPABILITIES.map((c) => ({ value: c.value, label: cnEn(c.cn, c.value) }))} />
-        </Field>
-        <Field label="上下文长度" en="context_length" hint="0 = 未知">
-          <InputNumber style={{ width: '100%' }} min={0} step={1000} addonAfter="tokens" value={+form.contextLength || 0}
-            onChange={(v) => setForm({ ...form, contextLength: String(v ?? 0) })} className="mono" />
-        </Field>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Field label="输入单价" en="price_in" hint="元 / 百万 tokens">
-          <InputNumber style={{ width: '100%' }} min={0} step={0.1} value={+form.priceIn} onChange={(v) => setForm({ ...form, priceIn: String(v ?? 0) })} className="mono" />
-        </Field>
-        <Field label="输出单价" en="price_out" hint="元 / 百万 tokens">
-          <InputNumber style={{ width: '100%' }} min={0} step={0.1} value={+form.priceOut} onChange={(v) => setForm({ ...form, priceOut: String(v ?? 0) })} className="mono" />
-        </Field>
-      </div>
-      <Field label="状态" en="status">
-        <Select style={{ width: '100%' }} value={form.status} onChange={(v) => setForm({ ...form, status: v })}
-          options={[{ value: 1, label: '启用' }, { value: 0, label: '停用' }]} />
-      </Field>
-    </div>
-  );
-}
-
 const primaryBtn: React.CSSProperties = { fontSize: 12, padding: '8px 14px' };
 const ghostBtn: React.CSSProperties = { fontSize: 12, padding: '8px 14px' };
-const miniBtn: React.CSSProperties = { ...primaryBtn, fontSize: 11, padding: '4px 10px' };
+const miniBtn: React.CSSProperties = { ...primaryBtn, fontSize: 11, padding: '4px 7px' };
 const okBtn: React.CSSProperties = {};

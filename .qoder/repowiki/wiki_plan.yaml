@@ -1,0 +1,63 @@
+version: 1
+repowiki:
+  template: architecture
+  notes:
+    - text: 以当前源码与 AGENTS.md 为权威；docs/01、docs/02 及早期归档变更中的旧包名、JWT、/api/admin 和 GET/PUT/DELETE 管理协议仅用于历史背景，不得描述为当前实现。
+    - text: 固定当前架构事实：后端为 common/domain/infrastructure/service/web/bootstrap 六个 DDD 模块，依赖方向 web → service → domain ← infrastructure，bootstrap 负责装配；数据面 /v1/** 保持 OpenAI Bearer 兼容。
+    - text: 固定管理面协议：路径 /api/admin/v1/**，Zone-Auth-Token 会话与 Zone-Access-Token 签名并存，查询和写操作采用动作式 POST，返回 ZoneResult 与 BIZ/SYS 错误码；禁止写成旧 JWT 或旧 Result 协议。
+    - text: JSON 统一 fastjson2，不引入 jackson；密钥和生产凭据不得出现在 Wiki 中，只说明根 .env 的变量槽位与注入方式。
+  documents:
+    - title: 项目概览
+      goal: 说明项目定位、核心能力、技术栈、仓库结构与当前交付状态，作为 Wiki 入口。
+      hints:
+        - 区分数据面与管理面
+        - 列出 DDD 六模块和 React 控制台
+        - 标注 5209/8215、MySQL、Redis db4、Nacos
+    - title: 系统架构
+      goal: 描述后端 DDD 分层、模块依赖、关键端口与适配器、启动装配和跨模块协作方式。
+      hints:
+        - 使用 Mermaid 展示依赖方向
+        - 说明 domain 纯净边界与 ArchUnit 守护
+        - 说明 WebClient、SseEmitter 和虚拟线程的 IO 模型
+    - title: 数据面调用链
+      goal: 说明 /v1/** 从 API Key 认证、限流配额、路由绑定、候选选择、故障转移到流式/非流式响应的完整链路。
+      hints:
+        - 以当前 ChatCompletionController 与 DataPlaneChatAppService 为准
+        - 覆盖 route_source 的 KEY/APP/GLOBAL 语义
+        - 覆盖 attempts、trace_id、TTFT、usage 估算和断连释放
+    - title: 管理面协议与安全
+      goal: 说明 /api/admin/v1/** 的认证签名、动作式 POST、请求响应契约、错误码、审计和 CORS 安全边界。
+      hints:
+        - 说明 Zone-Auth-Token 与 Zone-Access-Token 的不同职责
+        - 说明 ZoneResult、BaseRequest、BIZ-4001 至 BIZ-7003
+        - 说明数据面不受管理面 CORS 和签名协议影响
+    - title: 核心领域模块
+      goal: 梳理应用、密钥、渠道、模型、路由、请求日志、统计、配额、审计和 Playground 的领域对象及服务边界。
+      hints:
+        - 关联 gw_ 数据表与 persistence translator
+        - 说明配置缓存热更新和渠道健康
+        - 说明 Mock 渠道与真实上游适配器
+    - title: 控制台前端
+      goal: 描述 React 18 + Vite + TypeScript 控制台的目录、路由、状态管理、API 客户端、签名与流式交互。
+      hints:
+        - 覆盖登录、总览、应用、渠道、路由、日志、统计、审计和 Playground
+        - 说明 client.ts、sign.ts、md5.ts 的职责
+        - 说明 antd、ECharts、Zustand 的使用边界
+    - title: 配置与中间件
+      goal: 说明 dev/test/prod 配置、根 .env 注入、MySQL、Redis db4、Nacos 动态 CORS 与失败降级策略。
+      hints:
+        - 仅登记变量名，不写密钥值
+        - 说明 Nacos dataId zone-llm-gateway.json 与 group ZONE_LLM_GATEWAY
+        - 说明 Nacos 不可用时保留最近成功值或本地兜底
+    - title: 开发测试与运维
+      goal: 提供构建、启动、测试、集成验证、压测和故障排查的可执行说明。
+      hints:
+        - 说明 scripts/start.sh 使用 clean package 的原因
+        - 说明 Maven 测试、前端 pnpm build、ArchUnit 七条规则
+        - 说明 e2e 与 k6 脚本的当前适用范围及过期限制
+    - title: 演进与规范
+      goal: 汇总项目演进主线、分层与协议规范、已知技术债和后续演进方向。
+      hints:
+        - 按 DDD 重构、日志门面、POST 协议、suite 鉴权、路径版本化、Nacos 批次组织
+        - 记录 StringRedisTemplate 门面迁移等既有债
+        - 明确历史文档与当前代码冲突时的裁决顺序

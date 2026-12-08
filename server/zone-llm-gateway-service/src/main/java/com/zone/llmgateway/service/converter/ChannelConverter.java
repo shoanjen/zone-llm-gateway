@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChannelConverter {
 
-    public ChannelRes toRes(Channel c, String credentialMasked, Integer effectiveStatus) {
+    public ChannelRes toRes(Channel c, String credentialMasked, Integer effectiveStatus, long modelCount) {
         return new ChannelRes(c.getId(), c.getCode(), c.getName(), c.getProvider(), c.getBaseUrl(),
                 c.getTimeoutMs(), c.getCredentialMode(), c.getCredentialRef(), credentialMasked,
-                effectiveStatus, c.getExtra(), c.getCreatedAt(), c.getUpdatedAt());
+                effectiveStatus, c.getExtra(), c.getCreatedAt(), c.getUpdatedAt(), modelCount);
     }
 
     public ModelRes toModelRes(Model m) {

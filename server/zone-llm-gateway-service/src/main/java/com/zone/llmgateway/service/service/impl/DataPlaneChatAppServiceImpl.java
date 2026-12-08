@@ -39,7 +39,7 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
     private final DataPlaneAuthService dataPlaneAuthService;
     private final DataPlanePipelineService pipeline;
     private final GatewayProperties props;
-
+    /** 非流式对话：认证+摘要+治理+容灾+计量全链，finally 释放并发额度。 */
     @Override
     public NonStreamChatResult chatOnce(DataPlaneChatCmd cmd, JSONObject body) {
         return guard("chatOnce", () -> doChatOnce(cmd, body));
@@ -56,7 +56,7 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
             pipeline.releaseConcurrency(ctx);
         }
     }
-
+    /** 流式对话：订阅接线与断连轮询在应用层； */
     @Override
     public void chatStreaming(DataPlaneChatCmd cmd, JSONObject body, DataPlaneStreamSink sink) {
         guardRun("chatStreaming", () -> doChatStreaming(cmd, body, sink));
@@ -118,7 +118,7 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
     }
 
     private PipelineContext authenticate(DataPlaneChatCmd cmd, JSONObject body) {
-        return dataPlaneAuthService.authenticate(new DataPlaneAuthCmd(cmd.bearerToken(), cmd.clientIp(), body.getString("model")));
+        return dataPlaneAuthService.authenticate(new DataPlaneAuthCmd(cmd.bearerToken(), cmd.clientIp(), body.getString("model"), cmd.path()));
     }
 
     /** 请求摘要（脱敏+截断，开关关闭返回 null）：从 controller 下沉的应用层加工。 */

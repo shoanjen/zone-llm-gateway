@@ -5,7 +5,6 @@ import com.zone.llmgateway.domain.entity.App;
 import com.zone.llmgateway.domain.entity.Route;
 import com.zone.llmgateway.domain.gateway.CredentialGateway;
 import com.zone.llmgateway.domain.repository.*;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.*;
 import com.zone.llmgateway.service.service.impl.AppAdminServiceImpl;
 import com.zone.middleware.common.error.BusinessError;
@@ -32,8 +31,7 @@ class AppAdminServiceTest {
     private final RouteRepository routeRepository = mock(RouteRepository.class);
     private final CredentialGateway credentialGateway = mock(CredentialGateway.class);
     private final AppAdminService svc = new AppAdminServiceImpl(appRepository, apiKeyRepository,
-            routeRepository, credentialGateway, mock(AuditContext.class),
-            mock(org.springframework.context.ApplicationEventPublisher.class),
+            routeRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
             TxTestSupport.passthrough(), new com.zone.llmgateway.service.converter.AppConverter(),
             new com.zone.llmgateway.service.converter.ApiKeyConverter());
 

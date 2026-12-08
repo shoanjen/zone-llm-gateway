@@ -108,6 +108,7 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
         }
     }
 
+    /** 登录锁定阈值（连续失败 5 次）。 */
     public int maxFails() {
         return guard("maxFails", () -> doMaxFails());
     }
@@ -116,6 +117,7 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
         return MAX_FAILS;
     }
 
+    /** 登录锁定时长（10 分钟）。 */
     public Duration lockTtl() {
         return guard("lockTtl", () -> doLockTtl());
     }

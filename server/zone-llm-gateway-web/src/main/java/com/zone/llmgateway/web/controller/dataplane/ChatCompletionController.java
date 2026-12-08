@@ -34,10 +34,15 @@ public class ChatCompletionController {
         return ZoneIpUtils.getClientIp(request);
     }
 
+    /**
+     * 对话补全（OpenAI 兼容）：stream=false 返回 JSON 并附 X-Gw-Trace-Id/Channel/Retried 诊断头；
+     * stream=true 输出 SSE 透传帧（终止帧 data: [DONE]）。鉴权 Bearer sk-llm-*，
+     * 无效密钥统一 401 invalid_api_key（防枚举，spec data-plane R4）。
+     */
     @PostMapping(value = "/chat/completions", consumes = MediaType.APPLICATION_JSON_VALUE)
     public void chat(@RequestBody JSONObject body, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        DataPlaneChatCmd cmd = new DataPlaneChatCmd(request.getHeader("Authorization"), clientIp(request));
+        DataPlaneChatCmd cmd = new DataPlaneChatCmd(request.getHeader("Authorization"), clientIp(request), request.getRequestURI());
         if (Boolean.TRUE.equals(body.getBoolean("stream"))) {
             streamChat(cmd, body, response);
             return;

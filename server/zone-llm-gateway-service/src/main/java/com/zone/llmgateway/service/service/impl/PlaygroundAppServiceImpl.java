@@ -162,6 +162,7 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
                 .apiKeyId(null)
                 .clientIp("127.0.0.1")
                 .alias(alias)
+                .path("/v1/chat/completions")
                 .startTimeMs(System.currentTimeMillis())
                 .build();
     }

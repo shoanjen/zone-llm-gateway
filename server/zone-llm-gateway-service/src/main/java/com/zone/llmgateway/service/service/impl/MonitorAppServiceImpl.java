@@ -31,7 +31,7 @@ public class MonitorAppServiceImpl implements MonitorAppService {
     private final BlacklistRepository blacklistRepository;
     private final ChannelHealthRepository healthRepository;
     private final GatewayConfigRepository configRepository;
-
+    /** 监控快照：读进程内实时窗口（60s QPM/5min 请求量与错误率）与渠道健康滑动窗。 */
     public MonitorSnapshotRes snapshot() {
         return guard("snapshot", () -> doSnapshot());
     }

@@ -50,7 +50,7 @@ class DataPlaneAuthServiceTest {
         String plaintext = ApiKeyManager.generate();
         when(credentialGateway.lookup(any())).thenReturn(
                 Optional.of(credential(plaintext, 1, null, 1)));
-        PipelineContext ctx = chain.authenticate(new DataPlaneAuthCmd(plaintext, "127.0.0.1", "alias"));
+        PipelineContext ctx = chain.authenticate(new DataPlaneAuthCmd(plaintext, "127.0.0.1", "alias", "/v1/chat/completions"));
         assertEquals("it", ctx.getApp().getAppCode());
         assertEquals("alias", ctx.getAlias());
         assertEquals(9L, ctx.getApiKeyId());
@@ -67,7 +67,7 @@ class DataPlaneAuthServiceTest {
 
     private String assert401(String bearer) {
         GatewayException e = assertThrows(GatewayException.class,
-                () -> chain.authenticate(new DataPlaneAuthCmd(bearer, "127.0.0.1", "alias")));
+                () -> chain.authenticate(new DataPlaneAuthCmd(bearer, "127.0.0.1", "alias", "/v1/chat/completions")));
         assertEquals(GatewayErrorCode.INVALID_API_KEY, e.getErrorCode());
         assertNotNull(e.getTraceId());
         return e.getTraceId();
@@ -79,7 +79,7 @@ class DataPlaneAuthServiceTest {
         when(credentialGateway.lookup(any())).thenReturn(
                 Optional.of(credential(plaintext, 1, null, 0)));
         GatewayException e = assertThrows(GatewayException.class,
-                () -> chain.authenticate(new DataPlaneAuthCmd(plaintext, "127.0.0.1", "alias")));
+                () -> chain.authenticate(new DataPlaneAuthCmd(plaintext, "127.0.0.1", "alias", "/v1/chat/completions")));
         assertEquals(GatewayErrorCode.APP_DISABLED, e.getErrorCode());
     }
 

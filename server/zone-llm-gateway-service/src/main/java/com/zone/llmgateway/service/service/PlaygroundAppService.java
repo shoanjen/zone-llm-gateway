@@ -11,12 +11,20 @@ import com.zone.llmgateway.service.response.PlayChatRes;
 public interface PlaygroundAppService {
 
     /**
-     * 非流式对话：治理+容灾+计量全链路，返回 OpenAI 兼容体与运行 meta。
+     * 非流式对话：治理+容灾+计量全链路，返回 OpenAI 兼容体与运行 meta（并发槽 finally 释放）。
+     *
+     * @param req 对话请求（model/messages/采样参数）
+     * @return OpenAI 兼容体 + meta（渠道/TTFT/tokens/retried）
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 虚拟应用缺失（INTERNAL_ERROR/SYS-9999）
+     * @throws com.zone.llmgateway.domain.GatewayException 治理拒绝或容灾穷尽（定码透传）
      */
     PlayChatRes chatOnce(PlaygroundChatReq req);
 
     /**
-     * 流式对话：帧/命名事件/完成经 sink 回调交付；异常以 error 事件 + complete 收尾。
+     * 流式对话：帧/命名事件/完成经 sink 回调交付；异常以 error 事件 + complete 收尾（AtomicBoolean 保证恰好一次释放）。
+     *
+     * @param req  对话请求（stream=true）
+     * @param sink 流式交付 SPI（web 层 SseEmitter 实现）
      */
     void chatStreaming(PlaygroundChatReq req, PlaygroundStreamSink sink);
 }

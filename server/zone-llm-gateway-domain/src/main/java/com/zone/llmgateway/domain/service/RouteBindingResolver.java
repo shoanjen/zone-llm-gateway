@@ -53,7 +53,7 @@ public final class RouteBindingResolver {
     }
 
     /**
-     * 解析来源（落 gw_request_log.route_source）。
+     * 解析来源（落平台 access 行 attrs.routeSource）。
      */
     public enum Source {KEY, APP, GLOBAL, NONE}
 

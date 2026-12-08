@@ -42,7 +42,7 @@ public final class FailurePolicy {
     }
 
     /**
-     * 单跳失败 gwCode（落 attempts_json 与 gw_request_log.gw_code）。
+     * 单跳失败 gwCode（落 access 行 attempts 与 attrs.gwCode）。
      */
     public static String failureCodeOf(UpstreamException e) {
         return e.getHttpStatus() == 0 ? (e.isTimeout() ? "timeout" : "network") : "http_" + e.getHttpStatus();

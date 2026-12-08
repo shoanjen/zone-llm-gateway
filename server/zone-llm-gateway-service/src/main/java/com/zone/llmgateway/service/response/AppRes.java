@@ -1,9 +1,23 @@
 package com.zone.llmgateway.service.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 出参契约（字段名=前端 JSON 契约）。
  */
-public record AppRes(Long id, String appCode, String name, Integer status, Integer qpmLimit, Integer concurrencyLimit,
-                     Long dailyTokenQuota, Long monthlyTokenQuota, Long defaultRouteId, String defaultRouteAlias,
-                     String defaultRouteName, Long keyCount, String remark) {
+@Schema(description = "应用出参")
+public record AppRes(
+            @Schema(description = "应用 id") Long id,
+            @Schema(description = "应用编码") String appCode,
+            @Schema(description = "应用名称") String name,
+            @Schema(description = "状态（1 启用 0 停用）") Integer status,
+            @Schema(description = "QPM 限流") Integer qpmLimit,
+            @Schema(description = "并发上限") Integer concurrencyLimit,
+            @Schema(description = "日 token 配额") Long dailyTokenQuota,
+            @Schema(description = "月 token 配额") Long monthlyTokenQuota,
+            @Schema(description = "默认路由 id") Long defaultRouteId,
+            @Schema(description = "默认路由别名") String defaultRouteAlias,
+            @Schema(description = "默认路由名称") String defaultRouteName,
+            @Schema(description = "密钥数量") Long keyCount,
+            @Schema(description = "备注") String remark) {
 }

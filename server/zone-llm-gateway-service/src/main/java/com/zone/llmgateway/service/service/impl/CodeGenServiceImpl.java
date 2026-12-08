@@ -22,7 +22,7 @@ public class CodeGenServiceImpl implements CodeGenService {
 
     private final AppRepository appRepository;
     private final ApiKeyRepository apiKeyRepository;
-
+    /** 生成接入代码：curl/Python/Node 三语言示例，密钥以占位符呈现（防泄露）。 */
     public CodeSamplesRes samples(CodeSamplesQuery query) {
         return guard("samples", () -> doSamples(query));
     }

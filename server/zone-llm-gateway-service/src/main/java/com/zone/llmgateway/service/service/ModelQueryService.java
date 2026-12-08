@@ -11,11 +11,19 @@ public interface ModelQueryService {
 
     /**
      * OpenAI 兼容模型清单（{"object":"list","data":[...]}；鉴权在服务内完成）。
+     *
+     * @param cmd 鉴权命令（Bearer 原文/客户端 IP）
+     * @return OpenAI models 列表负载
+     * @throws com.zone.llmgateway.domain.GatewayException 密钥无效（invalid_api_key/401）
      */
     JSONObject listModels(DataPlaneAuthCmd cmd);
 
     /**
      * 单模型详情（OpenAI 兼容 model 对象；别名不存在抛 ROUTE_NOT_FOUND）。
+     *
+     * @param cmd 鉴权命令（alias 为目标别名）
+     * @return OpenAI model 对象负载
+     * @throws com.zone.llmgateway.domain.GatewayException 别名不存在（model_not_found/404）
      */
     JSONObject modelDetail(DataPlaneAuthCmd cmd);
 }

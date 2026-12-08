@@ -9,7 +9,6 @@ import com.zone.llmgateway.domain.gateway.CredentialGateway;
 import com.zone.llmgateway.domain.repository.*;
 import com.zone.llmgateway.service.converter.ApiKeyConverter;
 import com.zone.llmgateway.service.converter.AppConverter;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.*;
 import com.zone.llmgateway.service.response.ApiKeyRes;
 import com.zone.llmgateway.service.response.AppRes;
@@ -44,14 +43,13 @@ public class AppAdminServiceImpl implements AppAdminService {
     private final ApiKeyRepository apiKeyRepository;
     private final RouteRepository routeRepository;
     private final CredentialGateway credentialGateway;
-    private final AuditContext auditContext;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
     private final AppConverter appConverter;
     private final ApiKeyConverter apiKeyConverter;
 
     // ---- 应用 ----
-
+    /** 应用分页：keyword 匹配 name/appCode，按创建倒序。 */
     public PageRes<AppRes> page(AppPageReq req) {
         return guard("page", () -> doPage(req));
     }
@@ -70,7 +68,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         }
         return new PageRes<>(records, result.total());
     }
-
+    /** 创建应用：登记限流/配额基线，可同时绑定默认路由。 */
     public AppRes create(AppUpsertReq req) {
         return guard("create", () -> doCreate(req));
     }
@@ -95,14 +93,13 @@ public class AppAdminServiceImpl implements AppAdminService {
         invalidateConfig();
         return appConverter.toRes(app);
     }
-
+    /** 更新应用：部分更新语义（null 字段保持原值，appCode 不可改）。 */
     public AppRes update(AppUpsertReq req) {
         return guard("update", () -> doUpdate(req));
     }
 
     private AppRes doUpdate(AppUpsertReq req) {
         App old = appRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         App patch = new App();
         patch.setId(req.getId());
         patch.setName(req.getName());
@@ -117,14 +114,13 @@ public class AppAdminServiceImpl implements AppAdminService {
         invalidateConfig();
         return appConverter.toRes(appRepository.requireById(req.getId()));
     }
-
+    /** 删除应用：连同其密钥一并失效。 */
     public DeletedRes delete(IdReq req) {
         return guard("delete", () -> doDelete(req));
     }
 
     private DeletedRes doDelete(IdReq req) {
         App old = appRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         List<ApiKey> keys = apiKeyRepository.findByApp(req.getId());
         transactionTemplate.executeWithoutResult(tx -> {
             appRepository.deleteById(req.getId());
@@ -146,7 +142,6 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private AppRes doSetDefaultRoute(AppDefaultRouteReq req) {
         App app = appRepository.requireById(req.getId());
-        auditContext.holdBefore(app);
         if (req.getRouteId() != null) {
             requireEnabledRoute(req.getRouteId());
         }
@@ -156,7 +151,7 @@ public class AppAdminServiceImpl implements AppAdminService {
     }
 
     // ---- 密钥 ----
-
+    /** 密钥分页：keyword 匹配名称/掩码前缀/归属人，status 过滤，签发时间倒序。 */
     public PageRes<ApiKeyRes> keys(KeyPageReq req) {
         return guard("keys", () -> doKeys(req));
     }
@@ -210,14 +205,13 @@ public class AppAdminServiceImpl implements AppAdminService {
         apiKeyRepository.save(key);
         return apiKeyConverter.issued(key, plaintext); // plaintext 仅本次返回
     }
-
+    /** 设置密钥级路由覆盖（三层解析 KEY 级； */
     public ApiKeyRes setKeyRoute(KeyRouteReq req) {
         return guard("setKeyRoute", () -> doSetKeyRoute(req));
     }
 
     private ApiKeyRes doSetKeyRoute(KeyRouteReq req) {
         ApiKey key = apiKeyRepository.requireById(req.getKeyId());
-        auditContext.holdBefore(key);
         if (req.getRouteId() != null) {
             requireEnabledRoute(req.getRouteId());
         }
@@ -226,7 +220,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         invalidateConfig();
         return postState(key.getId());
     }
-
+    /** 补录密钥归属人：仅 owner 为空的密钥生效（防 Key 借用）。 */
     public ApiKeyRes setKeyOwner(KeyOwnerReq req) {
         return guard("setKeyOwner", () -> doSetKeyOwner(req));
     }
@@ -247,26 +241,24 @@ public class AppAdminServiceImpl implements AppAdminService {
         invalidateConfig();
         return postState(key.getId());
     }
-
+    /** 启停密钥：禁用即时生效（数据面调用即 401）。 */
     public ApiKeyRes setKeyStatus(KeyStatusReq req) {
         return guard("setKeyStatus", () -> doSetKeyStatus(req));
     }
 
     private ApiKeyRes doSetKeyStatus(KeyStatusReq req) {
         ApiKey key = apiKeyRepository.requireById(req.getKeyId());
-        auditContext.holdBefore(key);
         apiKeyRepository.setStatus(req.getKeyId(), req.getStatus() != null && req.getStatus() == 1 ? 1 : 0);
         invalidateCredential(key); // 禁用即时生效
         return postState(key.getId());
     }
-
+    /** 删除密钥：立即失效并清理凭据缓存。 */
     public DeletedRes deleteKey(IdReq req) {
         return guard("deleteKey", () -> doDeleteKey(req));
     }
 
     private DeletedRes doDeleteKey(IdReq req) {
         ApiKey key = apiKeyRepository.requireById(req.getId());
-        auditContext.holdBefore(key);
         apiKeyRepository.deleteById(req.getId());
         invalidateCredential(key);
         return new DeletedRes(key.getId(), "api_key");

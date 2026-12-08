@@ -35,7 +35,7 @@ public class DataPlaneAuthServiceImpl implements DataPlaneAuthService {
     private PipelineContext doAuthenticate(DataPlaneAuthCmd cmd) {
         String bearerToken = cmd.bearerToken();
         String trace = TraceIds.next();
-        // 业务 traceId（ULID，同 gw_request_log.trace_id）覆盖 Trace Filter 默认值，使日志与请求日志互查；
+        // 业务 traceId（ULID，同平台 access 行 traceId）覆盖 Trace Filter 默认值，使日志与明细可互查；
         // 双标识经 ZoneTraceContext 门面绑定（reqId 保留 Trace Filter 生成值）；清理由 Trace Filter 出口统一完成
         ZoneTraceContext.bind(trace, ZoneTraceContext.getReqId());
         if (bearerToken == null || bearerToken.isBlank()) {
@@ -63,6 +63,7 @@ public class DataPlaneAuthServiceImpl implements DataPlaneAuthService {
                 .apiKeyRouteId(credential.apiKey().getRouteId())
                 .clientIp(cmd.clientIp())
                 .alias(cmd.alias())
+                .path(cmd.path())
                 .startTimeMs(System.currentTimeMillis())
                 .build();
     }

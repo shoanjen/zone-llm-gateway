@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Drawer, Input, App, Segmented } from 'antd';
+import { Drawer, Input, App, Segmented, Modal } from 'antd';
 import { KeyOutlined, PlusOutlined } from '@ant-design/icons';
 import Pager from './Pager';
+import Field from './Field';
 import api from '../api/client';
 
 export interface KeyRow {
@@ -102,6 +103,7 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
   };
 
   return (
+    <>
     <Drawer
       open={open}
       onClose={onClose}
@@ -189,6 +191,21 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
         </div>
       </div>
     </Drawer>
+
+    {/* 设置归属弹窗（归属不可修改：仅空归属时可补录一次） */}
+    <Modal open={!!ownerModal} title={<span>设置归属 · <span className="mono" style={{ color: 'var(--primary)', fontSize: 13 }}>{ownerModal?.keyName}</span></span>}
+      onCancel={() => setOwnerModal(null)} onOk={saveOwner} okText="保存" cancelText="取消" okButtonProps={{ className: 'btn-primary', style: { fontSize: 12, padding: '6px 14px' } }} width={460}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Field label="归属人" en="owner" required hint="以密钥代表个人身份：人名 / 工号 / 邮箱前缀（设置后不可修改）">
+          <Input value={ownerInput} onChange={(e) => setOwnerInput(e.target.value)} onPressEnter={saveOwner}
+            placeholder="如 zhang.wei / 张伟" />
+        </Field>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <i className="fa-solid fa-circle-info" style={{ marginRight: 6 }} />归属用于密钥审计追溯；轮换归属请签发新 Key 并禁用旧 Key。
+        </div>
+      </div>
+    </Modal>
+    </>
   );
 }
 

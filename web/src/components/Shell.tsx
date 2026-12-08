@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
-  GaugeHigh, KeySolid, Server, Building, DiagramProject, ClockRotateLeft, ChartPie,
-  Terminal, Bell, RightFromBracket, Bolt,
+  GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie,
+  Terminal, RightFromBracket, Bolt,
 } from './Icons';
 import CommandPalette from './CommandPalette';
 import { useAuth } from '../stores/auth';
@@ -14,18 +13,17 @@ export default function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { username, logout } = useAuth();
-  const [unread, setUnread] = useState(0);
   const crumb = pathname.startsWith('/') ? pathname.slice(1) : pathname;
   const titleMap: Record<string, string> = {
     dashboard: 'Dashboard', apps: 'Apps', channels: 'Channels', providers: 'Providers', routes: 'Routes',
-    logs: 'Logs', stats: 'Stats', playground: 'Playground', alerts: 'Alerts & Audit',
+    stats: 'Stats', playground: 'Playground',
   };
   const zhMap: Record<string, string> = {
     dashboard: '总览', apps: '应用与密钥', channels: '渠道与模型', providers: '厂商管理', routes: '路由管理',
-    logs: '调用日志', stats: '用量统计', playground: 'Playground', alerts: '告警与审计',
+    stats: '用量统计', playground: 'Playground',
   };
 
-  // 分组导航（对齐 OpenRouter/Portkey 的信息架构：总览 / 资源管理 / 可观测）
+  // 分组导航（调用日志/告警与审计两页退役，检索与审计追溯跳平台 Grafana）
   const groups: Array<{ group: string; items: Array<{ to: string; icon: JSX.Element; label: string }> }> = [
     { group: '', items: [{ to: '/dashboard', icon: <GaugeHigh />, label: '总览' }] },
     {
@@ -40,24 +38,11 @@ export default function Shell() {
     {
       group: '可观测',
       items: [
-        { to: '/logs', icon: <ClockRotateLeft />, label: '调用日志' },
         { to: '/stats', icon: <ChartPie />, label: '用量统计' },
         { to: '/playground', icon: <Terminal />, label: 'Playground' },
-        { to: '/alerts', icon: <Bell />, label: '告警与审计' },
       ],
     },
   ];
-
-  // 告警红点：真实未读数（30s 轮询 + 路由变化刷新）
-  useEffect(() => {
-    let alive = true;
-    const pull = () => api<{ unread: number }>('POST', '/notifications/page', { limit: 1 })
-      .then((d) => { if (alive) setUnread(d.unread); })
-      .catch(() => { /* 静默 */ });
-    pull();
-    const t = setInterval(pull, 30000);
-    return () => { alive = false; clearInterval(t); };
-  }, [pathname]);
 
   return (
     <div style={{ minHeight: '100vh' }}>
@@ -94,7 +79,7 @@ export default function Shell() {
                 <NavLink
                   key={it.to}
                   to={it.to}
-                  className={`menu-item${pathname === it.to ? ' active' : ''}${it.to === '/alerts' && unread > 0 ? ' unread-dot' : ''}`}
+                  className={`menu-item${pathname === it.to ? ' active' : ''}`}
                 >
                   {it.icon}
                   {it.label}

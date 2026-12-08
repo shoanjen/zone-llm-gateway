@@ -1,9 +1,17 @@
 package com.zone.llmgateway.service.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 出参契约（字段名=前端 JSON 契约）。
  */
-public record MonitorSnapshotRes(long qpsRecent1m, long requests5m, double errorRate5m, long activeStreams,
-                                 long activeConcurrency, long meterDropped,
-                                 java.util.List<MonitorChannelRes> channels) {
+@Schema(description = "实时监控快照出参")
+public record MonitorSnapshotRes(
+            @Schema(description = "近 60s 请求数") long qpsRecent1m,
+            @Schema(description = "5 分钟请求数") long requests5m,
+            @Schema(description = "5 分钟错误率") double errorRate5m,
+            @Schema(description = "活跃流数") long activeStreams,
+            @Schema(description = "活跃并发数") long activeConcurrency,
+            @Schema(description = "计量队列丢弃数") long meterDropped,
+            @Schema(description = "渠道健康列表") java.util.List<MonitorChannelRes> channels) {
 }

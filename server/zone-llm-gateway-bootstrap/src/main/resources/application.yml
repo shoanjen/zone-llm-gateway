@@ -32,6 +32,9 @@ logging:
   level:
     com.zone.llmgateway: INFO
 
+# ZoneLog 门面维持 TEXT 默认格式（诊断行不入平台——2026-12-05 通用接口日志库迁移退役 diag 通道；
+# StructuredLogEmitter（ZLOG_STRUCTURED）为裸 SLF4J 豁免点，access 行发射不受影响）。
+
 # llm-gateway 行为键（与环境无关，收敛主配置）
 llm-gateway:
   cors:
@@ -42,10 +45,14 @@ llm-gateway:
       - http://127.0.0.1:5210
   data-plane:
     path-prefix: /v1
-    log-summary: true        # 请求摘要脱敏落库开关
+    log-summary: true        # 请求摘要脱敏发射开关（access 行 attrs.summary，见 platform-log-emission）
     summary-max-bytes: 2048
   admin:
     path-prefix: /api/admin/v1    # 管理面版本化（Controller 路径规范第 3 条：必带版本号；数据面 /v1 同规）
+  platform:
+    ch-http-url: http://127.0.0.1:4703   # zone-log-platform CH HTTP（总纲第三节；夜间聚合纠偏查询）
+    ch-user: default
+    ch-password: ${CLICKHOUSE_PASSWORD:}  # 凭据读工作区根 .env（start.sh source；第六节已登记，无字面回退）
   failover:
     max-candidates: 3
     connect-timeout-ms: 5000

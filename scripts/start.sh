@@ -25,11 +25,15 @@ fi
 echo "📦 构建 zone-llm-gateway-bootstrap..."
 mvn -q -pl zone-llm-gateway-bootstrap -am clean package -DskipTests  # clean 防 maven 增量跳过 fat jar（嵌套模块变更被无视）
 
-JAR=$(ls -t zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-*.jar 2>/dev/null | grep -v '\.original' | head -1)
+JAR=$(ls -t "$PROJECT_DIR"/server/zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-*.jar 2>/dev/null | grep -v '\.original' | head -1)
 if [ -z "${JAR}" ]; then
   echo "❌ 未找到可执行 jar"
   exit 1
 fi
+
+# 工作目录 = 项目根：结构化发射文件 logs/zone-llm-gateway.jsonl
+# 落平台契约路径（Vector glob ~/Projects/*/logs/*.jsonl 采集；诊断 .log 同目录）
+cd "$PROJECT_DIR"
 
 echo "🚀 启动 zone-llm-gateway（server:8215）..."
 # env-file：厂商 API Key 直写与凭据回退读取的目标（design D7；仅当根 .env 存在时启用）

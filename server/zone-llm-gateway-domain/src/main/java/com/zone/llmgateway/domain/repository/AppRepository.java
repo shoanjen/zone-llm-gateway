@@ -9,30 +9,72 @@ import java.util.List;
  */
 public interface AppRepository {
 
+    /**
+     * 按主键查应用；不存在返回 null。
+     *
+     * @param id 应用 id
+     * @return 应用实体或 null
+     */
     App findById(Long id);
 
     /**
      * 必须存在，不存在抛 ZoneBusinessException(DATA_NOT_FOUND)，由全局异常处理器翻译为标准错误码。
+     *
+     * @param id 应用 id
+     * @return 应用实体
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException id 不存在时抛出（DATA_NOT_FOUND，管理面翻译为 BIZ-4004）
      */
     App requireById(Long id);
 
+    /**
+     * 应用分页：keyword 模糊匹配名称/编码，id 升序。
+     *
+     * @param q 分页查询参数
+     * @return 分页结果
+     */
     PageResult<App> page(PageQuery q);
 
+    /**
+     * 全部应用，无则空列表。
+     *
+     * @return 应用列表，无则空列表
+     */
     List<App> findAll();
 
+    /**
+     * 应用编码是否已存在。
+     *
+     * @param appCode 应用编码
+     * @return true=已存在
+     */
     boolean existsByAppCode(String appCode);
 
+    /**
+     * 新增应用并回写自增 id。
+     *
+     * @param app 应用实体
+     */
     void save(App app);
 
     /**
      * 部分更新（null 字段不落）。
+     *
+     * @param patch 含 id 的待更新字段
      */
     void update(App patch);
 
+    /**
+     * 按 id 删除应用。
+     *
+     * @param id 应用 id
+     */
     void deleteById(Long id);
 
     /**
      * 设置/清除应用默认路由（routeId=null 清除）。
+     *
+     * @param id 应用 id
+     * @param routeId 路由 id，null 清除
      */
     void setDefaultRoute(Long id, Long routeId);
 }

@@ -25,7 +25,9 @@ tailwind.config = { theme: { extend: {
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @keyframes pulseDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.4}}
   @keyframes blinkDot{0%,100%{opacity:1}50%{opacity:.15}}
+  @keyframes slideIn{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
   .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
+  .slide-in{animation:slideIn .25s cubic-bezier(.22,1,.36,1) both}
   .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
   .dot-online{background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.15);animation:pulseDot 2s ease-in-out infinite}
   .dot-blacklist{background:#F87171;box-shadow:0 0 0 3px rgba(248,113,113,.15);animation:blinkDot 1s step-end infinite}
@@ -37,6 +39,10 @@ tailwind.config = { theme: { extend: {
   .btn{transition:all .15s ease}
   .btn:hover{transform:translateY(-1px)}
   .spin i{animation:fa-spin 1s linear}
+  .col-hidden{display:none!important}
+  .seg-item{transition:all .15s ease}
+  .seg-item.on{background:rgba(34,211,238,.12);color:#22D3EE}
+  .seg-item:not(.on):hover{color:#E5E9F0}
 </style>
 </head>
 <body class="bg-deep text-tx-1 antialiased">
@@ -66,15 +72,109 @@ tailwind.config = { theme: { extend: {
   <main class="flex-1 min-w-0">
     <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
       <div class="text-sm text-tx-2 flex items-center gap-2"><span>渠道与模型</span><span class="text-tx-3">/</span><span class="text-tx-1">Channels</span></div>
-      <div class="flex items-center gap-3">
-        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
-        <button onclick="probeAll()" class="btn text-xs px-3 py-1.5 rounded-lg border border-line2 text-tx-2 hover:text-primary"><i class="fa-solid fa-heart-pulse mr-1"></i>批量探测</button>
-        <button onclick="openChannelModal()" class="btn text-xs px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1"></i>新建渠道</button>
-      </div>
+      <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
     </div>
 
-    <div class="p-7 grid grid-cols-2 gap-5" id="channels"></div>
+    <div class="p-7 pt-5 space-y-4">
+      <!-- 工具条：搜索 / 列设置 / 批量探测 / 新建渠道 -->
+      <div class="flex items-center gap-3">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-tx-3 text-xs"></i>
+          <input placeholder="搜索 编码 / 名称 / 厂商 / 地址 / 模型名" class="bg-card border border-line rounded-lg pl-8 pr-3 py-2 text-xs w-[320px] placeholder-tx4 focus:outline-none focus:border-primary/60">
+        </div>
+        <div class="relative" id="colSettingsWrap">
+          <button onclick="toggleColSettings(event)" class="btn text-xs px-3 py-2 rounded-lg border border-line2 text-tx-2 hover:text-primary"><i class="fa-solid fa-table-columns mr-1.5"></i>列设置</button>
+          <div id="colSettings" class="hidden absolute z-30 mt-2 left-0 w-[210px] bg-elevated border border-line2 rounded-xl shadow-pop p-3">
+            <div class="text-[11px] text-tx-3 mb-2">显示列 <span class="text-tx-4">（状态 / 操作固定）</span></div>
+            <div class="space-y-1.5 text-xs">
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('name',this)">名称</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('code',this)">编码</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('provider',this)">厂商</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('baseUrl',this)">接口地址</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('credential',this)">凭据</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked onchange="toggleCol('models',this)">模型</label>
+            </div>
+          </div>
+        </div>
+        <span class="flex-1"></span>
+        <button onclick="probeAll()" class="btn text-xs px-3 py-2 rounded-lg border border-line2 text-tx-2 hover:text-primary"><i class="fa-solid fa-heart-pulse mr-1.5"></i>批量探测</button>
+        <button onclick="openChannelModal()" class="btn text-xs px-3 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1.5"></i>新建渠道</button>
+      </div>
+
+      <!-- 渠道表：一渠道一行（gw-table 形态；窄窗口横向滚动兜底） -->
+      <div class="bg-card border border-line rounded-xl overflow-hidden fade-up">
+        <div class="overflow-x-auto">
+        <table class="w-full min-w-[980px] text-xs">
+          <thead class="text-tx-3 text-[10px] font-mono bg-surface/60">
+            <tr>
+              <th class="text-left px-5 py-2.5 font-normal whitespace-nowrap">状态</th>
+              <th data-col="name" class="text-left font-normal whitespace-nowrap">名称</th>
+              <th data-col="code" class="text-left font-normal whitespace-nowrap">编码</th>
+              <th data-col="provider" class="text-left font-normal whitespace-nowrap">厂商</th>
+              <th data-col="baseUrl" class="text-left font-normal whitespace-nowrap">接口地址</th>
+              <th data-col="credential" class="text-left font-normal whitespace-nowrap">凭据</th>
+              <th data-col="models" class="text-left font-normal whitespace-nowrap">模型</th>
+              <th class="text-right pr-5 font-normal whitespace-nowrap">操作</th>
+            </tr>
+          </thead>
+          <tbody id="channelRows" class="divide-y divide-line/60"></tbody>
+        </table>
+        </div>
+        <div class="border-t border-line px-5 py-2.5 flex items-center justify-between text-[11px] text-tx-3">
+          <span>共 7 条</span>
+          <div class="flex items-center gap-3">
+            <button class="hover:text-tx-2 disabled:opacity-40" disabled><i class="fa-solid fa-left-long"></i></button>
+            <span class="font-mono text-tx-2">1</span>
+            <button class="hover:text-tx-2 disabled:opacity-40" disabled><i class="fa-solid fa-right-long"></i></button>
+            <select class="bg-card border border-line rounded px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"><option>10 条/页</option><option>20 条/页</option><option>50 条/页</option><option>100 条/页</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
+</div>
+
+<!-- 模型工作台抽屉（「模型 N ›」入口；KeysDrawer 同构交互） -->
+<div id="modelsDrawer" class="hidden fixed inset-0 z-40">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeModelsDrawer()"></div>
+  <aside class="slide-in absolute right-0 top-0 h-full w-[760px] bg-surface border-l border-line2 shadow-pop flex flex-col">
+    <div class="px-6 py-4 border-b border-line flex items-center gap-2.5">
+      <i class="fa-solid fa-cubes text-primary"></i>
+      <span class="font-medium">模型工作台 · <span id="drawerName" class="text-xs text-tx-2 font-normal">智谱 BigModel</span></span>
+      <code id="drawerCode" class="text-xs font-mono text-tx-3">zhipu-01</code>
+      <button class="ml-auto text-tx-3 hover:text-tx-1" onclick="closeModelsDrawer()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="px-6 py-4 flex items-center gap-3 border-b border-line">
+      <div class="relative flex-1 max-w-[260px]">
+        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-tx-3 text-xs"></i>
+        <input placeholder="搜索模型名" class="w-full bg-card border border-line rounded-lg pl-8 pr-3 py-1.5 text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
+      </div>
+      <div class="flex bg-card border border-line rounded-lg p-0.5 text-xs" id="capSeg">
+        <span class="seg-item on px-3 py-1 rounded-md cursor-pointer">全部</span>
+        <span class="seg-item px-3 py-1 rounded-md cursor-pointer text-tx-2" onclick="segPick(this)">对话</span>
+        <span class="seg-item px-3 py-1 rounded-md cursor-pointer text-tx-2" onclick="segPick(this)">视觉</span>
+        <span class="seg-item px-3 py-1 rounded-md cursor-pointer text-tx-2" onclick="segPick(this)">向量</span>
+      </div>
+    </div>
+    <div class="flex-1 overflow-auto">
+      <table class="w-full text-xs">
+        <thead class="text-tx-3 text-[10px] font-mono bg-surface/60 sticky top-0"><tr>
+          <th class="text-left px-6 py-2.5 font-normal">上游模型</th><th class="text-left font-normal">能力</th><th class="text-left font-normal">上下文</th><th class="text-left font-normal">单价 元/M（入/出）</th><th class="text-left font-normal">状态</th><th class="text-right pr-6 font-normal">操作</th>
+        </tr></thead>
+        <tbody id="drawerRows" class="divide-y divide-line/60 font-mono"></tbody>
+      </table>
+    </div>
+    <div class="border-t border-line px-6 py-3 flex items-center justify-between">
+      <button onclick="openModelModal()" class="btn text-xs px-2.5 py-1.5 rounded-md bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1"></i>新增模型</button>
+      <div class="flex items-center gap-3 text-[11px] text-tx-3">
+        <span id="drawerTotal">共 3 条</span>
+        <button class="hover:text-tx-2 disabled:opacity-40" disabled><i class="fa-solid fa-left-long"></i></button>
+        <span class="font-mono text-tx-2">1</span>
+        <button class="hover:text-tx-2 disabled:opacity-40" disabled><i class="fa-solid fa-right-long"></i></button>
+        <select class="bg-card border border-line rounded px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"><option>10 条/页</option><option>20 条/页</option><option>50 条/页</option><option>100 条/页</option></select>
+      </div>
+    </div>
+  </aside>
 </div>
 
 <!-- 新建渠道弹层（占位随 provider 联动，静态呈现 zhipu 默认值） -->
@@ -140,8 +240,8 @@ tailwind.config = { theme: { extend: {
   </div>
 </div>
 
-<!-- 新建模型弹层（渠道卡片「新增模型」入口；字段与编辑模型一致） -->
-<div id="modelModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
+<!-- 新建模型弹层（模型工作台「新增模型」入口；字段与编辑模型一致） -->
+<div id="modelModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center">
   <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[520px] p-6">
     <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建模型 · <span class="text-primary font-mono text-sm">zhipu-01</span></h3><button onclick="closeModelModal()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="space-y-3.5 text-[13px]">
@@ -212,52 +312,67 @@ const channels = [
 const stateText = {online:'在线', blacklist:'拉黑', disabled:'禁用', unconfigured:'待配置'};
 const stateClass = {online:'border-ok/40 text-ok', blacklist:'border-bad/40 text-bad', disabled:'border-tx-3/40 text-tx-3', unconfigured:'border-warn/40 text-warn'};
 
-document.getElementById('channels').innerHTML = channels.map((c,i) => `
-  <div class="fade-up bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*60}ms">
-    <div class="px-5 py-4 flex items-center justify-between border-b border-line">
-      <div class="flex items-center gap-3 min-w-0">
+/* 渠道表：一渠道一行 */
+document.getElementById('channelRows').innerHTML = channels.map((c,i) => `
+  <tr class="hover:bg-elevated/40 fade-up" style="animation-delay:${i*40}ms">
+    <td class="px-5 py-2.5">
+      <div class="flex items-center gap-2">
         <span class="dot dot-${c.state}"></span>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="font-medium text-sm">${c.name}</span>
-            <code class="text-[10px] font-mono text-tx-3 bg-elevated border border-line rounded px-1.5 py-0.5">${c.code}</code>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-accent/40 text-accent">${c.provider}</span>
-          </div>
-          <div class="text-[10px] text-tx-3 font-mono mt-1 truncate">${c.url}</div>
-        </div>
+        <span class="text-[10px] px-1.5 py-0.5 rounded border ${stateClass[c.state]}">${stateText[c.state]}</span>
       </div>
-      <div class="flex items-center gap-2 flex-none">
-        ${c.state==='blacklist' ? `<span class="text-[10px] font-mono text-bad bg-bad/10 border border-bad/30 rounded px-2 py-1">TTL ${c.ttl}s</span>` : ''}
-        <span class="badge text-[10px] px-2 py-1 rounded border ${stateClass[c.state]}">${stateText[c.state]}</span>
+      ${c.state==='blacklist' ? `<div class="text-[10px] font-mono text-bad mt-1">TTL ${c.ttl}s</div>` : ''}
+    </td>
+    <td data-col="name" class="px-3 py-2.5 font-medium whitespace-nowrap">${c.name}</td>
+    <td data-col="code" class="px-3 py-2.5"><code class="text-[10px] font-mono text-tx-3 bg-elevated border border-line rounded px-1.5 py-0.5 whitespace-nowrap">${c.code}</code></td>
+    <td data-col="provider" class="px-3 py-2.5 whitespace-nowrap"><span class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-accent/40 text-accent">${c.provider}</span></td>
+    <td data-col="baseUrl" class="px-3 py-2.5 font-mono text-[11px] text-tx-2 max-w-[150px] truncate">${c.url}</td>
+    <td data-col="credential" class="px-3 py-2.5 font-mono text-[11px] text-tx-2 whitespace-nowrap"><i class="fa-solid fa-key text-warn mr-1.5"></i>${c.cred}</td>
+    <td data-col="models" class="px-3 py-2.5">
+      <button onclick="openModelsDrawer(${c.id})" class="text-[11px] font-mono text-primary hover:underline whitespace-nowrap"><i class="fa-solid fa-cubes mr-1"></i>${c.models.length} <i class="fa-solid fa-angle-right text-[9px]"></i></button>
+    </td>
+    <td class="px-5 py-2.5 whitespace-nowrap">
+      <div class="inline-flex gap-1.5 justify-end">
+        <button class="btn px-2 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary" title="探测" onclick="probe(this,'${c.code}')"><i class="fa-solid fa-heart-pulse"></i></button>
+        <button class="btn px-2 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary" title="克隆"><i class="fa-regular fa-clone"></i></button>
+        <button class="btn px-2 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary" title="编辑" onclick="openChannelModal()"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn px-2 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary" title="启停"><i class="fa-solid fa-power-off"></i></button>
+        <button class="btn px-2 py-1 rounded-md border border-line2 text-tx-2 hover:text-bad" title="删除"><i class="fa-solid fa-trash"></i></button>
       </div>
-    </div>
-    <div class="px-5 py-3 flex items-center justify-between text-[11px] font-mono border-b border-line/60 text-tx-3">
-      <span><i class="fa-solid fa-key text-warn mr-1.5"></i>${c.cred}</span>
-      <div class="flex gap-1.5">
-        <button class="btn px-2.5 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary" onclick="probe(this,'${c.code}')"><i class="fa-solid fa-heart-pulse mr-1"></i>探测</button>
-        <button class="btn px-2.5 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary"><i class="fa-regular fa-clone mr-1"></i>克隆</button>
-        <button class="btn px-2.5 py-1 rounded-md border border-line2 text-tx-2 hover:text-primary"><i class="fa-solid fa-pen mr-1"></i>编辑</button>
-        <button class="btn px-2.5 py-1 rounded-md border border-line2 text-tx-2 hover:text-bad"><i class="fa-solid fa-power-off"></i></button>
-      </div>
-    </div>
-    <table class="w-full text-xs">
-      <thead class="text-tx-3 text-[10px] font-mono bg-surface/60"><tr><th class="text-left px-5 py-2 font-normal">上游模型</th><th class="text-left font-normal">能力</th><th class="text-left font-normal">上下文</th><th class="text-left font-normal">单价 元/M（入/出）</th><th class="text-left font-normal">状态</th><th class="text-right font-normal pr-5">操作</th></tr></thead>
-      <tbody class="divide-y divide-line/60 font-mono">
-        ${c.models.map(m => `
-        <tr class="hover:bg-elevated/40">
-          <td class="px-5 py-2 text-tx-1">${m.name}</td>
-          <td><span class="text-[10px] px-1.5 py-0.5 rounded border ${m.cap==='vision'?'border-accent/40 text-accent':'border-info/40 text-info'}">${m.cap}</span></td>
-          <td class="text-tx-2">${m.ctx}</td>
-          <td class="text-tx-2">${m.price}</td>
-          <td class="${m.status?'text-ok':'text-tx-3'}">${m.status?'启用':'停用'}</td>
-          <td class="text-right pr-5"><button class="text-tx-2 hover:text-primary transition-colors"><i class="fa-solid fa-pen text-[11px]"></i></button></td>
-        </tr>`).join('')}
-      </tbody>
-    </table>
-    <div class="border-t border-line px-5 py-2 flex justify-end">
-      <button class="btn text-xs px-2.5 py-1 rounded-md bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25" onclick="openModelModal()"><i class="fa-solid fa-plus mr-1"></i>新增模型</button>
-    </div>
-  </div>`).join('');
+    </td>
+  </tr>`).join('');
+
+/* 模型工作台抽屉 */
+function openModelsDrawer(id){
+  const c = channels.find(x => x.id === id);
+  document.getElementById('drawerCode').textContent = c.code;
+  document.getElementById('drawerName').textContent = c.name;
+  document.getElementById('drawerTotal').textContent = `共 ${c.models.length} 条`;
+  document.getElementById('drawerRows').innerHTML = c.models.map(m => `
+    <tr class="hover:bg-elevated/40">
+      <td class="px-6 py-2 text-tx-1">${m.name}</td>
+      <td><span class="text-[10px] px-1.5 py-0.5 rounded border ${m.cap==='vision'?'border-accent/40 text-accent':'border-info/40 text-info'}">${m.cap}</span></td>
+      <td class="text-tx-2">${m.ctx}</td>
+      <td class="text-tx-2">${m.price}</td>
+      <td class="${m.status?'text-ok':'text-tx-3'}">${m.status?'启用':'停用'}</td>
+      <td class="text-right pr-6 whitespace-nowrap">
+        <button class="text-tx-2 hover:text-primary transition-colors mr-3" onclick="openModelModal()"><i class="fa-solid fa-pen text-[11px]"></i></button>
+        <button class="text-tx-2 hover:text-bad transition-colors"><i class="fa-solid fa-trash text-[11px]"></i></button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('modelsDrawer').classList.remove('hidden');
+}
+function closeModelsDrawer(){ document.getElementById('modelsDrawer').classList.add('hidden'); }
+function segPick(el){ document.querySelectorAll('#capSeg .seg-item').forEach(s => { s.classList.remove('on'); s.classList.add('text-tx-2'); }); el.classList.add('on'); el.classList.remove('text-tx-2'); }
+
+/* 列设置：显隐 + 本地记住 */
+let hiddenCols = [];
+try { hiddenCols = (JSON.parse(localStorage.getItem('proto.channels.columns') ?? '[]') || []).filter(c => ['name','code','provider','baseUrl','credential','models'].includes(c)); } catch(e) { hiddenCols = []; }
+function persistCols(){ localStorage.setItem('proto.channels.columns', JSON.stringify(hiddenCols)); document.querySelectorAll('#colSettings input').forEach(cb => { cb.checked = true; }); hiddenCols.forEach(c => { const idx = ['name','code','provider','baseUrl','credential','models'].indexOf(c); if (idx >= 0) document.querySelectorAll('#colSettings input')[idx].checked = false; }); }
+function applyCols(){ document.querySelectorAll('[data-col]').forEach(el => el.classList.toggle('col-hidden', hiddenCols.includes(el.dataset.col))); }
+function toggleCol(code, cb){ hiddenCols = cb.checked ? hiddenCols.filter(x => x !== code) : [...hiddenCols, code]; persistCols(); applyCols(); }
+applyCols();
+function toggleColSettings(e){ e.stopPropagation(); document.getElementById('colSettings').classList.toggle('hidden'); }
+document.addEventListener('click', e => { const w = document.getElementById('colSettingsWrap'); if (w && !w.contains(e.target)) document.getElementById('colSettings').classList.add('hidden'); });
 
 function probe(btn, code){
   btn.classList.add('spin');
@@ -265,11 +380,9 @@ function probe(btn, code){
   setTimeout(() => {
     btn.classList.remove('spin');
     btn.innerHTML = '<i class="fa-solid fa-heart-pulse mr-1"></i>探测';
-    btn.insertAdjacentHTML('afterend', `<span class="probe-ok text-ok font-mono text-[10px] fade-up" id="pk-${code}">在线 214ms</span>`);
-    setTimeout(() => { const el = document.getElementById('pk-'+code); el && el.remove(); }, 2500);
   }, 900);
 }
-function probeAll(){ document.querySelectorAll('.btn').forEach(b => { if (b.innerHTML.includes('探测')) probe(b, 'all'); }); }
+function probeAll(){ document.querySelectorAll('#channelRows button').forEach(b => { if (b.innerHTML.includes('探测')) probe(b, 'all'); }); }
 function openChannelModal(){ document.getElementById('channelModal').classList.remove('hidden'); }
 function closeChannelModal(){ document.getElementById('channelModal').classList.add('hidden'); }
 function openModelModal(){ document.getElementById('modelModal').classList.remove('hidden'); }

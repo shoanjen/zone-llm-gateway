@@ -16,7 +16,7 @@ public class GatewayProperties {
     private Failover failover = new Failover();
     private RateLimit ratelimit = new RateLimit();
     private Metering metering = new Metering();
-    private Alert alert = new Alert();
+    private Platform platform = new Platform();
     private Playground playground = new Playground();
     /**
      * 工作区根 .env 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
@@ -80,17 +80,21 @@ public class GatewayProperties {
     @Data
     public static class Metering {
         private boolean estimateFallback = true;
-        private int logRetentionDays = 90;
         private int batchSize = 100;
         private long flushIntervalMs = 1000;
     }
 
     @Data
-    public static class Alert {
-        private long evalIntervalMs = 30000;
-        private int dedupeTtlSec = 600;
-        private double errorRateThreshold = 0.5;
-        private double quotaUsageRatio = 0.8;
+    public static class Platform {
+        /**
+         * zone-log-platform CH HTTP 端点（夜间聚合纠偏查询；总纲第三节共享服务）
+         */
+        private String chHttpUrl = "http://127.0.0.1:4703";
+        private String chUser = "default";
+        /**
+         * 凭据读工作区根 .env CLICKHOUSE_PASSWORD（yml env 引用；无字面回退）
+         */
+        private String chPassword = "";
     }
 
     @Data

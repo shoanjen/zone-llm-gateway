@@ -31,11 +31,19 @@ public enum GatewayBizError implements ZoneError {
         this.message = message;
     }
 
+    /** 业务错误码（BIZ-7xxx 自定义段，如 ROUTE_NOT_FOUND）。
+         *
+         * @return 错误码字面量
+         */
     @Override
     public String getCode() {
         return code;
     }
 
+    /** 错误默认描述。
+         *
+         * @return 默认消息
+         */
     @Override
     public String getMessage() {
         return message;

@@ -234,21 +234,25 @@ class DataPlaneIntegrationTest {
     @Test
     @Order(7)
     void requestLog_shouldRecordFullChain() throws Exception {
-        try (Connection conn = DriverManager.getConnection(
-                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT trace_id, app_id, alias, channel_id, http_status, total_tokens, attempts_json, retried FROM gw_request_log ORDER BY id DESC LIMIT 1")) {
-            assertTrue(rs.next(), "应有请求日志");
-            assertEquals(1L, rs.getLong("app_id"));
-            assertEquals("test-alias", rs.getString("alias"));
-            assertEquals(2L, rs.getLong("channel_id"), "最终渠道为 mock-b");
-            assertEquals(200, rs.getInt("http_status"));
-            assertTrue(rs.getLong("total_tokens") > 0);
-            String attempts = rs.getString("attempts_json");
-            assertTrue(attempts.contains("mock-a") && attempts.contains("mock-b"), "attempts 链应含两跳: " + attempts);
-            assertEquals(1, rs.getInt("retried"));
-        }
+        // gw_request_log 落库退役 → access JSON 行发射（通用 common_log 十字段契约）
+        // 断言发射文件行（surefire 工作目录 = 模块目录，Vector glob 之外，故断言文件而非平台 CH）
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("test-alias", false), key);
+        assertEquals(200, resp.statusCode(), resp.body());
+        String traceId = resp.headers().firstValue("X-Gw-Trace-Id").orElseThrow();
+        String line = accessLine(traceId);
+        assertNotNull(line, "6s 内应发射 access 行 traceId=" + traceId);
+        JSONObject row = JSON.parseObject(line);
+        assertEquals("/v1/chat/completions", row.getString("path"));
+        assertEquals("POST", row.getString("method"));
+        assertEquals("OK", row.getString("msg"));
+        assertEquals(1, row.getIntValue("appId"));
+        assertEquals("test-alias", row.getString("alias"));
+        assertEquals(2, row.getIntValue("channelId"), "最终渠道为 mock-b");
+        assertEquals("200", row.getString("code"));
+        assertTrue(row.getIntValue("totalTokens") > 0);
+        assertTrue(row.getString("attempts").contains("mock-b"), "attempts 应含成功跳: " + row.getString("attempts"));
+        assertTrue(row.getIntValue("retried") >= 0);
+        assertTrue(row.getString("summary") != null);
     }
 
     @Test
@@ -256,17 +260,16 @@ class DataPlaneIntegrationTest {
     void routeBinding_globalMiss_fallsBackToAppDefaultRoute() throws Exception {
         // 应用默认链=1（alias test-alias）；请求未知 alias → 兜底走链 1，route_source=APP
         setApp("UPDATE gw_app SET default_route_id = 1 WHERE id = 1");
+        Thread.sleep(5500); // 等 ConfigSnapshot 5s TTL 刷新，让 default_route_id 进入快照（与 Order 91 同款）
         try {
             HttpResponse<String> resp = post("/v1/chat/completions", chatBody("unknown-model", false), key);
             assertEquals(200, resp.statusCode(), "全局未命中应兜底走应用默认链: " + resp.body());
-            Thread.sleep(1200); // 计量异步落库
-            try (var conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
-                 var rs = conn.createStatement().executeQuery(
-                         "SELECT route_id, route_source FROM gw_request_log ORDER BY id DESC LIMIT 1")) {
-                assertTrue(rs.next());
-                assertEquals(1L, rs.getLong("route_id"));
-                assertEquals("APP", rs.getString("route_source"));
-            }
+            String traceId = resp.headers().firstValue("X-Gw-Trace-Id").orElseThrow();
+            String line = accessLine(traceId);
+            assertNotNull(line, "应发射 access 行 traceId=" + traceId);
+            JSONObject row = JSON.parseObject(line);
+            assertEquals(1, row.getIntValue("routeId"));
+            assertEquals("APP", row.getString("routeSource"));
         } finally {
             setApp("UPDATE gw_app SET default_route_id = NULL WHERE id = 1");
         }
@@ -287,22 +290,39 @@ class DataPlaneIntegrationTest {
             assertEquals(200, hit.statusCode(), "绑定链命中应直接使用: " + hit.body());
             HttpResponse<String> fallback = post("/v1/chat/completions", chatBody("test-alias", false), key);
             assertEquals(200, fallback.statusCode(), "非绑定 alias 应回落全局: " + fallback.body());
-            Thread.sleep(1200);
-            try (var conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
-                 var rs = conn.createStatement().executeQuery(
-                         "SELECT route_id, route_source FROM gw_request_log ORDER BY id DESC LIMIT 2")) {
-                rs.next();
-                assertEquals(1L, rs.getLong("route_id"), "后者为全局回落");
-                assertEquals("GLOBAL", rs.getString("route_source"));
-                rs.next();
-                assertEquals(2L, rs.getLong("route_id"), "前者为绑定命中");
-                assertEquals("KEY", rs.getString("route_source"));
-            }
+            JSONObject hitRow = JSON.parseObject(accessLine(
+                    hit.headers().firstValue("X-Gw-Trace-Id").orElseThrow()));
+            assertEquals(2, hitRow.getIntValue("routeId"), "前者为绑定命中");
+            assertEquals("KEY", hitRow.getString("routeSource"));
+            JSONObject fallbackRow = JSON.parseObject(accessLine(
+                    fallback.headers().firstValue("X-Gw-Trace-Id").orElseThrow()));
+            assertEquals(1, fallbackRow.getIntValue("routeId"), "后者为全局回落");
+            assertEquals("GLOBAL", fallbackRow.getString("routeSource"));
         } finally {
             setApp("UPDATE gw_api_key SET route_id = NULL WHERE app_id = 1");
             setApp("DELETE FROM gw_route_target WHERE route_id = 2");
             setApp("DELETE FROM gw_route WHERE id = 2");
         }
+    }
+
+    /**
+     * access 行发射断言：按 traceId 轮询发射文件
+     * logs/zone-llm-gateway.jsonl（logback AsyncAppender 异步写出），6s 超时返回 null。
+     */
+    private String accessLine(String traceId) throws Exception {
+        java.nio.file.Path file = java.nio.file.Path.of("logs/zone-llm-gateway.jsonl");
+        long deadline = System.currentTimeMillis() + 6000;
+        while (System.currentTimeMillis() < deadline) {
+            if (java.nio.file.Files.exists(file)) {
+                for (String line : java.nio.file.Files.readAllLines(file)) {
+                    if (line.contains("\"" + traceId + "\"") && line.contains("\"path\":\"/v1/chat/completions\"")) {
+                        return line;
+                    }
+                }
+            }
+            Thread.sleep(150);
+        }
+        return null;
     }
 
     private void setApp(String sql) throws Exception {

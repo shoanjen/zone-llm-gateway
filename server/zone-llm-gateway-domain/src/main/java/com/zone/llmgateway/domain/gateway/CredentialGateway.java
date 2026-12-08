@@ -14,21 +14,31 @@ public interface CredentialGateway {
 
     /**
      * 明文密钥校验。规则：前缀不符/哈希不匹配/禁用/过期/应用缺失一律 empty（防枚举）。
+     *
+     * @param plaintextKey 明文密钥
+     * @return 校验通过的凭据视图（密钥+应用），任一规则不通过为 empty
      */
     Optional<CredentialView> lookup(String plaintextKey);
 
     /**
      * 空闲更新 last_used_at（实现方 30s 节流，失败不影响主流程）。
+     *
+     * @param apiKey 已校验通过的密钥实体
      */
     void touchLastUsed(ApiKey apiKey);
 
     /**
      * 明文 → 缓存键（SHA-256，不落明文）。
+     *
+     * @param plaintext 明文密钥
+     * @return SHA-256 缓存键
      */
     String cacheKeyOf(String plaintext);
 
     /**
      * 禁用/删除密钥后显式失效缓存（配合 500ms TTL 双保险）。
+     *
+     * @param cacheKey 缓存键
      */
     void invalidate(String cacheKey);
 

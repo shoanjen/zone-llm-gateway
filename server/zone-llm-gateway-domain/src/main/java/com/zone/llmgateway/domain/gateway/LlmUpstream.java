@@ -13,16 +13,26 @@ public interface LlmUpstream {
 
     /**
      * provider 标识：zhipu/deepseek/siliconflow/openai_compat/mock
+     *
+     * @return provider 标识
      */
     String provider();
 
     /**
      * 非流式调用；失败抛 UpstreamException（含错误分类）。
+     *
+     * @param call 上游调用参数
+     * @return 上游完整结果
+     * @throws com.zone.llmgateway.domain.gateway.UpstreamException 上游调用失败（含错误分类）
      */
     UpstreamResult complete(UpstreamCall call);
 
     /**
      * 流式调用：返回逐帧 Flux（透传保真，旁路解析）；失败抛 UpstreamException 或在 Flux 中发射错误。
+     *
+     * @param call 上游调用参数
+     * @return 逐帧 Flux
+     * @throws com.zone.llmgateway.domain.gateway.UpstreamException 同步阶段失败抛出（异步失败经 Flux 发射错误）
      */
     Flux<UpstreamFrame> stream(UpstreamCall call);
 }

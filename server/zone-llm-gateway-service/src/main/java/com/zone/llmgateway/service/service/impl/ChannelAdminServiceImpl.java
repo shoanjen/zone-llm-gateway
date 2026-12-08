@@ -13,7 +13,6 @@ import com.zone.llmgateway.domain.repository.PageResult;
 import com.zone.llmgateway.domain.valueobject.UpstreamCall;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
 import com.zone.llmgateway.service.converter.ChannelConverter;
-import com.zone.llmgateway.service.manager.AuditContext;
 import com.zone.llmgateway.service.request.*;
 import com.zone.llmgateway.service.response.ChannelRes;
 import com.zone.llmgateway.service.response.DeletedRes;
@@ -46,7 +45,6 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
     private final ModelRepository modelRepository;
     private final ChannelCredentialResolver credentialResolver;
     private final UpstreamRegistry upstreamRegistry;
-    private final AuditContext auditContext;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
     private final ChannelConverter channelConverter;
@@ -70,15 +68,21 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
 
     private PageRes<ChannelRes> doPage(ChannelPageReq req) {
         PageResult<Channel> result = channelRepository.page(new PageQuery(req.getPage(), req.getSize(), req.getKeyword()));
+        Map<Long, Long> counts = modelRepository.countByChannel();
         List<ChannelRes> records = new ArrayList<>();
         for (Channel ch : result.records()) {
-            records.add(toView(ch));
+            records.add(toView(ch, counts.getOrDefault(ch.getId(), 0L)));
         }
         return new PageRes<>(records, result.total());
     }
 
-    private ChannelRes toView(Channel ch) {
-        return channelConverter.toRes(ch, maskedCredential(ch), effectiveStatus(ch));
+    private ChannelRes toView(Channel ch, long modelCount) {
+        return channelConverter.toRes(ch, maskedCredential(ch), effectiveStatus(ch), modelCount);
+    }
+
+    /** 单渠道模型计数（create/update/clone 响应回显「模型 N」列）。 */
+    private long countOf(Long channelId) {
+        return modelRepository.countByChannelId(channelId);
     }
 
     /**
@@ -100,9 +104,9 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         }
         channelRepository.save(ch);
         invalidateConfig();
-        return toView(ch);
+        return toView(ch, countOf(ch.getId()));
     }
-
+    /** 更新渠道：修改连接与凭据信息（免重启换 key 走 ENV_REF/根 .env）。 */
     public ChannelRes update(ChannelUpsertReq req) {
         return guard("update", () -> doUpdate(req));
     }
@@ -110,7 +114,6 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
     private ChannelRes doUpdate(ChannelUpsertReq req) {
         Channel patch = req.toChannel();
         Channel old = channelRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         patch.setId(req.getId());
         patch.setCode(null); // code 不可改
         // ENCRYPTED 模式：提供新明文则加密替换密文（轮换凭据）；未提供保持原密文
@@ -122,16 +125,15 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         }
         channelRepository.update(patch);
         invalidateConfig();
-        return toView(channelRepository.requireById(req.getId()));
+        return toView(channelRepository.requireById(req.getId()), countOf(req.getId()));
     }
-
+    /** 删除渠道：候选链引用须先解除。 */
     public DeletedRes delete(IdReq req) {
         return guard("delete", () -> doDelete(req));
     }
 
     private DeletedRes doDelete(IdReq req) {
         Channel old = channelRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         transactionTemplate.executeWithoutResult(tx -> {
             channelRepository.deleteById(req.getId());
             modelRepository.deleteByChannel(req.getId());
@@ -178,7 +180,7 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
             modelRepository.save(nm);
         }
         invalidateConfig();
-        return toView(copy);
+        return toView(copy, countOf(copy.getId()));
     }
 
     // ---- 渠道模型 ----
@@ -200,7 +202,7 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         }
         return out;
     }
-
+    /** 渠道模型列表：指定渠道可用模型与单价投影。 */
     public List<ModelRes> models(Long channelId) {
         return guard("models", () -> doModels(channelId));
     }
@@ -209,7 +211,19 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         return modelRepository.findByChannel(channelId).stream()
                 .map(channelConverter::toModelRes).toList();
     }
+    /** 模型分页：模型工作台数据源（keyword 模型名模糊、capability 精确过滤）。 */
+    public PageRes<ModelRes> pageModels(ModelsPageReq req) {
+        return guard("pageModels", () -> doPageModels(req));
+    }
 
+    private PageRes<ModelRes> doPageModels(ModelsPageReq req) {
+        channelRepository.requireById(req.getChannelId());
+        PageResult<Model> result = modelRepository.pageByChannel(new ModelRepository.ModelPageQuery(
+                req.getChannelId(), req.getPage(), req.getSize(), req.getKeyword(), req.getCapability()));
+        List<ModelRes> records = result.records().stream().map(channelConverter::toModelRes).toList();
+        return new PageRes<>(records, result.total());
+    }
+    /** 创建渠道模型：登记模型名/能力/进出单价（元/百万 tokens）。 */
     public ModelRes createModel(ModelUpsertReq req) {
         return guard("createModel", () -> doCreateModel(req));
     }
@@ -226,14 +240,13 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         invalidateConfig();
         return channelConverter.toModelRes(model);
     }
-
+    /** 更新渠道模型：修改能力与单价（计量按事件时刻快照，调价不追溯）。 */
     public ModelRes updateModel(ModelUpsertReq req) {
         return guard("updateModel", () -> doUpdateModel(req));
     }
 
     private ModelRes doUpdateModel(ModelUpsertReq req) {
         Model old = modelRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         Model patch = req.toModel();
         patch.setId(req.getId());
         patch.setChannelId(null);
@@ -243,14 +256,13 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
     }
 
     // ---- 内部 ----
-
+    /** 删除渠道模型：候选链引用须先解除（历史统计不受影响）。 */
     public DeletedRes deleteModel(IdReq req) {
         return guard("deleteModel", () -> doDeleteModel(req));
     }
 
     private DeletedRes doDeleteModel(IdReq req) {
         Model old = modelRepository.requireById(req.getId());
-        auditContext.holdBefore(old);
         modelRepository.deleteById(req.getId());
         invalidateConfig();
         return new DeletedRes(old.getId(), "model");

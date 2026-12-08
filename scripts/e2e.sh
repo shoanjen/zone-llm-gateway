@@ -65,6 +65,26 @@ else
 fi
 if [ -z "$KEY" ]; then echo "❌ 无可用密钥"; exit 1; fi
 
+echo "== 2.5 模型分页 + modelCount（管理面签名，POST /models/page；channels.page 契约增量）=="
+CHANNEL_JSON=$(signed_admin POST /api/admin/v1/channels/page "$TOKEN" '{"page":1,"size":10,"keyword":"zhipu-01"}')
+CHANNEL_ID=$(echo "$CHANNEL_JSON" | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['records'][0]['id'])")
+echo "$CHANNEL_JSON" | python3 -c "
+import json,sys
+c=json.load(sys.stdin)['data']['records'][0]
+assert isinstance(c.get('modelCount'), int), ('channels.page 缺 modelCount', c)
+print('channels.page ok, modelCount=', c['modelCount'])
+"
+signed_admin POST /api/admin/v1/models/page "$TOKEN" "{\"channelId\":$CHANNEL_ID,\"page\":1,\"size\":10,\"keyword\":\"glm\"}" | python3 -c "
+import json,sys
+r=json.load(sys.stdin)
+assert r['code']=='200' and r['success'], r
+recs=r['data']['records']
+assert isinstance(recs,list) and len(recs)>=1, r
+assert all('glm' in m['modelName'] for m in recs), r
+assert r['data']['total']>=len(recs), r
+print('models page ok, keyword glm total=', r['data']['total'])
+"
+
 echo "== 3. 非流式（真实 zhipu glm-4-flash, max_tokens=8；数据面走 OpenAI Bearer 契约不签名）=="
 RESP=$(curl -s -D /tmp/gw-e2e-h.txt --max-time 60 "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
@@ -89,14 +109,43 @@ assert any('[DONE]' in f for f in frames), '缺 [DONE]'
 assert any('\"usage\"' in f for f in frames), '缺 usage 帧'
 print('流式帧 OK：', len(frames), '帧，含 usage 与 [DONE]')"
 
-echo "== 5. trace 可归因（管理台按 trace 查日志，签名调用）=="
-LOG_RESP=$(signed_admin GET "/api/admin/v1/logs/$TRACE" "$TOKEN" -)
-echo "$LOG_RESP" | python3 -c "
-import json,sys
-r=json.load(sys.stdin)['data']['log']
-assert r['channelId'] is not None
-assert r['traceId'] == sys.argv[1], r['traceId']
-print('日志可查：status', r['httpStatus'], '| tokens', r['totalTokens'], '| attempts', r['attemptsJson'])" "$TRACE"
+echo "== 5. trace 可归因（经平台 CH HTTP 查 access 流，幂等重试）=="
+# gw_request_log 落库与 /logs/{traceId} 端点已退役；明细真源 = zone-log-platform access 流
+# （start.sh 从项目根启动 → logs/zone-llm-gateway.jsonl 被 Vector tail 入 CH；轮询等待采集+批量延迟）
+WS_ENV="$(cd "$(dirname "$0")/../.." && pwd)/.env"
+CH_PASS=$(grep '^CLICKHOUSE_PASSWORD=' "$WS_ENV" 2>/dev/null | head -1 | cut -d= -f2 || true)
+CH_PASS=${CH_PASS:-${CLICKHOUSE_PASSWORD:-}}
+python3 - "$TRACE" "$CH_PASS" <<'PYEOF'
+import base64, json, sys, time, urllib.parse, urllib.request
+trace, pwd = sys.argv[1], sys.argv[2]
+sql = ("SELECT code, JSONExtractInt(attrs,'channelId') AS channelId, "
+       "JSONExtractInt(attrs,'totalTokens') AS totalTokens, JSONExtractArrayRaw(attrs,'attempts') AS attempts "
+       "FROM zlog.common_log WHERE appName='zone-llm-gateway' AND path='/v1/chat/completions' "
+       "AND traceId = '%s' LIMIT 1 BY traceId FORMAT JSON" % trace)
+q = urllib.parse.urlencode({"query": sql})
+auth = "Basic " + base64.b64encode(("default:" + pwd).encode()).decode()
+deadline = time.time() + 30
+last_err = "no attempt"
+while time.time() < deadline:
+    try:
+        req = urllib.request.Request("http://127.0.0.1:4703/?" + q, headers={"Authorization": auth})
+        data = json.load(urllib.request.urlopen(req, timeout=5))
+        rows = data.get("data", [])
+        if rows:
+            r = rows[0]
+            assert r["channelId"] is not None and r["channelId"] != 0, "channelId 应非空"
+            assert int(r["totalTokens"]) > 0, "tokens 应大于 0"
+            assert r["attempts"] not in (None, "", "[]"), "attempts 链应非空: " + str(r["attempts"])
+            print("平台 access 行可查：code", r["code"], "| tokens", r["totalTokens"], "| attempts", r["attempts"][:60])
+            sys.exit(0)
+        last_err = "row not found yet"
+    except SystemExit:
+        raise
+    except Exception as e:
+        last_err = str(e)
+    time.sleep(1.5)
+raise AssertionError("30s 内平台未查到 access 行（Vector/CH 链路不通）: " + last_err)
+PYEOF
 
 echo "== 6. 接入代码片段审查 + 等价实跑（签名调用）=="
 signed_admin GET /api/admin/v1/apps/2/code-samples "$TOKEN" - > /tmp/gw-samples.json

@@ -8,11 +8,17 @@ public interface ChannelHealthRepository {
 
     /**
      * 记录一次跳结果：failed=true 失败 / false 成功；实现内执行窗口熔断判定。
+     *
+     * @param channelId 渠道 id
+     * @param failed true=失败 false=成功
      */
     void record(Long channelId, boolean failed);
 
     /**
      * 供监控面板：返回 [窗口样本数, 失败数]。
+     *
+     * @param channelId 渠道 id
+     * @return [窗口样本数, 失败数]
      */
     int[] snapshotOf(Long channelId);
 }

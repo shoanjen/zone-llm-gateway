@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  logback 配置（结构化发射通道；诊断通道已于 2026-12-05 通用接口日志库迁移中拆除）：
+  ① 既有行为保持：Spring Boot defaults + console/file appender 三件套（logging.file.name /
+     logging.pattern.* 仍由 application.yml 驱动，诊断日志落 .log 本地文件，TEXT 格式不采集）；
+  ② 结构化发射通道：logger「ZLOG_STRUCTURED」→ AsyncAppender(neverBlock) →
+     RollingFileAppender logs/zone-llm-gateway.jsonl（按天滚动留 3 天、%m%n 纯行、
+     immediateFlush=true 逐行刷盘保证 Vector tail 秒级可见；AsyncAppender 已削峰，逐行 flush µs 级）。
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <property name="LOG_FILE" value="${LOG_FILE:-logs/zone-llm-gateway.log}"/>
+    <include resource="org/springframework/boot/logging/logback/file-appender.xml"/>
+
+    <appender name="ZLOG_STRUCTURED_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/zone-llm-gateway.jsonl</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/zone-llm-gateway.%d{yyyy-MM-dd}.jsonl</fileNamePattern>
+            <maxHistory>3</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%m%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+    <appender name="ZLOG_STRUCTURED_ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="ZLOG_STRUCTURED_FILE"/>
+    </appender>
+    <logger name="ZLOG_STRUCTURED" level="INFO" additivity="false">
+        <appender-ref ref="ZLOG_STRUCTURED_ASYNC"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>
