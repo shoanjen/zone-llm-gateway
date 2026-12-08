@@ -4,217 +4,867 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>路由管理 · Zone LLM Gateway</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<script>
-tailwind.config = { theme: { extend: {
-  colors: {
-    deep:'#0B0F1A', surface:'#111827', card:'#151C2C', elevated:'#1B2437',
-    primary:{DEFAULT:'#22D3EE',dim:'#0E7490'},
-    accent:'#8B5CF6', ok:'#34D399', warn:'#FBBF24', bad:'#F87171', info:'#60A5FA',
-    line:'#1F2A3D', line2:'#263349',
-    tx:{1:'#E5E9F0',2:'#94A3B8',3:'#64748B',4:'#7C8BA5'}
-  },
-  fontFamily: { sans:['Inter','SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei','sans-serif'], mono:['JetBrains Mono','SFMono-Regular','Menlo','monospace'] },
-  boxShadow: { card:'0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.5)', pop:'0 12px 40px -12px rgba(0,0,0,.7)' }
-}}}
-</script>
 <style>
-  body{font-family:Inter,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#0B0F1A}
-  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#263349;border-radius:8px}
-  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-  @keyframes popIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
-  .fade-up{animation:fadeUp .3s cubic-bezier(.22,1,.36,1) both}
-  .pop{animation:popIn .2s ease both}
-  .menu-item{transition:all .15s ease}
-  .menu-item.active{background:linear-gradient(90deg,rgba(34,211,238,.12),transparent);color:#22D3EE;border-right:2px solid #22D3EE}
-  .menu-item:not(.active):hover{color:#E5E9F0;background:rgba(255,255,255,.03)}
-  .btn{transition:all .15s ease}
-  .btn:hover{transform:translateY(-1px)}
-  .cand{transition:box-shadow .15s ease, opacity .15s ease}
-  .cand.dragging{opacity:.4}
-  .cand.over{box-shadow:0 0 0 2px rgba(34,211,238,.4)}
-  .grip{cursor:grab}
-  .grip:active{cursor:grabbing}
-  .arrow{color:#64748B}
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#B6C2CF}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ping{0%{transform:scale(.6);opacity:.7}80%,100%{transform:scale(1.4);opacity:0}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+.pop{animation:popIn .2s var(--ease) both}
+.shake{animation:shake .3s ease}
+
+/* ===== 侧边栏（真实 Shell 复刻） ===== */
+aside{width:220px;flex-shrink:0;position:fixed;left:0;top:0;bottom:0;z-index:30;background:var(--sidebar);background-image:radial-gradient(1200px 500px at -200px -200px,rgba(79,70,229,.28),transparent 60%);display:flex;flex-direction:column;color:#CBD5E1}
+.logo-row{padding:20px 20px 16px;display:flex;align-items:center;gap:12px}
+.logo-mark{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#4F46E5,#7C3AED);box-shadow:0 4px 14px rgba(79,70,229,.45);color:#fff}
+.logo-name{color:#fff;font-weight:700;font-size:15px;letter-spacing:.2px}
+.logo-name span{color:#A5B4FC}
+.logo-sub{font-family:var(--mono);font-size:10px;color:#64748B;letter-spacing:1px}
+nav{flex:1;padding-top:2px;overflow-y:auto}
+.nav-group{font-size:11px;color:#64748B;letter-spacing:2px;font-weight:600;padding:14px 20px 6px}
+.menu-item{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 8px 2px;border-radius:10px;font-size:13.5px;color:#94A3B8;text-decoration:none;transition:all .16s ease;position:relative}
+.menu-item i{width:18px;text-align:center}
+.menu-item.active{color:#fff;background:linear-gradient(90deg,rgba(79,70,229,.9),rgba(79,70,229,.55));font-weight:600}
+.menu-item.active::before{content:'';position:absolute;left:-8px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#818CF8}
+.menu-item:not(.active):hover{color:#E2E8F0;background:rgba(148,163,184,.1)}
+.side-foot{padding:14px 16px 16px;border-top:1px solid rgba(148,163,184,.12)}
+.kbd-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#94A3B8;cursor:pointer;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:8px 12px;margin-bottom:12px}
+.kbd-row kbd{font-family:var(--mono);font-size:10px;color:#A5B4FC;background:rgba(148,163,184,.12);border-radius:5px;padding:1px 6px}
+.user-row{display:flex;align-items:center;gap:10px}
+.avatar{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#6366F1,#8B5CF6);color:#fff;font-size:13px;font-weight:600}
+.user-name{flex:1;line-height:1.3}
+.user-name b{display:block;color:#E2E8F0;font-size:13px}
+.user-name span{font-size:11px;color:#64748B}
+
+/* ===== 顶栏 ===== */
+main{margin-left:220px;min-width:0;padding-top:64px;height:100vh}
+.topbar{height:64px;position:fixed;top:0;left:220px;right:0;z-index:20;background:rgba(255,255,255,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.topbar .zh{font-size:15px;font-weight:700;letter-spacing:.2px}
+.topbar .en{font-size:11px;color:var(--text-muted);margin-top:-2px}
+.env-pill{font-size:11px;font-family:var(--mono);padding:2px 10px;border-radius:999px;background:rgba(5,150,105,.08);border:1px solid rgba(5,150,105,.3);color:var(--emerald)}
+
+/* ===== 三区布局 ===== */
+.content{padding:20px 28px 24px;height:calc(100vh - 64px)}
+.cols{display:flex;gap:16px;height:100%;align-items:stretch}
+.panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card);display:flex;flex-direction:column;min-height:0}
+.routes-panel{width:256px;flex:none}
+.models-panel{width:300px;flex:none}
+.canvas-panel{flex:1;min-width:0}
+.panel-head{padding:14px 16px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);flex:none}
+.panel-head .t{font-size:13px;font-weight:600}
+.panel-head .cnt{font-family:var(--mono);font-size:11px;color:var(--text-muted);background:var(--bg-surface);border-radius:6px;padding:0 7px}
+
+/* ===== 路由区 ===== */
+.route-search{padding:10px 12px;flex:none}
+.search-box{display:flex;align-items:center;gap:8px;background:var(--bg-deep);border:1px solid var(--border);border-radius:var(--radius-control);padding:7px 12px}
+.search-box input{border:none;outline:none;background:transparent;font-size:12px;flex:1;color:var(--text-primary);min-width:0}
+.search-box i{font-size:11px;color:var(--text-muted)}
+.route-list{flex:1;overflow-y:auto;padding:4px 10px 12px;display:flex;flex-direction:column;gap:8px}
+.route-item{border:1px solid var(--border);border-radius:12px;padding:10px 12px;cursor:pointer;transition:all .16s ease;background:var(--bg-card)}
+.route-item:hover{border-color:var(--border-strong);background:var(--bg-deep)}
+.route-item.active{border-color:var(--brand);background:var(--brand-light);box-shadow:0 0 0 1px var(--brand-border)}
+.ri-line1{display:flex;align-items:center;gap:7px;min-width:0}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;position:relative}
+.dot-on{background:var(--emerald)}
+.dot-on::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1.5px solid var(--emerald);opacity:.5;animation:ping 2s ease-out infinite}
+.dot-off{background:#CBD5E1}
+.ri-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.ri-alias-row{margin-top:4px;min-width:0}
+.ri-alias{font-family:var(--mono);font-size:10px;padding:1px 7px;border-radius:6px;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-secondary);display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.ri-line2{display:flex;align-items:center;gap:6px;margin-top:4px;font-family:var(--mono);font-size:10.5px;color:var(--text-muted)}
+.ri-line2 .warn-n{color:var(--amber)}
+.ri-actions{display:flex;gap:2px;margin-left:auto;opacity:0;transition:opacity .16s}
+.route-item:hover .ri-actions{opacity:1}
+.icon-btn{width:24px;height:24px;border-radius:7px;border:none;background:transparent;color:var(--text-muted);cursor:pointer;display:grid;place-items:center;font-size:11px;transition:all .14s}
+.icon-btn:hover{background:var(--bg-surface);color:var(--text-secondary)}
+.icon-btn.danger:hover{background:rgba(225,29,72,.08);color:var(--rose)}
+
+/* ===== 画布 ===== */
+.canvas-head{padding:14px 20px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex:none;flex-wrap:wrap}
+.name-input{border:1px solid transparent;border-radius:8px;background:transparent;font-size:15px;font-weight:700;padding:3px 8px;color:var(--text-primary);transition:all .16s;min-width:120px}
+.name-input:hover{background:var(--bg-deep)}
+.name-input:focus{outline:none;border-color:var(--brand-border);background:#fff;box-shadow:0 0 0 3px rgba(79,70,229,.1)}
+.alias-pill{font-family:var(--mono);font-size:12px;padding:2px 10px;border-radius:7px;background:var(--brand-light);border:1px solid var(--brand-border);color:var(--brand)}
+.status-pill{font-size:10px;font-family:var(--mono);padding:2px 9px;border-radius:999px;border:1px solid}
+.status-on{background:rgba(5,150,105,.07);border-color:rgba(5,150,105,.35);color:var(--emerald)}
+.status-off{background:var(--bg-surface);border-color:var(--border-strong);color:var(--text-muted)}
+.ref-chip{font-family:var(--mono);font-size:10.5px;color:var(--brand);background:var(--brand-light);border:1px solid var(--brand-border);border-radius:6px;padding:1px 8px}
+.dirty-hint{display:none;align-items:center;gap:5px;font-size:11px;color:var(--amber)}
+.dirty-hint.show{display:inline-flex}
+.dirty-dot{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.ref-warn{display:none;font-size:11px;color:var(--amber);width:100%;margin-top:2px}
+.ref-warn.show{display:block}
+.btn-primary{display:inline-flex;align-items:center;gap:6px;color:#fff;background:var(--brand);border:1px solid var(--brand);border-radius:var(--radius-control);font-weight:500;font-size:12px;padding:7px 16px;box-shadow:0 2px 8px rgba(79,70,229,.35);transition:all .16s ease;cursor:pointer}
+.btn-primary:hover{background:var(--brand-dark);border-color:var(--brand-dark);transform:translateY(-1px);box-shadow:0 4px 14px rgba(79,70,229,.4)}
+.btn-primary:active{transform:scale(.97);box-shadow:none}
+.btn-ghost{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary);background:#fff;border:1px solid var(--border);border-radius:var(--radius-control);font-weight:500;font-size:12px;padding:6px 14px;transition:all .16s ease;cursor:pointer}
+.btn-ghost:hover{color:var(--brand);border-color:var(--brand-border);background:var(--brand-light)}
+.btn-ghost.danger{color:var(--rose)}
+.btn-ghost.danger:hover{color:var(--rose);border-color:rgba(225,29,72,.4);background:rgba(225,29,72,.06)}
+.canvas-attrs{padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--border);flex:none}
+.attr-item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)}
+.attr-item .lb{white-space:nowrap}
+.attr-item .en{font-family:var(--mono);font-size:9.5px;color:var(--text-muted)}
+.num-input{width:74px;border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-family:var(--mono);font-size:12px;background:#fff;color:var(--text-primary);transition:border-color .16s}
+.num-input:focus,.text-input:focus{outline:none;border-color:var(--brand)}
+.text-input{border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:12px;background:#fff;color:var(--text-primary);transition:border-color .16s;min-width:0}
+.req::before{content:'*';color:var(--rose);margin-right:3px}
+.pipeline-zone{flex:1;min-height:0;overflow:auto;padding:26px 20px;display:flex;flex-direction:column}
+.pipeline{display:flex;align-items:center;gap:0;flex-wrap:wrap;width:100%;row-gap:18px;padding:6px 2px}
+.zoom-wrap{margin:auto;width:100%;transition:transform .18s var(--ease);position:relative}
+.wire-svg{position:absolute;top:0;left:0;pointer-events:none;z-index:0}
+.endpoint{flex:none;display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text-muted);background:var(--bg-surface);border:1px dashed var(--border-strong);border-radius:10px;padding:8px 10px}
+.node-card{flex:none;width:172px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;cursor:grab;transition:box-shadow .16s,border-color .16s,transform .16s;position:relative}
+.node-card:active{cursor:grabbing}
+.node-card:hover{border-color:var(--border-strong);box-shadow:0 4px 14px rgba(15,23,42,.08);transform:translateY(-1px)}
+.node-card.dragging{opacity:.4}
+.node-card.selected{border-color:var(--brand);box-shadow:0 0 0 3px rgba(79,70,229,.14)}
+.node-card.degraded-n{border-color:rgba(217,119,6,.45)}
+.node-card.degraded-n.selected{border-color:var(--brand)}
+.nc-ch{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text-secondary)}
+.ch-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.nc-model{font-family:var(--mono);font-size:12px;color:var(--brand);margin:5px 0 7px;word-break:break-all;line-height:1.4}
+.nc-foot{display:flex;align-items:center;gap:5px}
+.cap-pill{font-size:9.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--text-secondary);background:var(--bg-deep)}
+.cap-pill.chat{color:var(--brand);background:var(--brand-light);border-color:var(--brand-border)}
+.cap-pill.vision{color:var(--violet);background:rgba(124,58,237,.07);border-color:rgba(124,58,237,.3)}
+.cap-pill.embedding{color:var(--cyan);background:rgba(8,145,178,.07);border-color:rgba(8,145,178,.3)}
+.deg-pill{font-size:9px;padding:1px 5px;border-radius:5px;background:rgba(217,119,6,.12);color:var(--amber);font-weight:700}
+.off-pill{font-size:9px;padding:1px 5px;border-radius:5px;background:var(--bg-surface);color:var(--text-muted);border:1px solid var(--border)}
+.gap{flex:none;width:30px;display:grid;place-items:center;align-self:stretch;min-height:52px;position:relative}
+.gap .insert-bar{display:none;position:absolute;inset:4px 11px;border-radius:6px;border:2px dashed var(--brand);background:var(--brand-light)}
+.gap.hot .insert-bar{display:block}
+.canvas-hint{flex:none;padding:10px 20px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.canvas-hint b{color:var(--text-secondary);font-weight:500}
+.zoom-ctrl{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border);border-radius:9px;padding:2px 4px;background:#fff;flex:none}
+.zc-btn{width:22px;height:22px;border:none;background:transparent;border-radius:7px;color:var(--text-secondary);cursor:pointer;font-size:10px;display:grid;place-items:center;transition:all .14s}
+.zc-btn:hover{background:var(--bg-surface);color:var(--brand)}
+.zc-val{font-size:10.5px;color:var(--text-muted);min-width:36px;text-align:center}
+.empty-canvas{flex:1;display:grid;place-items:center}
+.empty-inner{text-align:center;color:var(--text-muted)}
+.empty-inner .big{font-size:34px;margin-bottom:12px;opacity:.5}
+.empty-inner .t1{font-size:13px;color:var(--text-secondary)}
+.empty-inner .t2{font-size:11.5px;margin-top:4px}
+.dropzone{margin:0 20px;border:2px dashed var(--border-strong);border-radius:14px;padding:44px 20px;text-align:center;color:var(--text-muted);transition:all .16s}
+.dropzone.hot{border-color:var(--brand);background:var(--brand-light)}
+.dropzone .big{font-size:26px;margin-bottom:10px;opacity:.6}
+.dropzone .t1{font-size:13px;color:var(--text-secondary)}
+.dropzone .t2{font-size:11.5px;margin-top:4px}
+.dropzone .t2.warn-t{color:var(--amber)}
+
+/* ===== 节点属性面板 ===== */
+.node-panel{margin:0 20px 14px;border:1px solid var(--brand-border);background:var(--brand-light);border-radius:12px;padding:12px 16px;display:none;align-items:center;gap:18px;flex:none;flex-wrap:wrap}
+.node-panel.show{display:flex;animation:popIn .18s ease both}
+.np-title{font-size:12px;font-weight:600;display:flex;align-items:center;gap:7px}
+.np-title .m{font-family:var(--mono);color:var(--brand);font-weight:500}
+.np-field{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-secondary)}
+.np-field .en{font-family:var(--mono);font-size:9.5px;color:var(--text-muted)}
+.np-hint{font-size:10.5px;color:var(--text-muted);margin-left:auto}
+.switch{position:relative;width:34px;height:19px;background:var(--border-strong);border-radius:999px;cursor:pointer;transition:background .16s;flex:none}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.25);transition:left .16s}
+.switch.on{background:var(--brand)}
+.switch.on::after{left:17px}
+
+/* ===== 草稿态（新建） ===== */
+.draft-grid{padding:12px 20px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;flex:none}
+.draft-field label{display:flex;align-items:baseline;gap:6px;font-size:11px;color:var(--text-secondary);margin-bottom:4px}
+.draft-field label .en{font-family:var(--mono);font-size:9.5px;color:var(--text-muted)}
+.draft-field input{width:100%;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;background:#fff;transition:border-color .16s}
+.draft-field input:focus{outline:none;border-color:var(--brand)}
+.draft-field input.err{border-color:var(--rose);background:rgba(225,29,72,.04)}
+
+/* ===== 模型区 ===== */
+.model-toolbar{padding:10px 14px 6px;display:flex;flex-direction:column;gap:8px;flex:none}
+.cap-chips{display:flex;gap:6px}
+.cap-chip{font-size:11px;padding:3px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;color:var(--text-secondary);cursor:pointer;transition:all .14s}
+.cap-chip:hover{border-color:var(--brand-border);color:var(--brand)}
+.cap-chip.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
+.model-list{flex:1;overflow-y:auto;padding:4px 14px 14px}
+.grp-head{display:flex;align-items:center;gap:7px;padding:10px 2px 6px;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--bg-card);z-index:1}
+.grp-head .chev{font-size:10px;color:var(--text-muted);transition:transform .16s;width:12px}
+.grp-head.collapsed .chev{transform:rotate(-90deg)}
+.grp-head .nm{font-size:12px;font-weight:600}
+.grp-head .cd{font-family:var(--mono);font-size:10px;color:var(--text-muted)}
+.grp-head .n{font-family:var(--mono);font-size:10px;color:var(--text-muted);background:var(--bg-surface);border-radius:5px;padding:0 6px;margin-left:auto}
+.grp-status{font-size:9px;font-family:var(--mono);padding:1px 7px;border-radius:999px;border:1px solid}
+.model-group{padding-bottom:4px}
+.model-group.disabled-ch{opacity:.55}
+.model-group.disabled-ch .model-card{cursor:not-allowed}
+.model-card{border:1px solid var(--border);border-radius:10px;padding:8px 11px;margin-bottom:6px;background:#fff;cursor:grab;transition:all .15s}
+.model-card:hover{border-color:var(--brand);box-shadow:0 3px 10px rgba(79,70,229,.14);transform:translateY(-1px)}
+.model-card.dragging{opacity:.4}
+.model-card.in-chain{opacity:.55;cursor:not-allowed}
+.model-card.in-chain:hover{transform:none;border-color:var(--border);box-shadow:none}
+.inchain-pill{font-size:9px;padding:1px 5px;border-radius:5px;background:var(--brand-light);color:var(--brand);border:1px solid var(--brand-border);flex:none}
+.mc-name{font-family:var(--mono);font-size:11.5px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.mc-name span{overflow:hidden;text-overflow:ellipsis}
+.mc-foot{display:flex;align-items:center;gap:5px;margin-top:5px}
+.mc-meta{font-family:var(--mono);font-size:9.5px;color:var(--text-muted);margin-left:auto}
+
+/* ===== Toast / Modal ===== */
+#toast{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast-item{background:var(--sidebar);color:#E2E8F0;font-size:12.5px;border-radius:10px;padding:9px 18px;box-shadow:var(--shadow-pop);display:flex;align-items:center;gap:8px;animation:popIn .2s ease both}
+.toast-item.ok i{color:#34D399}
+.toast-item.warn i{color:#FBBF24}
+.toast-item.err i{color:#F87171}
+#modalMask{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.45);backdrop-filter:blur(2px);display:none;place-items:center}
+#modalMask.show{display:grid}
+.modal{background:#fff;border-radius:16px;box-shadow:var(--shadow-pop);width:420px;padding:22px 24px;animation:popIn .2s ease both}
+.modal h3{font-size:14.5px;font-weight:600;margin-bottom:8px}
+.modal p{font-size:12.5px;color:var(--text-secondary)}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 </style>
 </head>
-<body class="bg-deep text-tx-1 antialiased">
-<div class="flex min-h-screen">
-  <aside class="w-[220px] shrink-0 sticky top-0 h-screen bg-surface/85 backdrop-blur border-r border-line flex flex-col">
-    <div class="px-5 pt-6 pb-5 flex items-center gap-2.5 border-b border-line">
-      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30 border border-line2 flex items-center justify-center"><i class="fa-solid fa-bolt text-primary"></i></div>
-      <div><div class="text-sm font-semibold leading-4">Zone <span class="text-primary">LLM</span></div><div class="text-[10px] text-tx-3 font-mono">GATEWAY</div></div>
-    </div>
-    <nav class="flex-1 py-3 text-[13px] text-tx-2">
-      <a href="dashboard.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-gauge-high w-4 text-center"></i>总览</a>
-      <a href="apps.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-key w-4 text-center"></i>应用与密钥</a>
-      <a href="channels.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-server w-4 text-center"></i>渠道与模型</a>
-      <a href="providers.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-building w-4 text-center"></i>厂商管理</a>
-      <a href="routes.html" class="menu-item active flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-diagram-project w-4 text-center"></i>路由管理</a>
-      <a href="logs.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-clock-rotate-left w-4 text-center"></i>调用日志</a>
-      <a href="stats.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-chart-pie w-4 text-center"></i>用量统计</a>
-      <a href="playground.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-terminal w-4 text-center"></i>Playground</a>
-      <a href="alerts.html" class="menu-item flex items-center gap-3 px-5 py-2.5"><i class="fa-solid fa-bell w-4 text-center"></i>告警与审计</a>
-    </nav>
-    <div class="px-5 py-4 border-t border-line flex items-center justify-between">
-      <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-accent/25 border border-accent/40 grid place-items-center text-[11px]">A</div><span class="text-xs text-tx-2">admin</span></div>
-      <a href="login.html" class="text-tx-3 hover:text-bad transition-colors"><i class="fa-solid fa-right-from-bracket"></i></a>
-    </div>
-  </aside>
-
-  <main class="flex-1 min-w-0">
-    <div class="h-14 sticky top-0 z-20 bg-deep/80 backdrop-blur border-b border-line flex items-center justify-between px-7">
-      <div class="text-sm text-tx-2 flex items-center gap-2"><span>路由管理</span><span class="text-tx-3">/</span><span class="text-tx-1">Routes</span></div>
-      <div class="flex items-center gap-3">
-        <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-ok/10 border border-ok/30 text-ok">dev</span>
-        <button onclick="openAliasModal()" class="btn text-xs px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-plus mr-1"></i>新建别名</button>
-      </div>
-    </div>
-
-    <div class="p-7 space-y-5" id="routes"></div>
-  </main>
-</div>
-
-<!-- 新建路由别名弹层 -->
-<div id="aliasModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
-  <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[520px] p-6">
-    <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建路由别名</h3><button onclick="closeAliasModal()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
-    <div class="space-y-4 text-[13px]">
-      <div>
-        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>对外模型别名</span><span class="text-[10px] text-tx-3 font-mono">alias</span></label>
-        <input placeholder="如 gpt-4o-mini（下游以该名称调用）" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
-      </div>
-      <div>
-        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>路由名称</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
-        <input placeholder="如 文本主力链（默认跟随别名）" class="w-full bg-card border border-line rounded-lg px-3 py-2 text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
-      </div>
-      <div>
-        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>单请求最大切换</span><span class="text-[10px] text-tx-3 font-mono">max_failover</span></label>
-        <input value="3" class="w-[120px] bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
-        <p class="text-[11px] text-tx-3 mt-1">调用失败时单次请求最多尝试的候选数</p>
-      </div>
-      <div>
-        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>备注</span><span class="text-[10px] text-tx-3 font-mono">remark</span></label>
-        <input placeholder="用途说明" class="w-full bg-card border border-line rounded-lg px-3 py-2 placeholder-tx4 focus:outline-none focus:border-primary/60">
-      </div>
-      <p class="text-[11px] text-tx-3">创建后请进入「编辑链」添加候选（渠道×模型）并保存，否则该别名调用将返回 model_not_found。</p>
-    </div>
-    <div class="mt-6 flex justify-end gap-2.5">
-      <button onclick="closeAliasModal()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
-      <button onclick="closeAliasModal()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25">创建</button>
+<body>
+<aside>
+  <div class="logo-row">
+    <div class="logo-mark"><i class="fa-solid fa-bolt"></i></div>
+    <div>
+      <div class="logo-name">Zone <span>LLM</span></div>
+      <div class="logo-sub">GATEWAY</div>
     </div>
   </div>
-</div>
-
-<!-- 编辑抽屉 -->
-<div id="drawer" class="hidden fixed inset-0 z-40">
-  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeDrawer()"></div>
-  <div class="pop absolute right-0 top-0 h-full w-[520px] bg-elevated border-l border-line2 shadow-pop p-6 overflow-y-auto">
-    <div class="flex items-center justify-between mb-1">
-      <h3 class="font-medium">编辑容灾链 · <span class="text-tx-1 text-[13px] font-medium" id="dName">文本主力链</span> <code class="text-primary font-mono text-sm" id="dAlias">glm-4-flash</code></h3>
-      <button onclick="closeDrawer()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-    <p class="text-[11px] text-tx-3 mb-5">拖拽候选调整优先级（上=先试）；保存后 5s 内热生效</p>
-    <div id="dTargets" class="space-y-2.5"></div>
-    <div class="mt-4 flex items-center justify-between text-xs">
-      <button class="btn text-tx-2 hover:text-primary border border-dashed border-line2 rounded-lg px-3 py-2 w-full"><i class="fa-solid fa-plus mr-1.5"></i>添加候选（渠道 × 模型）</button>
-    </div>
-    <div class="mt-5 grid grid-cols-2 gap-3 text-xs">
-      <div class="col-span-2">
-        <label class="flex items-baseline gap-1.5 text-tx-2 mb-1.5"><span>路由名称</span><span class="text-[10px] text-tx-3 font-mono">name</span></label>
-        <input value="文本主力链" class="w-full bg-card border border-line rounded-lg px-3 py-2 focus:outline-none focus:border-primary/60">
-        <p class="text-[11px] text-tx-3 mt-1">列表展示用，可随时修改；不影响下游调用（下游仍按别名调用）</p>
-      </div>
-      <div>
-        <label class="flex items-baseline gap-1.5 text-tx-2 mb-1.5"><span>单请求最大切换</span><span class="text-[10px] text-tx-3 font-mono">max_failover</span></label>
-        <input value="3" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-primary/60">
-        <p class="text-[11px] text-tx-3 mt-1">调用失败时单次请求最多尝试的候选数</p>
-      </div>
-      <div><label class="text-tx-2 block mb-1.5">备注</label><input value="文本主力" class="w-full bg-card border border-line rounded-lg px-3 py-2 focus:outline-none focus:border-primary/60"></div>
-    </div>
-    <div class="mt-6 flex justify-end gap-2.5">
-      <button onclick="closeDrawer()" class="btn text-[13px] px-4 py-2 rounded-lg border border-line2 text-tx-2 hover:text-tx-1">取消</button>
-      <button onclick="closeDrawer()" class="btn text-[13px] px-4 py-2 rounded-lg bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25"><i class="fa-solid fa-floppy-disk mr-1.5"></i>保存（热生效）</button>
+  <nav>
+    <a class="menu-item" href="dashboard.html"><i class="fa-solid fa-gauge-high"></i>总览</a>
+    <div class="nav-group">资源管理</div>
+    <a class="menu-item" href="apps.html"><i class="fa-solid fa-key"></i>应用与密钥</a>
+    <a class="menu-item" href="channels.html"><i class="fa-solid fa-server"></i>渠道与模型</a>
+    <a class="menu-item" href="providers.html"><i class="fa-solid fa-building"></i>厂商管理</a>
+    <a class="menu-item active" href="routes.html"><i class="fa-solid fa-diagram-project"></i>路由管理</a>
+    <div class="nav-group">可观测</div>
+    <a class="menu-item" href="stats.html"><i class="fa-solid fa-chart-pie"></i>用量统计</a>
+    <a class="menu-item" href="playground.html"><i class="fa-solid fa-terminal"></i>Playground</a>
+  </nav>
+  <div class="side-foot">
+    <div class="kbd-row"><i class="fa-solid fa-magnifying-glass" style="font-size:11px"></i><span style="flex:1">搜索或跳转…</span><kbd>⌘K</kbd></div>
+    <div class="user-row">
+      <div class="avatar">A</div>
+      <div class="user-name"><b>admin</b><span>管理员</span></div>
+      <a href="login.html" style="color:#64748B;padding:6px"><i class="fa-solid fa-right-from-bracket"></i></a>
     </div>
   </div>
-</div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div><div class="zh">路由管理</div><div class="en">Routes</div></div>
+    <div style="display:flex;align-items:center;gap:10px"><span class="env-pill">dev</span><span class="mono" style="font-size:12px;color:var(--text-secondary)">server :8215</span></div>
+  </div>
+
+  <div class="content">
+    <div class="cols">
+
+      <!-- ═══════════ 路由区 ═══════════ -->
+      <section class="panel routes-panel fade-up">
+        <div class="panel-head">
+          <i class="fa-solid fa-diagram-project" style="color:var(--brand);font-size:12px"></i>
+          <span class="t">路由链</span><span class="cnt" id="routeCount">0</span>
+          <span style="flex:1"></span>
+          <button class="btn-primary" id="btnCreate" style="padding:5px 11px;font-size:11.5px" title="新建路由链"><i class="fa-solid fa-plus"></i>新建</button>
+        </div>
+        <div class="route-search">
+          <div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="routeKw" placeholder="搜索 名称 / 别名"></div>
+        </div>
+        <div class="route-list" id="routeList"></div>
+      </section>
+
+      <!-- ═══════════ 画布 ═══════════ -->
+      <section class="panel canvas-panel fade-up" style="animation-delay:60ms" id="canvasPanel"></section>
+
+      <!-- ═══════════ 模型区 ═══════════ -->
+      <section class="panel models-panel fade-up" style="animation-delay:120ms">
+        <div class="panel-head">
+          <i class="fa-solid fa-cubes" style="color:var(--brand);font-size:12px"></i>
+          <span class="t">模型库</span><span class="cnt" id="modelCount">0</span>
+        </div>
+        <div class="model-toolbar">
+          <div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="modelKw" placeholder="搜索模型名"></div>
+          <div class="cap-chips" id="capChips"></div>
+        </div>
+        <div class="model-list" id="modelList"></div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+<div id="modalMask"><div class="modal" id="modalBody"></div></div>
 
 <script>
-const routes = [
-  {alias:'glm-4-flash', name:'文本主力链', status:1, maxFailover:3, remark:'文本主力（对齐 LLM_PROVIDERS）',
-   chain:[
-     {code:'zhipu-01', model:'glm-4-flash', p:100, w:100, degraded:false},
-     {code:'siliconflow-01', model:'Qwen/Qwen2.5-7B-Instruct', p:200, w:100, degraded:true},
-     {code:'deepseek-01', model:'deepseek-chat', p:300, w:100, degraded:true}]},
-  {alias:'glm-4.1v-thinking-flash', name:'视觉链', status:1, maxFailover:2, remark:'视觉推理',
-   chain:[
-     {code:'zhipu-01', model:'glm-4.1v-thinking-flash', p:100, w:100, degraded:false},
-     {code:'zhipu-01', model:'glm-4v-flash', p:200, w:100, degraded:false}]},
-  {alias:'deepseek-chat', name:'DeepSeek 主力链', status:1, maxFailover:3, remark:'余额异常自动降级',
-   chain:[
-     {code:'deepseek-01', model:'deepseek-chat', p:100, w:100, degraded:false},
-     {code:'zhipu-01', model:'glm-4-flash', p:200, w:100, degraded:true}]},
-  {alias:'qwen2.5-7b', name:'Qwen 开源链', status:1, maxFailover:2, remark:'Qwen 开源',
-   chain:[{code:'siliconflow-01', model:'Qwen/Qwen2.5-7B-Instruct', p:100, w:100, degraded:false}]},
+/* ═══════════ Mock 数据（形状与后端契约一致） ═══════════ */
+const PROVIDERS = {
+  zhipu:       { label:'智谱',       color:'#0891B2' },
+  deepseek:    { label:'DeepSeek',   color:'#7C3AED' },
+  siliconflow: { label:'硅基流动',   color:'#059669' },
+  mock:        { label:'Mock',       color:'#94A3B8' },
+};
+const CAP_CN = { chat:'对话', vision:'视觉', embedding:'向量' };
+
+const channels = [
+  { id:1, code:'zhipu-01',       name:'智谱',       provider:'zhipu',       status:1 },
+  { id:2, code:'deepseek-01',    name:'DeepSeek',   provider:'deepseek',    status:1 },
+  { id:3, code:'siliconflow-01', name:'硅基流动',   provider:'siliconflow', status:1 },
+  { id:4, code:'mock-01',        name:'Mock 渠道',  provider:'mock',        status:2 }, // 待配置 → 整组置灰不可拖
+];
+const models = [
+  { id:11, channelId:1, modelName:'glm-4-flash',             capability:'chat',      ctx:128000, pin:0,   pout:0,   status:1 },
+  { id:12, channelId:1, modelName:'glm-4.7',                 capability:'chat',      ctx:200000, pin:2,   pout:8,   status:1 },
+  { id:13, channelId:1, modelName:'glm-4.1v-thinking-flash', capability:'vision',    ctx:128000, pin:0,   pout:0,   status:1 },
+  { id:14, channelId:1, modelName:'glm-4v-flash',            capability:'vision',    ctx:128000, pin:0,   pout:0,   status:0 }, // 模型停用：标记仍可拖（对齐现行为）
+  { id:15, channelId:1, modelName:'embedding-3',             capability:'embedding', ctx:8000,   pin:0.5, pout:0,   status:1 },
+  { id:21, channelId:2, modelName:'deepseek-chat',           capability:'chat',      ctx:64000,  pin:2,   pout:8,   status:1 },
+  { id:22, channelId:2, modelName:'deepseek-reasoner',       capability:'chat',      ctx:64000,  pin:4,   pout:16,  status:1 },
+  { id:31, channelId:3, modelName:'Qwen/Qwen2.5-7B-Instruct',  capability:'chat',      ctx:32000,  pin:0,   pout:0,   status:1 },
+  { id:32, channelId:3, modelName:'Qwen/Qwen2.5-72B-Instruct', capability:'chat',      ctx:32000,  pin:4.4, pout:4.4, status:1 },
+  { id:33, channelId:3, modelName:'BAAI/bge-m3',             capability:'embedding', ctx:8000,   pin:0.5, pout:0,   status:1 },
+  { id:41, channelId:4, modelName:'mock-gpt-4o',             capability:'chat',      ctx:8000,   pin:0,   pout:0,   status:1 },
+];
+let routes = [
+  { id:1, alias:'glm-4-flash', name:'文本主力链', status:1, maxFailover:3, remark:'文本主力（对齐 LLM_PROVIDERS）', refCount:2,
+    targets:[ {channelId:1,modelId:11,weight:100,degraded:0}, {channelId:3,modelId:31,weight:100,degraded:1}, {channelId:2,modelId:21,weight:100,degraded:1} ] },
+  { id:2, alias:'glm-4.1v-thinking-flash', name:'视觉链', status:1, maxFailover:2, remark:'视觉推理', refCount:0,
+    targets:[ {channelId:1,modelId:13,weight:100,degraded:0}, {channelId:1,modelId:14,weight:100,degraded:0} ] },
+  { id:3, alias:'deepseek-chat', name:'DeepSeek 主力链', status:1, maxFailover:3, remark:'余额异常自动降级', refCount:1,
+    targets:[ {channelId:2,modelId:21,weight:100,degraded:0}, {channelId:1,modelId:11,weight:100,degraded:1} ] },
+  { id:4, alias:'qwen2.5-7b', name:'Qwen 开源链', status:0, maxFailover:2, remark:'Qwen 开源', refCount:0,
+    targets:[ {channelId:3,modelId:31,weight:100,degraded:0} ] },
+  { id:5, alias:'exp-link-01', name:'实验链', status:0, maxFailover:3, remark:'空链示例', refCount:0, targets:[] },
 ];
 
-function chainHtml(chain, editable) {
-  return chain.map((t,i) => `
-    <div class="flex items-center gap-2 ${editable?'cand grip':'contents'}" ${editable?`draggable="true" ondragstart="dragStart(event)" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="drop(event)"`:''}>
-      ${editable?'<i class="fa-solid fa-grip-vertical text-tx-3 text-xs"></i>':''}
-      ${editable?'':(i>0?'<i class="fa-solid fa-arrow-right-long arrow text-xs"></i>':'')}
-      <span class="inline-flex items-center gap-1.5 bg-elevated border ${t.degraded?'border-warn/40':'border-line'} rounded-lg px-2.5 py-1.5 font-mono text-[11px]">
-        <span class="text-tx-3">${t.p}</span>
-        <span class="text-tx-1">${t.code}</span>
-        <span class="text-tx-3">/</span>
-        <span class="${t.degraded?'text-warn':'text-primary'}">${t.model}</span>
-        ${t.degraded?'<span class="text-[9px] px-1 rounded bg-warn/15 text-warn">DEGRADED</span>':''}
-      </span>
-      ${editable?`<span class="text-[10px] text-tx-3 font-mono">w${t.w}</span><button class="text-tx-3 hover:text-bad"><i class="fa-solid fa-xmark text-xs"></i></button>`:''}
-    </div>`).join('');
+/* ═══════════ 状态 ═══════════ */
+let selectedId = 1;          // 当前选中路由 id；null=未选中；'NEW'=草稿态
+let draft = null;            // 草稿（编辑缓冲）：{name,maxFailover,remark,alias,targets[]}
+let dirty = false;
+let nameTouched = false;     // 草稿态：路由名称是否手动改过（未改则跟随 alias）
+let selectedNode = -1;       // 画布选中节点下标
+let dragState = null;        // {type:'model',channelId,modelId} | {type:'move',idx}
+let modelKw = '', capFilter = 'all', routeKw = '';
+const collapsedGrps = new Set();
+
+const $ = (id) => document.getElementById(id);
+const chOf = (id) => channels.find(c => c.id === id);
+const mdOf = (id) => models.find(m => m.id === id);
+const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* ═══════════ Toast / Modal ═══════════ */
+function toast(msg, type='ok') {
+  const icons = { ok:'fa-circle-check', warn:'fa-triangle-exclamation', err:'fa-circle-xmark' };
+  const el = document.createElement('div');
+  el.className = `toast-item ${type}`;
+  el.innerHTML = `<i class="fa-solid ${icons[type]}"></i>${esc(msg)}`;
+  $('toast').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2400);
+}
+function confirmBox({ title, content, okText='确定', danger=false, onOk }) {
+  $('modalBody').innerHTML = `
+    <h3>${esc(title)}</h3><p>${content}</p>
+    <div class="modal-foot">
+      <button class="btn-ghost" id="mCancel">取消</button>
+      <button class="${danger ? 'btn-ghost danger' : 'btn-primary'}" id="mOk">${esc(okText)}</button>
+    </div>`;
+  $('modalMask').classList.add('show');
+  $('mCancel').onclick = () => $('modalMask').classList.remove('show');
+  $('mOk').onclick = () => { $('modalMask').classList.remove('show'); onOk && onOk(); };
 }
 
-document.getElementById('routes').innerHTML = routes.map((r,i) => `
-  <div class="fade-up bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*60}ms">
-    <div class="px-5 py-3.5 flex items-center justify-between border-b border-line">
-      <div class="flex items-center gap-2.5">
-        <span class="text-sm font-semibold ${r.status?'text-tx-1':'text-tx-3'}">${r.name}</span>
-        <code class="text-xs font-mono px-2 py-0.5 rounded bg-elevated border border-line ${r.status?'text-primary':'text-tx-3'}">${r.alias}</code>
-        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-ok/40 text-ok">启用</span>
-        <span class="text-[11px] text-tx-3 font-mono">maxFailover=${r.maxFailover} · ${r.remark}</span>
+/* ═══════════ 路由区 ═══════════ */
+function renderRouteList() {
+  const kw = routeKw.toLowerCase();
+  const list = routes.filter(r => !kw || r.name.toLowerCase().includes(kw) || r.alias.toLowerCase().includes(kw));
+  $('routeCount').textContent = routes.length;
+  $('routeList').innerHTML = list.map(r => {
+    const deg = r.targets.filter(t => t.degraded).length;
+    return `
+    <div class="route-item ${r.id === selectedId ? 'active' : ''}" onclick="pickRoute(${r.id})">
+      <div class="ri-line1">
+        <span class="dot ${r.status ? 'dot-on' : 'dot-off'}"></span>
+        <span class="ri-name" style="${r.status ? '' : 'color:var(--text-muted)'}">${esc(r.name)}</span>
+        <span class="ri-actions" onclick="event.stopPropagation()">
+          <button class="icon-btn" title="${r.status ? '停用（/v1/models 同步移除）' : '启用'}" onclick="toggleRoute(${r.id})"><i class="fa-solid fa-power-off"></i></button>
+          <button class="icon-btn danger" title="删除路由" onclick="deleteRoute(${r.id})"><i class="fa-solid fa-trash"></i></button>
+        </span>
       </div>
-      <button class="btn text-xs px-3 py-1.5 rounded-lg border border-line2 text-tx-2 hover:text-primary" onclick="openDrawer('${r.alias}')"><i class="fa-solid fa-pen mr-1"></i>编辑链</button>
-    </div>
-    <div class="px-5 py-4 flex items-center flex-wrap gap-y-2">${chainHtml(r.chain, false)}</div>
-  </div>`).join('');
+      <div class="ri-alias-row"><span class="ri-alias" title="${esc(r.alias)}">${esc(r.alias)}</span></div>
+      <div class="ri-line2">
+        <span>${r.targets.length}候选</span>
+        ${deg ? `<span class="warn-n">· ${deg}降级</span>` : ''}
+        <span>· 被 ${r.refCount} 引用</span>
+      </div>
+    </div>`;
+  }).join('') || `<div style="text-align:center;padding:30px 10px;font-size:12px;color:var(--text-muted)">无匹配路由</div>`;
+}
 
-function openDrawer(alias){
-  const r = routes.find(x => x.alias === alias);
-  document.getElementById('dAlias').textContent = r.alias;
-  document.getElementById('dName').textContent = r.name;
-  renderDrawer(r.chain);
-  document.getElementById('drawer').classList.remove('hidden');
+function pickRoute(id) {
+  if (id === selectedId) return;
+  const go = () => { selectedId = id; selectedNode = -1; draft = null; dirty = false; nameTouched = false;
+                     renderRouteList(); renderCanvas(); };
+  if (dirty) {
+    confirmBox({ title:'有未保存的更改', content:'切换路由将丢失当前画布上的修改，是否继续？',
+                 okText:'放弃更改并切换', danger:true, onOk:go });
+  } else go();
 }
-let drawerChain = [];
-function renderDrawer(chain){ drawerChain = [...chain]; document.getElementById('dTargets').innerHTML = chainHtml(chain, true); }
-function closeDrawer(){ document.getElementById('drawer').classList.add('hidden'); }
-let dragIdx = null;
-function dragStart(e){ dragIdx = [...e.target.parentElement.children].indexOf(e.target.closest('.cand')); e.target.closest('.cand').classList.add('dragging'); }
-function dragOver(e){ const el = e.target.closest('.cand'); if (el) { e.preventDefault(); el.classList.add('over'); } }
-function dragLeave(e){ e.target.closest('.cand')?.classList.remove('over'); }
-function drop(e){
+function toggleRoute(id) {
+  const r = routes.find(x => x.id === id);
+  r.status = r.status ? 0 : 1;
+  toast(r.status ? `路由「${r.name}」已启用` : `已停用（/v1/models 同步移除）`, r.status ? 'ok' : 'warn');
+  if (r.id === selectedId) renderCanvas();
+  renderRouteList();
+}
+function deleteRoute(id) {
+  const r = routes.find(x => x.id === id);
+  confirmBox({ title:`删除路由「${r.name}」？`, danger:true, okText:'删除',
+    content:`将同时删除全部 ${r.targets.length} 个候选；下游调用该别名将返回 <code class="mono">model_not_found</code>。`,
+    onOk:() => { routes = routes.filter(x => x.id !== id);
+                 if (selectedId === id) { selectedId = routes[0]?.id ?? null; draft = null; dirty = false; renderCanvas(); }
+                 renderRouteList(); toast('已删除'); } });
+}
+
+/* ═══════════ 新建（草稿态） ═══════════ */
+$('btnCreate').onclick = () => {
+  const go = () => { selectedId = 'NEW'; selectedNode = -1; nameTouched = false; dirty = false;
+    draft = { alias:'', name:'', maxFailover:3, remark:'', targets:[] };
+    renderRouteList(); renderCanvas(); };
+  if (dirty) confirmBox({ title:'有未保存的更改', content:'新建将丢失当前画布上的修改，是否继续？', okText:'放弃并新建', danger:true, onOk:go });
+  else go();
+};
+function onAliasInput(v)  { draft.alias = v; if (!nameTouched) draft.name = v; markDirty(); refreshDraftInputs(); }
+function onDraftName(v)   { draft.name = v; nameTouched = true; markDirty(); }
+function onDraftMf(v)     { draft.maxFailover = +v || 3; markDirty(); }
+function onDraftRemark(v) { draft.remark = v; markDirty(); }
+function refreshDraftInputs() {
+  const a = $('dAlias'), n = $('dName');
+  if (!a) return;
+  if (document.activeElement !== a) a.value = draft.alias;
+  if (document.activeElement !== n) n.value = draft.name;
+}
+
+/* ═══════════ 画布 ═══════════ */
+function ensureDraft() { // 选中既有路由时初始化编辑缓冲
+  const r = routes.find(x => x.id === selectedId);
+  draft = { name:r.name, maxFailover:r.maxFailover, remark:r.remark ?? '', targets:r.targets.map(t => ({ ...t })) };
+}
+function markDirty() { dirty = true; updateDirtyUI(); }
+function updateDirtyUI() {
+  const h = $('dirtyHint'); if (h) h.classList.toggle('show', dirty);
+  const w = $('refWarn'); if (w) w.classList.toggle('show', dirty && (routes.find(x => x.id === selectedId)?.refCount ?? 0) > 0);
+}
+
+function renderCanvas() {
+  const p = $('canvasPanel');
+  if (selectedId === null) {
+    p.innerHTML = `<div class="empty-canvas"><div class="empty-inner">
+      <div class="big"><i class="fa-solid fa-diagram-project"></i></div>
+      <div class="t1">从左侧选择一条路由链，或点击「新建」开始组链</div>
+      <div class="t2">画布支持从右侧模型库拖入卡片组成容灾链</div></div></div>`;
+    renderModelList();
+    return;
+  }
+  if (selectedId === 'NEW') {
+    p.innerHTML = `
+    <div class="canvas-head">
+      <span style="font-size:15px;font-weight:700">新建路由链</span>
+      <span class="dirty-hint" id="dirtyHint"><span class="dirty-dot"></span>未保存</span>
+      <span style="flex:1"></span>
+      ${draft.targets.length ? zoomCtrl() : ''}
+      <button class="btn-ghost" onclick="cancelCreate()">取消</button>
+      <button class="btn-primary" onclick="saveCanvas()"><i class="fa-solid fa-floppy-disk"></i>创建并保存（热生效）</button>
+    </div>
+    <div class="draft-grid">
+      <div class="draft-field"><label class="req">对外模型别名 <span class="en">alias · 下游调用身份，唯一且创建后不可改</span></label>
+        <input id="dAlias" class="mono" placeholder="如 gpt-4o-mini" value="${esc(draft.alias)}" oninput="onAliasInput(this.value)"></div>
+      <div class="draft-field"><label>路由名称 <span class="en">name · 默认跟随别名</span></label>
+        <input id="dName" placeholder="如 文本主力链" value="${esc(draft.name)}" oninput="onDraftName(this.value)"></div>
+      <div class="draft-field"><label>单请求最大切换 <span class="en">max_failover</span></label>
+        <input id="dMf" class="mono" type="number" min="1" max="10" value="${draft.maxFailover}" oninput="onDraftMf(this.value)" style="width:120px"></div>
+      <div class="draft-field"><label>备注 <span class="en">remark</span></label>
+        <input id="dRemark" placeholder="用途说明" value="${esc(draft.remark)}" oninput="onDraftRemark(this.value)"></div>
+    </div>
+    ${chainArea()}
+    ${nodePanelHtml()}
+    <div class="canvas-hint">
+      <span><b>从右侧模型库拖入卡片</b>开始组链</span>
+      <span>· 落到两节点之间插入</span><span>· 拖动节点换序（上/左 = 先试）</span><span>· 点节点改属性</span>
+      <span>· 链满一行自动换行弯曲</span><span>· 拖到画布边缘自动平移</span><span>· <b>Ctrl+滚轮</b> 或右上角控件缩放</span>
+      <span>· 已入链的模型卡片置灰不可重复拖</span>
+    </div>`;
+    updateDirtyUI();
+    renderModelList();
+    drawWires();
+    return;
+  }
+  const r = routes.find(x => x.id === selectedId);
+  if (!draft) ensureDraft();
+  const deg = draft.targets.filter(t => t.degraded).length;
+  p.innerHTML = `
+  <div class="canvas-head">
+    <input class="name-input" id="cName" value="${esc(draft.name)}" oninput="draft.name=this.value;markDirty()">
+    <span class="alias-pill">${esc(r.alias)}</span>
+    <span class="status-pill ${r.status ? 'status-on' : 'status-off'}">${r.status ? '启用' : '停用'}</span>
+    ${r.refCount > 0 ? `<span class="ref-chip">被 ${r.refCount} 个应用/密钥引用</span>` : ''}
+    <span class="dirty-hint" id="dirtyHint"><span class="dirty-dot"></span>未保存</span>
+    <span style="flex:1"></span>
+    ${draft.targets.length ? zoomCtrl() : ''}
+    <button class="btn-primary" onclick="saveCanvas()"><i class="fa-solid fa-floppy-disk"></i>保存（热生效）</button>
+  </div>
+  ${r.refCount > 0 ? `<div class="ref-warn" id="refWarn">该链被 ${r.refCount} 个应用/密钥引用，保存热生效后 5s 内即时影响这些调用</div>` : ''}
+  <div class="canvas-attrs">
+    <span class="attr-item"><span class="lb">候选</span><span class="mono" style="color:var(--brand)">${draft.targets.length}</span>${deg ? `<span class="deg-pill" style="font-size:10px">${deg} 降级</span>` : ''}</span>
+    <span class="attr-item"><span class="lb">单请求最大切换 <span class="en">max_failover</span></span>
+      <input class="num-input" type="number" min="1" max="10" value="${draft.maxFailover}" oninput="draft.maxFailover=+this.value||3;markDirty()"></span>
+    <span class="attr-item" style="flex:1;min-width:180px"><span class="lb">备注 <span class="en">remark</span></span>
+      <input class="text-input" style="flex:1" value="${esc(draft.remark)}" placeholder="用途说明" oninput="draft.remark=this.value;markDirty()"></span>
+  </div>
+  ${chainArea()}
+  ${nodePanelHtml()}
+  <div class="canvas-hint">
+    <span><b>拖入模型卡片</b>追加 / 落到两节点之间插入</span>
+    <span>· <b>拖动节点</b>换序（靠前 = 先试，priority 自动按位置重排）</span>
+    <span>· <b>点节点</b>改 weight / degraded / 删除</span>
+    <span>· 链满一行自动换行弯曲</span>
+    <span>· 拖到画布边缘自动平移</span>
+    <span>· <b>Ctrl+滚轮</b> 或右上角控件缩放</span>
+    <span>· 已入链的模型卡片置灰不可重复拖</span>
+  </div>`;
+  updateDirtyUI();
+  renderModelList();
+  drawWires();
+}
+
+/* 链流水线区域（view / draft 共用；zoom-wrap 承载缩放） */
+function chainArea() {
+  if (!draft || draft.targets.length === 0) {
+    return `<div class="pipeline-zone"><div class="zoom-wrap" id="zoomWrap"><div class="dropzone" id="dzAppend"
+      ondragover="dzOver(event,'dzAppend')" ondragleave="dzLeave('dzAppend')" ondrop="dzDrop(event,'dzAppend')">
+      <div class="big"><i class="fa-solid fa-hand-pointer"></i></div>
+      <div class="t1">链为空 · 从右侧模型库拖入卡片添加第一个候选</div>
+      <div class="t2 warn-t">保存前该别名的调用将返回 model_not_found</div>
+    </div></div></div>`;
+  }
+  return `<div class="pipeline-zone"><div class="zoom-wrap" id="zoomWrap">
+    <svg id="wireSvg" class="wire-svg"></svg>
+    <div class="pipeline" id="pipeline" ondragover="pipelineOver(event)" ondrop="pipelineDrop(event)">
+    <div class="endpoint">IN</div>
+    <div class="gap" data-idx="0" ondragover="gapOver(event,this)" ondragleave="gapLeave(this)" ondrop="gapDrop(event,this,0)"><span class="insert-bar"></span></div>
+    ${draft.targets.slice(0, -1).map((t, i) => nodeHtml(t, i) + gapHtml(i + 1)).join('')}
+    <span style="display:inline-flex;align-items:center;flex:none">${nodeHtml(draft.targets[draft.targets.length - 1], draft.targets.length - 1)}${gapHtml(draft.targets.length)}<div class="endpoint">OUT</div></span>
+  </div></div></div>`;
+}
+function gapHtml(idx) {
+  return `<div class="gap" data-idx="${idx}" ondragover="gapOver(event,this)" ondragleave="gapLeave(this)" ondrop="gapDrop(event,this,${idx})"><span class="insert-bar"></span></div>`;
+}
+function nodeHtml(t, i) {
+  const ch = chOf(t.channelId), md = mdOf(t.modelId);
+  const pv = PROVIDERS[ch.provider];
+  const cap = CAP_CN[md.capability] ?? md.capability;
+  const deg = !!t.degraded, off = md.status === 0;
+  return `
+  <div class="node-card ${deg ? 'degraded-n' : ''} ${i === selectedNode ? 'selected' : ''}"
+       draggable="true" id="node-${i}"
+       onclick="pickNode(${i})"
+       ondragstart="nodeDragStart(event,${i})" ondragend="dragEndAll()">
+    <div class="nc-ch"><span class="ch-dot" style="background:${pv.color}"></span>${esc(ch.name)}<span class="mono" style="font-size:9px;color:var(--text-muted)">${esc(ch.code)}</span></div>
+    <div class="nc-model">${esc(md.modelName)}</div>
+    <div class="nc-foot">
+      <span class="cap-pill ${md.capability}">${cap}</span>
+      ${md.ctx ? `<span class="mono" style="font-size:9.5px;color:var(--text-muted)">${Math.round(md.ctx / 1000)}k</span>` : ''}
+      ${off ? '<span class="off-pill">停用</span>' : ''}
+      ${deg ? '<span class="deg-pill">DEGRADED</span>' : ''}
+      <span class="mono" style="font-size:9.5px;color:var(--text-muted);margin-left:auto">p${(i + 1) * 100}</span>
+    </div>
+  </div>`;
+}
+function nodePanelHtml() {
+  if (selectedNode < 0 || !draft || !draft.targets[selectedNode]) return '';
+  const t = draft.targets[selectedNode];
+  const ch = chOf(t.channelId), md = mdOf(t.modelId);
+  return `
+  <div class="node-panel show" id="nodePanel">
+    <span class="np-title"><i class="fa-solid fa-sliders" style="color:var(--brand)"></i>节点属性 · <span class="m">${esc(ch.code)} / ${esc(md.modelName)}</span></span>
+    <span class="np-field"><span>weight <span class="en">同优先级加权分流</span></span>
+      <input class="num-input" type="number" min="1" value="${t.weight}" style="width:64px" oninput="draft.targets[${selectedNode}].weight=+this.value||100;markDirty()"></span>
+    <span class="np-field">degraded <span class="en">跨模型降级候选</span>
+      <span class="switch ${t.degraded ? 'on' : ''}" onclick="toggleDeg(${selectedNode})"></span></span>
+    <button class="btn-ghost danger" style="padding:4px 12px;font-size:11.5px" onclick="removeNode(${selectedNode})"><i class="fa-solid fa-trash"></i>删除候选</button>
+    <span class="np-hint">weight 仅同优先级并行分流时生效（当前链为串行，字段保留）</span>
+  </div>`;
+}
+function pickNode(i) {
+  selectedNode = selectedNode === i ? -1 : i;
+  renderCanvas();
+}
+function toggleDeg(i) { draft.targets[i].degraded = draft.targets[i].degraded ? 0 : 1; markDirty(); renderCanvas(); }
+function removeNode(i) {
+  draft.targets.splice(i, 1);
+  selectedNode = -1;
+  markDirty(); renderCanvas();
+}
+function cancelCreate() { selectedId = routes[0]?.id ?? null; draft = null; dirty = false; renderRouteList(); renderCanvas(); }
+
+function saveCanvas() {
+  if (selectedId === 'NEW') {
+    if (!draft.alias.trim()) { $('dAlias').classList.add('err'); $('dAlias').focus(); toast('请填写对外模型别名（alias）', 'err'); return; }
+    if (draft.targets.length === 0) { toast('空链不能保存：请先拖入至少一个候选', 'err'); return; }
+    if (routes.some(r => r.alias === draft.alias.trim())) { toast(`别名 ${draft.alias.trim()} 已存在（alias 唯一）`, 'err'); return; }
+    const r = { id: Math.max(0, ...routes.map(x => x.id)) + 1, alias: draft.alias.trim(),
+                name: draft.name.trim() || draft.alias.trim(), status:1,
+                maxFailover: draft.maxFailover, remark: draft.remark, refCount:0,
+                targets: draft.targets.map(t => ({ ...t })) };
+    routes.push(r);
+    selectedId = r.id; draft = null; dirty = false; nameTouched = false;
+    renderRouteList(); renderCanvas();
+    toast(`路由「${r.name}」已创建并保存（5s 内热生效）`);
+    return;
+  }
+  const r = routes.find(x => x.id === selectedId);
+  if (draft.targets.length === 0) { toast('空链不能保存：该别名调用将返回 model_not_found，请先拖入候选', 'err'); return; }
+  r.name = draft.name.trim() || r.alias;
+  r.maxFailover = draft.maxFailover;
+  r.remark = draft.remark;
+  r.targets = draft.targets.map(t => ({ ...t }));
+  dirty = false;
+  renderRouteList(); renderCanvas();
+  toast(`已保存${r.refCount > 0 ? `（${r.refCount} 个引用方 5s 内热生效）` : '（5s 内热生效）'}`);
+}
+
+/* ═══════════ 画布缩放（50%–150%，Ctrl+滚轮 或 头部控件） ═══════════ */
+let zoom = 1;
+function zoomCtrl() {
+  return `<div class="zoom-ctrl" title="画布缩放（50%–150%，Ctrl+滚轮）">
+    <button class="zc-btn" onclick="event.stopPropagation();zoomStep(-0.1)"><i class="fa-solid fa-minus"></i></button>
+    <span class="zc-val mono" id="zoomVal">${Math.round(zoom * 100)}%</span>
+    <button class="zc-btn" onclick="event.stopPropagation();zoomStep(0.1)"><i class="fa-solid fa-plus"></i></button>
+    <button class="zc-btn" onclick="event.stopPropagation();zoomReset()" title="重置 100%"><i class="fa-solid fa-rotate-left"></i></button>
+  </div>`;
+}
+function applyZoom() {
+  const w = $('zoomWrap');
+  if (w) { w.style.transform = `scale(${zoom})`; w.style.transformOrigin = zoom > 1 ? 'top left' : 'top center'; }
+  const v = $('zoomVal');
+  if (v) v.textContent = Math.round(zoom * 100) + '%';
+}
+function zoomStep(d) { zoom = Math.min(1.5, Math.max(0.5, Math.round((zoom + d) * 10) / 10)); applyZoom(); }
+function zoomReset() { zoom = 1; applyZoom(); }
+
+/* ═══════════ 连线引擎：卡片↔卡片 SVG 连线（换行圆角绕行，不断线） ═══════════ */
+function drawWires() {
+  const pipeline = $('pipeline'), svg = $('wireSvg');
+  if (!pipeline || !svg) return;
+  const els = [...pipeline.querySelectorAll('.endpoint, .node-card')];   // 文档序（含末节点原子组内）
+  if (els.length < 2) { svg.innerHTML = ''; return; }
+  const W = pipeline.offsetWidth, H = pipeline.offsetHeight;
+  const segs = [];
+  for (let i = 0; i < els.length - 1; i++) {
+    const a = els[i], b = els[i + 1];
+    const ax = a.offsetLeft + a.offsetWidth, ay = a.offsetTop + a.offsetHeight / 2;
+    const bx = b.offsetLeft, by = b.offsetTop + b.offsetHeight / 2;
+    // 同行判定：两元素垂直方向有实质重叠（flex 居中布局中同行不同高度卡片 top 不同）
+    const vOverlap = Math.min(a.offsetTop + a.offsetHeight, b.offsetTop + b.offsetHeight) - Math.max(a.offsetTop, b.offsetTop);
+    const sameRow = vOverlap > 10;
+    if (sameRow) {
+      if (Math.abs(ay - by) < 4) {
+        segs.push(`M${ax} ${ay} L${bx - 1.5} ${by}`);                       // 平直连线
+      } else {
+        const mx = (ax + bx) / 2;                                           // 同行高度差 → S 曲线
+        segs.push(`M${ax} ${ay} C${mx} ${ay} ${mx} ${by} ${bx - 1.5} ${by}`);
+      }
+    } else {
+      // 跨行 → 行间沟槽绕行：右缘下行 → 沟槽左行（不穿卡片）→ 左缘下行入行首卡片
+      const xm = W - 10, xL = 10, r = 8;
+      const aBot = a.offsetTop + a.offsetHeight, bTop = b.offsetTop;
+      const gy = (aBot + bTop) / 2;                       // 行间沟槽中线
+      const dir = by > gy ? 1 : -1;
+      segs.push(
+        `M${ax} ${ay} L${xm - r} ${ay} Q${xm} ${ay} ${xm} ${ay + r}` +
+        ` L${xm} ${gy - r} Q${xm} ${gy} ${xm - r} ${gy}` +
+        ` L${xL + r} ${gy} Q${xL} ${gy} ${xL} ${gy + dir * r}` +
+        ` L${xL} ${by - dir * r} Q${xL} ${by} ${xL + r} ${by}` +
+        ` L${bx - 1.5} ${by}`
+      );
+    }
+  }
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.innerHTML = `<defs><marker id="wireArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#94A3B8"/></marker></defs>`
+    + segs.map(d => `<path d="${d}" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#wireArrow)"/>`).join('');
+}
+
+/* ═══════════ 拖拽悬停画布边缘 → 自动平移 ═══════════ */
+function panFromEvent(e, zone) {
+  if (!dragState || !zone) return;
+  const r = zone.getBoundingClientRect();
+  const EDGE = 52, STEP = 18;
+  let dx = 0, dy = 0;
+  if (e.clientX < r.left + EDGE) dx = -STEP; else if (e.clientX > r.right - EDGE) dx = STEP;
+  if (e.clientY < r.top + EDGE) dy = -STEP; else if (e.clientY > r.bottom - EDGE) dy = STEP;
+  if (dx) zone.scrollLeft += dx;
+  if (dy) zone.scrollTop += dy;
+}
+
+/* ═══════════ 拖拽：节点换序 / 模型卡片入链 ═══════════ */
+function nodeDragStart(e, i) {
+  dragState = { type:'move', idx:i };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'move:' + i);
+  e.currentTarget.classList.add('dragging');
+}
+function modelDragStart(e, channelId, modelId) {
+  const ch = chOf(channelId);
+  if (ch.status !== 1) { e.preventDefault(); return; }   // 停用/待配置渠道不可拖
+  dragState = { type:'model', channelId, modelId };
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/plain', 'model:' + channelId + ':' + modelId);
+  e.currentTarget.classList.add('dragging');
+}
+function dragEndAll() {
+  dragState = null;
+  document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+  clearGapHot(); $('dzAppend')?.classList.remove('hot');
+}
+function gapOver(e, el) {
+  if (!dragState) return;
+  e.preventDefault(); e.stopPropagation();
+  panFromEvent(e, el.closest('.pipeline-zone'));
+  clearGapHot(); el.classList.add('hot');
+}
+function gapLeave(el) { el.classList.remove('hot'); }
+function clearGapHot() { document.querySelectorAll('.gap.hot').forEach(g => g.classList.remove('hot')); }
+function gapDrop(e, el, idx) {
+  e.preventDefault(); e.stopPropagation(); el.classList.remove('hot');
+  if (!dragState) return;
+  const st = dragState; dragState = null;
+  if (st.type === 'move') {
+    const from = st.idx;
+    if (from === idx) return;
+    const [moved] = draft.targets.splice(from, 1);
+    draft.targets.splice(from < idx ? idx - 1 : idx, 0, moved);
+  } else {
+    if (draft.targets.some(t => t.channelId === st.channelId && t.modelId === st.modelId)) { toast('该渠道 × 模型已在链中', 'warn'); return; }
+    draft.targets.splice(idx, 0, { channelId:st.channelId, modelId:st.modelId, weight:100, degraded:0 });
+  }
+  selectedNode = -1;
+  markDirty(); renderCanvas();
+}
+function pipelineOver(e) {
+  if (!dragState) return;
   e.preventDefault();
-  const el = e.target.closest('.cand'); el?.classList.remove('over');
-  const to = [...el.parentElement.children].indexOf(el);
-  if (dragIdx === null || to === dragIdx) return;
-  const [moved] = drawerChain.splice(dragIdx, 1);
-  drawerChain.splice(to, 0, moved);
-  drawerChain.forEach((t,i) => t.p = (i+1)*100);
-  renderDrawer(drawerChain);
+  panFromEvent(e, e.currentTarget.closest('.pipeline-zone'));
+  if ($('dzAppend')) return;
+  clearGapHot();
+  const gaps = document.querySelectorAll('#pipeline .gap');
+  gaps[gaps.length - 1]?.classList.add('hot');   // 悬空 = 追加到链尾
 }
-function openAliasModal(){ document.getElementById('aliasModal').classList.remove('hidden'); }
-function closeAliasModal(){ document.getElementById('aliasModal').classList.add('hidden'); }
+function pipelineDrop(e) {
+  if (!dragState || $('dzAppend')) return;
+  e.preventDefault();
+  gapDrop(e, document.querySelector('#pipeline .gap.hot') || e.currentTarget, draft.targets.length);
+}
+function dzOver(e, id)  {
+  if (!dragState) return;
+  e.preventDefault();
+  panFromEvent(e, e.currentTarget.closest('.pipeline-zone'));
+  $(id).classList.add('hot');
+}
+function dzLeave(id)    { $(id).classList.remove('hot'); }
+function dzDrop(e, id) {
+  e.preventDefault(); $(id).classList.remove('hot');
+  if (!dragState) return;
+  const st = dragState; dragState = null;
+  if (st.type === 'model') {
+    if (draft.targets.some(t => t.channelId === st.channelId && t.modelId === st.modelId)) { toast('该渠道 × 模型已在链中', 'warn'); return; }
+    draft.targets.push({ channelId:st.channelId, modelId:st.modelId, weight:100, degraded:0 });
+    markDirty(); renderCanvas();
+  }
+}
+
+/* ═══════════ 模型区 ═══════════ */
+function renderCapChips() {
+  const chips = [['all','全部'],['chat','对话'],['vision','视觉'],['embedding','向量']];
+  $('capChips').innerHTML = chips.map(([v, lb]) =>
+    `<span class="cap-chip ${capFilter === v ? 'on' : ''}" onclick="setCapFilter('${v}')">${lb}</span>`).join('');
+}
+function setCapFilter(v) { capFilter = v; renderCapChips(); renderModelList(); }
+function toggleGrp(id, ev) { ev.stopPropagation(); collapsedGrps.has(id) ? collapsedGrps.delete(id) : collapsedGrps.add(id); renderModelList(); }
+
+function renderModelList() {
+  const kw = modelKw.toLowerCase();
+  const groups = channels.map(ch => {
+    const ms = models.filter(m => m.channelId === ch.id
+      && (capFilter === 'all' || m.capability === capFilter)
+      && (!kw || m.modelName.toLowerCase().includes(kw)));
+    return { ch, ms };
+  }).filter(g => g.ms.length > 0);
+  $('modelCount').textContent = models.filter(m => (capFilter === 'all' || m.capability === capFilter) && (!kw || m.modelName.toLowerCase().includes(kw))).length;
+  $('modelList').innerHTML = groups.map(({ ch, ms }) => {
+    const pv = PROVIDERS[ch.provider];
+    const disabled = ch.status !== 1;
+    const statusHtml = disabled
+      ? `<span class="grp-status" style="color:var(--amber);border-color:rgba(217,119,6,.4);background:rgba(217,119,6,.07)">${ch.status === 2 ? '待配置' : '停用'}</span>`
+      : `<span class="grp-status" style="color:var(--emerald);border-color:rgba(5,150,105,.35);background:rgba(5,150,105,.06)">启用</span>`;
+    const cards = ms.map(m => {
+      const inChain = !!draft && draft.targets.some(t => t.channelId === ch.id && t.modelId === m.id);
+      const cantDrag = disabled || inChain;
+      return `
+      <div class="model-card ${inChain ? 'in-chain' : ''}" ${cantDrag ? '' : `draggable="true" ondragstart="modelDragStart(event,${ch.id},${m.id})" ondragend="dragEndAll()"`}
+           title="${inChain ? '已在当前链中，不可重复添加' : disabled ? '渠道' + (ch.status === 2 ? '待配置' : '已停用') + '，候选不可添加' : '拖入画布添加为候选'}">
+        <div class="mc-name"><span title="${esc(m.modelName)}">${esc(m.modelName)}</span>${m.status === 0 ? '<span class="off-pill">停用</span>' : ''}</div>
+        <div class="mc-foot">
+          <span class="cap-pill ${m.capability}">${CAP_CN[m.capability] ?? m.capability}</span>
+          ${inChain ? '<span class="inchain-pill">已入链</span>' : ''}
+          ${m.ctx ? `<span class="mono" style="font-size:9.5px;color:var(--text-muted)">${Math.round(m.ctx / 1000)}k</span>` : ''}
+          <span class="mc-meta">¥${m.pin}/¥${m.pout} 每M</span>
+        </div>
+      </div>`;
+    }).join('');
+    return `
+    <div class="model-group ${disabled ? 'disabled-ch' : ''}" id="grp-${ch.id}">
+      <div class="grp-head ${collapsedGrps.has(ch.id) ? 'collapsed' : ''}" onclick="toggleGrp(${ch.id},event)">
+        <i class="fa-solid fa-chevron-down chev"></i>
+        <span class="ch-dot" style="background:${pv.color}"></span>
+        <span class="nm">${esc(ch.name)}</span>
+        <span class="cd">${esc(ch.code)}</span>
+        ${statusHtml}
+        <span class="n">${ms.length}</span>
+      </div>
+      ${collapsedGrps.has(ch.id) ? '' : cards}
+    </div>`;
+  }).join('') || `<div style="text-align:center;padding:30px 8px;font-size:12px;color:var(--text-muted)">没有匹配的模型<br><span style="font-size:11px">调整搜索或能力筛选</span></div>`;
+}
+
+/* ═══════════ 初始化 ═══════════ */
+$('routeKw').addEventListener('input', e => { routeKw = e.target.value; renderRouteList(); });
+$('modelKw').addEventListener('input', e => { modelKw = e.target.value; renderModelList(); });
+document.addEventListener('dragend', dragEndAll);
+window.addEventListener('resize', drawWires);
+// Ctrl/⌘ + 滚轮：画布缩放
+document.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  if (!e.target.closest?.('.pipeline-zone')) return;
+  e.preventDefault();
+  zoomStep(e.deltaY < 0 ? 0.1 : -0.1);
+}, { passive: false });
+renderCapChips(); renderRouteList(); renderModelList(); renderCanvas();
 </script>
 </body>
 </html>
