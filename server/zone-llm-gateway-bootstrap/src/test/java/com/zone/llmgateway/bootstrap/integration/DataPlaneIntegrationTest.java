@@ -6,8 +6,11 @@ import com.alibaba.fastjson2.JSONObject;
 import com.zone.llmgateway.bootstrap.GatewayApplication;
 import com.zone.llmgateway.common.util.ApiKeyManager;
 import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,40 +25,53 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 数据面全链路集成测试（task 5.4）：鉴权→限流→配额→路由→容灾注入→落库。
- * 使用独立库 zone_llm_gateway_test 与 Redis db5，不污染开发数据；
+ * 使用独立库 zone_llm_gateway_test 与 Redis db5，不污染开发数据；两者可用 -Dgw.it.db-name / -Dgw.it.redis-db 改指它处；
  * 全部上游走 mock 渠道（零真实额度），覆盖 data-plane / llm-routing / usage-governance 规格 Scenario。
  */
 @SpringBootTest(classes = GatewayApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "spring.datasource.url=jdbc:mysql://localhost:3306/zone_llm_gateway_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
+                "spring.datasource.url=jdbc:mysql://localhost:3306/${gw.it.db-name:zone_llm_gateway_test}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
                 "spring.datasource.username=root",
                 "spring.datasource.password=rootroot",
-                "spring.data.redis.database=5",
+                "spring.data.redis.database=${gw.it.redis-db:5}",
                 "spring.flyway.enabled=false",
                 "spring.threads.virtual.enabled=false",
                 "llm-gateway.metering.estimate-fallback=true",
         })
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DataPlaneIntegrationTest {
 
+    /**
+     * 集成测试独占的外部资源（MySQL 库名 / Redis 库序号），缺省为登记在册的测试库。
+     * 多个检出并行跑测试时用 -Dgw.it.db-name / -Dgw.it.redis-db 错开，避免互相建删库、互踩计数与拉黑。
+     */
+    private static final String IT_DB = System.getProperty("gw.it.db-name", "zone_llm_gateway_test");
+
     private static final HttpClient HTTP = HttpClient.newHttpClient();
-    private static final String TEST_DB_URL = "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true";
+    private static final String TEST_DB_URL = "jdbc:mysql://localhost:3306/" + IT_DB + "?useSSL=false&allowPublicKeyRetrieval=true";
     private static String key;
     @LocalServerPort
     private int port;
+    @Autowired
+    private RedisConnectionFactory redisConnectionFactory;
 
     @BeforeAll
-    static void prepareDatabase() throws Exception {
+    void prepareDatabase() throws Exception {
         try (Connection conn = DriverManager.getConnection(
                 "jdbc:mysql://localhost:3306/?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
              Statement st = conn.createStatement()) {
-            st.execute("DROP DATABASE IF EXISTS zone_llm_gateway_test");
-            st.execute("CREATE DATABASE zone_llm_gateway_test DEFAULT CHARACTER SET utf8mb4");
-            st.execute("USE zone_llm_gateway_test");
+            st.execute("DROP DATABASE IF EXISTS " + IT_DB);
+            st.execute("CREATE DATABASE " + IT_DB + " DEFAULT CHARACTER SET utf8mb4");
+            st.execute("USE " + IT_DB);
             for (String sql : splitStatements(loadSchema())) {
                 st.execute(sql);
             }
+        }
+        // Redis 测试库同样从干净状态开始：上一轮留下的拉黑（健康窗口触发的 60s 拉黑）与计数会让下一轮的路由/限流断言失真
+        try (RedisConnection conn = redisConnectionFactory.getConnection()) {
+            conn.serverCommands().flushDb();
         }
         seed();
     }
@@ -65,7 +81,7 @@ class DataPlaneIntegrationTest {
         try (Connection conn = DriverManager.getConnection(
                 "jdbc:mysql://localhost:3306/?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
              Statement st = conn.createStatement()) {
-            st.execute("DROP DATABASE IF EXISTS zone_llm_gateway_test");
+            st.execute("DROP DATABASE IF EXISTS " + IT_DB);
         }
     }
 
@@ -78,8 +94,8 @@ class DataPlaneIntegrationTest {
     }
 
     private static List<String> splitStatements(String big) {
-        // schema.sql 面向开发库 zone_llm_gateway；测试统一重定向到独立 _test 库
-        String redirected = big.replace("zone_llm_gateway", "zone_llm_gateway_test");
+        // schema.sql 面向开发库 zone_llm_gateway；测试统一重定向到自己的测试库
+        String redirected = big.replace("zone_llm_gateway", IT_DB);
         List<String> out = new ArrayList<>();
         for (String raw : redirected.split(";")) {
             String s = raw.replaceAll("--.*", "").trim();
@@ -95,7 +111,7 @@ class DataPlaneIntegrationTest {
      */
     private static void seed() throws Exception {
         try (Connection conn = DriverManager.getConnection(
-                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+                "jdbc:mysql://localhost:3306/" + IT_DB + "?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
              Statement st = conn.createStatement()) {
             st.execute("INSERT INTO gw_app (id, app_code, name, status, qpm_limit, concurrency_limit, daily_token_quota, monthly_token_quota, remark) " +
                     "VALUES (1, 'itest', '集成测试', 1, 1000, 50, 100000000, 0, 'integration test')");
@@ -115,7 +131,7 @@ class DataPlaneIntegrationTest {
         key = ApiKeyManager.generate();
         String salt = ApiKeyManager.newSalt();
         try (Connection conn = DriverManager.getConnection(
-                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+                "jdbc:mysql://localhost:3306/" + IT_DB + "?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
              PreparedStatement ps = conn.prepareStatement(
                      "INSERT INTO gw_api_key (app_id, name, key_prefix, salt, key_hash, status, created_at) VALUES (1, 'it', ?, ?, ?, 1, NOW())")) {
             ps.setString(1, key.substring(0, 12) + key.substring(key.length() - 4));
@@ -326,8 +342,7 @@ class DataPlaneIntegrationTest {
     }
 
     private void setApp(String sql) throws Exception {
-        try (Connection conn = DriverManager.getConnection(
-                "jdbc:mysql://localhost:3306/zone_llm_gateway_test?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
+        try (Connection conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
              Statement st = conn.createStatement()) {
             st.execute(sql);
         }
