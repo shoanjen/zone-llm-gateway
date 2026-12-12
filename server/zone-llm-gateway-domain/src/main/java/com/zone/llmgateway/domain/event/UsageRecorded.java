@@ -42,5 +42,9 @@ public class UsageRecorded {
      * 成本估算（元），按事件时刻模型单价快照计算
      */
     private BigDecimal cost;
+    /**
+     * 调用模式：stream（流式）/ sync（非流式），由发布方显式给出
+     */
+    private String callMode;
     private LocalDateTime createdAt;
 }
