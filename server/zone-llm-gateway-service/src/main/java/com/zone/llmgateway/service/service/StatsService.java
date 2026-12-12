@@ -53,7 +53,7 @@ public interface StatsService {
     List<GroupRowRes> byModel(RangeReq req);
 
     /**
-     * 按渠道分组统计：区间内调用量/成功率/tokens/成本。
+     * 按渠道分组统计：区间内调用量/成功率/tokens/成本；不含没有渠道的行（进入计量前被拒的失败）。
      *
      * @param req 统计区间
      * @return 分组明细行

@@ -24,6 +24,10 @@ public class ModelQueryServiceImpl implements ModelQueryService {
 
     private final DataPlaneAuthService dataPlaneAuthService;
     private final com.zone.llmgateway.domain.repository.GatewayConfigRepository configRepository;
+    /**
+     * 模型对象的 created：路由没有创建时间字段，统一取服务启动时间的 Unix 秒（列表与详情共用）
+     */
+    private final long createdEpochSec = System.currentTimeMillis() / 1000;
     /** OpenAI 兼容模型清单（{"object":"list","data":[...]}； */
     @Override
     public JSONObject listModels(DataPlaneAuthCmd cmd) {
@@ -64,6 +68,7 @@ public class ModelQueryServiceImpl implements ModelQueryService {
         return new JSONObject()
                 .fluentPut("id", alias)
                 .fluentPut("object", "model")
+                .fluentPut("created", createdEpochSec)
                 .fluentPut("owned_by", "zone-llm-gateway");
     }
 

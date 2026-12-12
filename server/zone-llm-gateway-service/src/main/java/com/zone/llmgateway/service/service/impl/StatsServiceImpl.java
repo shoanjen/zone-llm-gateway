@@ -125,13 +125,14 @@ public class StatsServiceImpl implements StatsService {
     private List<GroupRowRes> doByModel(RangeReq req) {
         return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAlias);
     }
-    /** 按渠道分组统计：区间内调用量/成功率/tokens/成本。 */
+    /** 按渠道分组统计：区间内调用量/成功率/tokens/成本；没有渠道的失败行（记 0）不属于任何渠道，不在此分组。 */
     public List<GroupRowRes> byChannel(RangeReq req) {
         return guard("byChannel", () -> doByChannel(req));
     }
 
     private List<GroupRowRes> doByChannel(RangeReq req) {
-        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getChannelId);
+        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()),
+                r -> r.getChannelId() == null || r.getChannelId() == 0L ? null : r.getChannelId());
     }
     /** 成本核算：按渠道×日期的成本分组（单价取计量事件时刻快照，调价不追溯）。 */
     public GroupedRes cost(RangeReq req) {
