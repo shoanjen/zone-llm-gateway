@@ -68,7 +68,7 @@ public class StructuredLogEmitter {
             line.put("gwCode", nullToBlank(ev.getGwCode()));
             line.put("attempts", parseAttempts(ev.getAttemptsJson()));
             line.put("summary", nullToBlank(ev.getSummary()));
-            line.put("callMode", ev.getTtftMs() != null ? "stream" : "sync");
+            line.put("callMode", nullToBlank(ev.getCallMode()));
             write(line, ok);
         } catch (Exception e) {
             ZoneLog.warn("StructuredLogEmitter", "emitAccess", "access 行发射失败 traceId={}: {}",

@@ -13,6 +13,8 @@ public final class PipelineCall {
     private final JSONObject body;
     private String summary;
     private String routeSource;
+    /** 调用模式：stream（流式）/ sync（非流式），由调用入口在发起前显式设定，计量不再按 TTFT 推断 */
+    private String callMode = "sync";
 
     public PipelineCall(PipelineContext ctx, JSONObject body) {
         this.ctx = ctx;
@@ -25,6 +27,14 @@ public final class PipelineCall {
 
     public JSONObject body() {
         return body;
+    }
+
+    public String getCallMode() {
+        return callMode;
+    }
+
+    public void setCallMode(String callMode) {
+        this.callMode = callMode;
     }
 
     public String getSummary() {

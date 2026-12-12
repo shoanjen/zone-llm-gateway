@@ -18,7 +18,9 @@ import com.zone.llmgateway.domain.valueobject.ConfigSnapshot;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
 import com.zone.llmgateway.domain.valueobject.PipelineContext;
+import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.service.manager.FailoverEngine;
+import com.zone.llmgateway.service.request.DataPlaneFailureCmd;
 import com.zone.llmgateway.service.request.PipelineCall;
 import com.zone.middleware.common.exception.ZoneBusinessException;
 import com.zone.middleware.log.ZoneLog;
@@ -40,6 +42,9 @@ import java.time.LocalDateTime;
 @Service
 @RequiredArgsConstructor
 public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
+
+    /** 失败访问行里调用方请求的模型别名长度上限（调用方可控的入参，防止超长串落库与日志行） */
+    private static final int ALIAS_MAX_LEN = 64;
 
     private final RateLimitRepository rateLimiter;
     private final ConcurrencyLimiter concurrencyLimiter;
@@ -101,6 +106,55 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
     private GatewayException quotaExceeded(String type, long used, long limit) {
         return new GatewayException(GatewayErrorCode.QUOTA_EXCEEDED,
                 String.format("quota exhausted: %s quota used=%d limit=%d", type, used, limit));
+    }
+
+    /**
+     * 发布失败访问行的用量事件（零 token、零成本、无渠道），不累加配额。
+     */
+    @Override
+    public void recordFailure(DataPlaneFailureCmd cmd) {
+        guardRun("recordFailure", () -> doRecordFailure(cmd));
+    }
+
+    private void doRecordFailure(DataPlaneFailureCmd cmd) {
+        PipelineContext ctx = cmd.ctx();
+        GatewayException gw = cmd.failure() instanceof GatewayException g ? g : null;
+        // 认证失败时还没有上下文：traceId 取认证阶段异常上带的
+        String traceId = ctx != null ? ctx.getTraceId()
+                : (gw != null && gw.getTraceId() != null ? gw.getTraceId() : "");
+        java.util.List<UpstreamAttempt> attempts = gw == null ? java.util.List.of() : gw.getAttempts();
+        // 非定码异常按内部错误口径落行
+        UsageRecorded ev = UsageRecorded.builder()
+                .traceId(traceId)
+                .path(cmd.path())
+                .appId(ctx == null ? null : ctx.getApp().getId())
+                .apiKeyId(ctx == null ? null : ctx.getApiKeyId())
+                .clientIp(cmd.clientIp())
+                .alias(cmd.requestedModel() == null ? "" : truncate(cmd.requestedModel(), ALIAS_MAX_LEN))
+                .httpStatus(gw == null ? GatewayErrorCode.INTERNAL_ERROR.httpStatus() : gw.getErrorCode().httpStatus())
+                .gwCode(gw == null ? GatewayErrorCode.INTERNAL_ERROR.code() : gw.getErrorCode().code())
+                .promptTokens(0)
+                .completionTokens(0)
+                .totalTokens(0)
+                .estimated(false)
+                .latencyMs((int) cmd.latencyMs())
+                .retried(Math.max(attempts.size() - 1, 0))
+                .attemptsJson(toUpstreamAttemptsJson(attempts))
+                .summary(cmd.summary())
+                .cost(BigDecimal.ZERO)
+                .callMode(cmd.stream() ? "stream" : "sync")
+                .createdAt(LocalDateTime.now())
+                .build();
+        events.publishEvent(ev);
+    }
+
+    private static String truncate(String s, int max) {
+        if (s.length() <= max) {
+            return s;
+        }
+        // 不切断代理对：截断点落在高代理位时回退一位
+        int end = Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max;
+        return s.substring(0, end);
     }
 
     /**
@@ -325,6 +379,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
                 .attemptsJson(toAttemptsJson(attempts))
                 .summary(call.getSummary())
                 .cost(cost)
+                .callMode(call.getCallMode())
                 .createdAt(LocalDateTime.now())
                 .build();
         events.publishEvent(ev);
@@ -344,12 +399,27 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
     private String toAttemptsJson(java.util.List<FailoverEngine.Attempt> attempts) {
         JSONArray arr = new JSONArray();
         for (FailoverEngine.Attempt a : attempts) {
-            arr.add(new JSONObject()
-                    .fluentPut("channel", a.channelCode())
-                    .fluentPut("code", a.gwCode())
-                    .fluentPut("costMs", a.costMs()));
+            arr.add(attemptJson(a.channelCode(), a.gwCode(), a.costMs()));
         }
         return JsonUtil.toJson(arr);
+    }
+
+    /**
+     * 失败行每跳尝试（与成功行同一形状：channel/code/costMs）；没有尝试时为空数组。
+     */
+    private String toUpstreamAttemptsJson(java.util.List<UpstreamAttempt> attempts) {
+        JSONArray arr = new JSONArray();
+        for (UpstreamAttempt a : attempts) {
+            arr.add(attemptJson(a.channelCode(), a.outcome(), a.costMs()));
+        }
+        return JsonUtil.toJson(arr);
+    }
+
+    private JSONObject attemptJson(String channel, String code, int costMs) {
+        return new JSONObject()
+                .fluentPut("channel", channel)
+                .fluentPut("code", code)
+                .fluentPut("costMs", costMs);
     }
 
     private int estimatePrompt(PipelineCall call) {

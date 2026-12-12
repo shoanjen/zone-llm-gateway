@@ -81,6 +81,7 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
     private void doChatStreaming(PlaygroundChatReq req, PlaygroundStreamSink sink) {
         PipelineContext ctx = playgroundContext(req.getModel());
         PipelineCall call = new PipelineCall(ctx, req.toBody());
+        call.setCallMode("stream");
         pipeline.checkGovernance(call.ctx());
         // 完成/异常/超时均释放并发额度（一次性）
         AtomicBoolean released = new AtomicBoolean(false);

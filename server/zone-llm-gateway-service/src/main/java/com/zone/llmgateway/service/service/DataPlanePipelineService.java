@@ -2,6 +2,7 @@ package com.zone.llmgateway.service.service;
 
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.PipelineContext;
+import com.zone.llmgateway.service.request.DataPlaneFailureCmd;
 import com.zone.llmgateway.service.request.PipelineCall;
 import reactor.core.publisher.Flux;
 
@@ -51,6 +52,14 @@ public interface DataPlanePipelineService {
      * @return 帧流与 meta 回填句柄（metaFuture 在 doFinally 完成时置值）
      */
     StreamRun runStreamDetailed(PipelineCall call);
+
+    /**
+     * 记录一条失败访问行：请求在进入计量前失败（认证失败 / 治理拒绝 / 模型不存在 / 容灾穷尽 / 上游拒绝）时，
+     * 发布零 token、零成本的用量事件供访问日志与统计归因；不累加配额。
+     *
+     * @param cmd 失败记录命令（上下文、请求路径与来源、请求模型、失败异常、调用模式、摘要、耗时）
+     */
+    void recordFailure(DataPlaneFailureCmd cmd);
 
     /**
      * 非流式执行结果。

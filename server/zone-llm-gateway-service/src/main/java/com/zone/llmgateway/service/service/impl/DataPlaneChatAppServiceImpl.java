@@ -66,6 +66,7 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
         PipelineContext ctx = authenticate(cmd, body);
         sink.onReady(ctx.getTraceId());
         PipelineCall call = newCallWithSummary(ctx, body);
+        call.setCallMode("stream");
         pipeline.checkGovernance(ctx);
         try {
             Flux<UpstreamFrame> frames = pipeline.runStream(call);

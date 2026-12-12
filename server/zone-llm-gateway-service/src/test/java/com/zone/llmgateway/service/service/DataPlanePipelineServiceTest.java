@@ -2,6 +2,7 @@ package com.zone.llmgateway.service.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.zone.llmgateway.common.config.GatewayProperties;
+import com.zone.llmgateway.domain.GatewayErrorCode;
 import com.zone.llmgateway.domain.GatewayException;
 import com.zone.llmgateway.domain.entity.App;
 import com.zone.llmgateway.domain.entity.Channel;
@@ -17,7 +18,9 @@ import com.zone.llmgateway.domain.valueobject.ChannelView;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
 import com.zone.llmgateway.domain.valueobject.PipelineContext;
+import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.service.manager.FailoverEngine;
+import com.zone.llmgateway.service.request.DataPlaneFailureCmd;
 import com.zone.llmgateway.service.request.PipelineCall;
 import com.zone.llmgateway.service.service.impl.DataPlanePipelineServiceImpl;
 import org.junit.jupiter.api.Test;
@@ -130,6 +133,7 @@ class DataPlanePipelineServiceTest {
         assertEquals(1, ev.getRetried());
         assertEquals(BigDecimal.ZERO.setScale(4), ev.getCost()); // 价格 0 → 0.0000
         assertEquals("01T", ev.getTraceId());
+        assertEquals("sync", ev.getCallMode());
         verify(quotaRepository).record(1L, 12);
     }
 
@@ -160,7 +164,9 @@ class DataPlanePipelineServiceTest {
         }, attempt, outcome.getAttempts(), System.currentTimeMillis() - 30);
         when(engine.runStream(any(), eq("test-alias"), anyInt(), isNull(), isNull())).thenReturn(session);
 
-        DataPlanePipelineService.StreamRun run = pipeline.runStreamDetailed(new PipelineCall(ctx, new JSONObject()));
+        PipelineCall call = new PipelineCall(ctx, new JSONObject());
+        call.setCallMode("stream");
+        DataPlanePipelineService.StreamRun run = pipeline.runStreamDetailed(call);
         run.frames().collectList().subscribe();
         sink.tryEmitNext(new UpstreamFrame("{\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}", false, null, null));
         sink.tryEmitNext(new UpstreamFrame("{\"choices\":[],\"usage\":{\"total_tokens\":7,\"prompt_tokens\":5,\"completion_tokens\":2}}", false, usage, null));
@@ -173,6 +179,73 @@ class DataPlanePipelineServiceTest {
         assertEquals(true, meta.get("success"));
         assertNotNull(meta.get("ttftMs"));
         verify(quotaRepository).record(1L, 7);
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        assertEquals("stream", cap.getValue().getCallMode()); // 取自命令的显式模式，不靠 TTFT 推断
+    }
+
+    // ===== 失败访问行：零 token / 零成本 / 不累加配额，逐跳尝试随行 =====
+
+    @Test
+    void recordFailure_exhausted_shouldPublishZeroTokenLineWithAttempts() {
+        GatewayException failure = new GatewayException(GatewayErrorCode.ALL_CHANNELS_FAILED, "x").withAttempts(List.of(
+                new UpstreamAttempt(1L, "mock-01", "http_500", 3),
+                new UpstreamAttempt(2L, "mock-02", "http_502", 4)));
+        pipeline.recordFailure(new DataPlaneFailureCmd(ctx(), "/v1/chat/completions", "10.0.0.1",
+                "test-alias", failure, true, "摘要", 88));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        UsageRecorded ev = cap.getValue();
+        assertEquals(502, ev.getHttpStatus());
+        assertEquals("all_channels_failed", ev.getGwCode());
+        assertEquals(0, ev.getTotalTokens());
+        assertEquals(BigDecimal.ZERO, ev.getCost());
+        assertEquals("stream", ev.getCallMode());
+        assertEquals(1, ev.getRetried());
+        assertTrue(ev.getAttemptsJson().contains("http_502"));
+        assertEquals(1L, ev.getAppId());
+        assertEquals("摘要", ev.getSummary());
+        assertEquals("test-alias", ev.getAlias());
+        assertEquals("01T", ev.getTraceId());
+        assertEquals("/v1/chat/completions", ev.getPath());
+        assertEquals(88, ev.getLatencyMs());
+        verify(quotaRepository, never()).record(anyLong(), anyLong());
+    }
+
+    @Test
+    void recordFailure_authFailure_shouldOmitAppAndUseFailureTraceId() {
+        GatewayException failure = new GatewayException(GatewayErrorCode.INVALID_API_KEY, "Invalid API key provided", "01AUTH");
+        pipeline.recordFailure(new DataPlaneFailureCmd(null, "/v1/chat/completions", "10.0.0.9",
+                "glm-4-flash", failure, false, null, 0));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        UsageRecorded ev = cap.getValue();
+        assertEquals("01AUTH", ev.getTraceId());
+        assertNull(ev.getAppId());
+        assertNull(ev.getApiKeyId());
+        assertEquals("10.0.0.9", ev.getClientIp());
+        assertEquals(401, ev.getHttpStatus());
+        assertEquals("invalid_api_key", ev.getGwCode());
+        assertEquals("sync", ev.getCallMode());
+        assertEquals("[]", ev.getAttemptsJson());
+        verify(quotaRepository, never()).record(anyLong(), anyLong());
+    }
+
+    @Test
+    void recordFailure_missingModelOrOtherFailure_shouldUseEmptyAliasAndInternalError() {
+        pipeline.recordFailure(new DataPlaneFailureCmd(null, "/v1/chat/completions", "10.0.0.9",
+                null, new IllegalStateException("boom"), false, null, 5));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        assertEquals("", cap.getValue().getAlias());
+        assertEquals(500, cap.getValue().getHttpStatus());
+        assertEquals("internal_error", cap.getValue().getGwCode());
+        assertEquals("", cap.getValue().getTraceId()); // 无上下文且异常不带 traceId → 空串
+
+        pipeline.recordFailure(new DataPlaneFailureCmd(null, "/v1/chat/completions", "10.0.0.9",
+                "x".repeat(100), new IllegalStateException("boom"), false, null, 5));
+        verify(events, times(2)).publishEvent(cap.capture());
+        assertEquals(64, cap.getValue().getAlias().length());
     }
 
     @Test

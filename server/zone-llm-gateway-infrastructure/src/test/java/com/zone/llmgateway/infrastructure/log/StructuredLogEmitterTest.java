@@ -21,6 +21,10 @@ import static org.mockito.Mockito.*;
 class StructuredLogEmitterTest {
 
     private UsageRecorded event(int status, boolean stream) {
+        return event(status, stream, stream ? "stream" : "sync");
+    }
+
+    private UsageRecorded event(int status, boolean stream, String callMode) {
         return UsageRecorded.builder()
                 .traceId("01JTRACE").path("/v1/chat/completions").appId(7L).apiKeyId(3L).clientIp("127.0.0.1")
                 .alias("glm-4-flash").routeId(2L).routeSource("KEY").channelId(5L)
@@ -30,7 +34,7 @@ class StructuredLogEmitterTest {
                 .estimated(false).cost(BigDecimal.valueOf(0.5)).ttftMs(stream ? 45 : null)
                 .latencyMs(120).retried(1)
                 .attemptsJson("[{\"channel\":\"mock-01\",\"code\":\"ok\",\"costMs\":5}]")
-                .summary("masked-summary").createdAt(LocalDateTime.now())
+                .summary("masked-summary").callMode(callMode).createdAt(LocalDateTime.now())
                 .build();
     }
 
@@ -69,7 +73,7 @@ class StructuredLogEmitterTest {
         assertEquals(12, line.getIntValue("totalTokens"));
         assertTrue(line.getString("attempts").contains("mock-01"));
         assertEquals("masked-summary", line.getString("summary"));
-        assertEquals("stream", line.getString("callMode")); // ttft 非空 = 流式
+        assertEquals("stream", line.getString("callMode")); // 取自事件的显式调用模式
     }
 
     @Test
@@ -85,5 +89,18 @@ class StructuredLogEmitterTest {
         assertEquals("all_channels_failed", line.getString("msg"));
         assertEquals("sync", line.getString("callMode"));
         assertFalse(line.containsKey("exception"));
+    }
+
+    @Test
+    void emitAccess_callMode_shouldComeFromEventNotTtft() {
+        StructuredLogEmitter emitter = new StructuredLogEmitter("zone-llm-gateway");
+        Logger log = swapped(emitter);
+        // 首帧前失败的流式请求：没有 TTFT，但调用模式由发布方显式给出
+        emitter.emitAccess(event(502, false, "stream"));
+
+        ArgumentCaptor<String> cap = ArgumentCaptor.forClass(String.class);
+        verify(log, times(1)).warn(cap.capture());
+        com.alibaba.fastjson2.JSONObject line = com.alibaba.fastjson2.JSON.parseObject(cap.getValue());
+        assertEquals("stream", line.getString("callMode"));
     }
 }
