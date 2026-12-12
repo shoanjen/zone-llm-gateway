@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 
 /**
  * 数据面 OpenAI 兼容端点（FR-01/09 / spec data-plane R1/R2/R5）。
@@ -57,12 +56,10 @@ public class ChatCompletionController {
         response.getWriter().flush();
     }
 
-    private void streamChat(DataPlaneChatCmd cmd, JSONObject body, HttpServletResponse response) throws IOException {
-        response.setContentType("text/event-stream;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-cache");
-        response.setHeader("X-Accel-Buffering", "no");
-        PrintWriter writer = response.getWriter();
-        writer.flush(); // 提交响应头
-        chatAppService.chatStreaming(cmd, body, new DataPlaneSseSink(response, writer));
+    /**
+     * 流式对话：响应头由适配器在首帧就绪时提交（open），此前失败以真实状态码的 JSON 错误体返回。
+     */
+    private void streamChat(DataPlaneChatCmd cmd, JSONObject body, HttpServletResponse response) {
+        chatAppService.chatStreaming(cmd, body, new DataPlaneSseSink(response));
     }
 }

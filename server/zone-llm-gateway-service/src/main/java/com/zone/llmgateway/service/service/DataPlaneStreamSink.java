@@ -7,17 +7,17 @@ package com.zone.llmgateway.service.service;
 public interface DataPlaneStreamSink {
 
     /**
-     * 会话就绪回调（认证通过后、治理前）：traceId 供接入层写 X-Gw-Trace-Id 响应头。
+     * 首帧就绪后调用一次：接入层此时提交响应头并写 X-Gw-Trace-Id。
      *
      * @param traceId 业务追踪号（ULID）
      */
-    void onReady(String traceId);
+    void open(String traceId);
 
     /**
      * data 帧写出：payload 原样（含 [DONE] 哨兵），接入层包装 data: 行并 flush。
      *
      * @param payload SSE data 负载（原样透传）
-     * @return false = 客户端断连（应用层应取消上游）
+     * @return false = 客户端断连（应用层应取消上游）；未 open 时同样返回 false
      */
     boolean onFrame(String payload);
 
@@ -39,4 +39,13 @@ public interface DataPlaneStreamSink {
      * 关闭底层流（幂等；接入层负责一次性语义）。
      */
     void close();
+
+    /**
+     * 过渡桥接：调用点改为 open 后删除（数据面用例改造前的临时兼容）。
+     *
+     * @param traceId 业务追踪号（ULID）
+     */
+    default void onReady(String traceId) {
+        open(traceId);
+    }
 }
