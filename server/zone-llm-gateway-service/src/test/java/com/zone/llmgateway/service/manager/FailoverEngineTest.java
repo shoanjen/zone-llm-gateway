@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -276,5 +277,33 @@ class FailoverEngineTest {
                 () -> engine().runStream(body(), "test", 1000));
         assertEquals(List.of("ch-1", "ch-2"),
                 e.getAttempts().stream().map(UpstreamAttempt::channelCode).toList());
+    }
+
+    // ===== 首帧之后上游出错：帧流必须以错误终止（否则客户端连接与并发槽永久挂起） =====
+
+    @Test
+    void runStream_upstreamErrorAfterFirstFrame_shouldTerminateFramesWithError() {
+        Mockito.when(upstreamRegistry.get("fakeA")).thenReturn(Optional.of(new LlmUpstream() {
+            @Override
+            public String provider() {
+                return "fakeA";
+            }
+
+            @Override
+            public UpstreamResult complete(UpstreamCall call) {
+                throw UpstreamException.http(500, "down");
+            }
+
+            @Override
+            public Flux<UpstreamFrame> stream(UpstreamCall call) {
+                return Flux.just(new UpstreamFrame("a", false, null, null))
+                        .concatWith(Flux.<UpstreamFrame>error(UpstreamException.timeout("stream idle timeout"))
+                                .delaySubscription(java.time.Duration.ofMillis(100)));
+            }
+        }));
+        FailoverEngine.StreamSession session = engine().runStream(body(), "test", 1000);
+        assertTimeoutPreemptively(Duration.ofSeconds(3), () ->
+                assertThrows(Throwable.class, () -> session.getFrames().blockLast()),
+                "首帧后上游出错，帧流应以错误信号终止");
     }
 }

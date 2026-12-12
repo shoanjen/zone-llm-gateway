@@ -194,6 +194,9 @@ public class FailoverEngine {
                     err -> {
                         earlyError.set(err);
                         firstSignal.countDown();
+                        // 首帧后（会话已提交）上游出错：错误随流传递，订阅方据此写错误事件并收尾；
+                        // 首帧前由门内逻辑处理，此 sink 随本次尝试作废，终止无副作用
+                        sink.tryEmitError(err);
                     },
                     () -> {
                         sink.tryEmitComplete();

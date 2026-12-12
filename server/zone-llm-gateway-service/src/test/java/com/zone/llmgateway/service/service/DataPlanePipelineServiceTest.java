@@ -184,6 +184,36 @@ class DataPlanePipelineServiceTest {
         assertEquals("stream", cap.getValue().getCallMode()); // 取自命令的显式模式，不靠 TTFT 推断
     }
 
+    @Test
+    void runStreamDetailed_midStreamError_shouldPublishStreamErrorLineWithoutQuota() throws Exception {
+        PipelineContext ctx = ctx();
+        FailoverEngine.NonStreamOutcome outcome = outcome(null);
+        Sinks.Many<UpstreamFrame> sink = Sinks.many().unicast().onBackpressureBuffer();
+        var attempt = outcome.getAttempt();
+        FailoverEngine.StreamSession session = new FailoverEngine.StreamSession(
+                sink.asFlux(), () -> {
+        }, attempt, outcome.getAttempts(), System.currentTimeMillis() - 30);
+        when(engine.runStream(any(), eq("test-alias"), anyInt(), isNull(), isNull())).thenReturn(session);
+
+        PipelineCall call = new PipelineCall(ctx, new JSONObject());
+        call.setCallMode("stream");
+        DataPlanePipelineService.StreamRun run = pipeline.runStreamDetailed(call);
+        run.frames().subscribe(frame -> {
+        }, err -> {
+        });
+        sink.tryEmitNext(new UpstreamFrame("{\"choices\":[{\"delta\":{\"content\":\"你好世界，这是已生成的内容\"}}]}", false, null, null));
+        sink.tryEmitError(new IllegalStateException("upstream reset"));
+
+        var meta = run.metaFuture().get(2, TimeUnit.SECONDS);
+        assertEquals(false, meta.get("success"));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        assertEquals(502, cap.getValue().getHttpStatus());
+        assertEquals("stream_error", cap.getValue().getGwCode());
+        assertEquals("stream", cap.getValue().getCallMode());
+        verify(quotaRepository, never()).record(anyLong(), anyLong());
+    }
+
     // ===== 失败访问行：零 token / 零成本 / 不累加配额，逐跳尝试随行 =====
 
     @Test
