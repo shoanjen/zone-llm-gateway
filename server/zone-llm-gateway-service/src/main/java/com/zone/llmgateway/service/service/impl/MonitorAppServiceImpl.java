@@ -62,7 +62,8 @@ public class MonitorAppServiceImpl implements MonitorAppService {
         }
         return new MonitorSnapshotRes(meterWindow.qpmRecent(), meterWindow.requests5m(),
                 meterWindow.errorRate5m(), meterWindow.activeStreams(), concurrencyLimiter.totalActive(),
-                meteringRepository.droppedCount(), channels);
+                meteringRepository.droppedCount(), meteringRepository.droppedFailureCount(),
+                meteringRepository.suppressedFailureCount(), channels);
     }
 
     /** 未预期异常兜底：定码异常透传，其余留痕重抛（全局 advice SYS-9999 兜底；禁吞破坏状态一致性）。 */

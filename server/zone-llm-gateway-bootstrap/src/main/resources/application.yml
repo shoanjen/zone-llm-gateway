@@ -49,6 +49,8 @@ llm-gateway:
     summary-max-bytes: 2048
   admin:
     path-prefix: /api/admin/v1    # 管理面版本化（Controller 路径规范第 3 条：必带版本号；数据面 /v1 同规）
+  metering:
+    reject-lines-per-second: 200   # 失败访问行每实例每秒上限（固定窗口、不跨秒累积；超出丢弃并计入监控快照；0=不发射失败行）
   platform:
     ch-http-url: http://127.0.0.1:4703   # zone-log-platform CH HTTP（总纲第三节；夜间聚合纠偏查询）
     ch-user: default

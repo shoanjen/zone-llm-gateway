@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -104,5 +105,162 @@ class MeterAndAggregationTest {
         assertThrows(com.zone.middleware.common.exception.ZoneBusinessException.class,
                 () -> svc.recompute(LocalDate.of(2026, 11, 13)));
         verify(statMapper, never()).delete(any());
+    }
+
+    // ===== 失败访问行：独立队列 + 每秒上限；统计表「无渠道」记 0、无应用不入统计 =====
+
+    /**
+     * 可控时钟（失败行限速窗口由测试推进，不依赖真实时间）。
+     */
+    private final AtomicLong now = new AtomicLong(1_700_000_000_000L);
+
+    private MeterCollector startedCollector(GatewayProperties props, StructuredLogEmitter emitter,
+                                            GwUsageStatDayMapper statMapper) {
+        MeterCollector collector = new MeterCollector(emitter, statMapper, props, new MeterWindow(), now::get);
+        collector.start();
+        return collector;
+    }
+
+    /**
+     * 失败行事件：alias 为 64 个字符、channelId 可为 null（无渠道）、token 三项为 0。
+     */
+    private UsageRecorded event(int status, Long channelId) {
+        return UsageRecorded.builder()
+                .traceId("01T").appId(1L).alias("x".repeat(64)).channelId(channelId)
+                .httpStatus(status).promptTokens(0).completionTokens(0).totalTokens(0)
+                .latencyMs(10).retried(0).attemptsJson("[]")
+                .cost(BigDecimal.ZERO).createdAt(LocalDateTime.now())
+                .build();
+    }
+
+    private static void await(String what, java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (!condition.getAsBoolean()) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new AssertionError("等待超时: " + what);
+            }
+            Thread.sleep(10);
+        }
+    }
+
+    @Test
+    void collector_failureLine_shouldEmitAndCountAsFailureWithChannelZero() {
+        StructuredLogEmitter emitter = mock(StructuredLogEmitter.class);
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        when(statMapper.selectOne(any())).thenReturn(null);
+        MeterCollector collector = startedCollector(new GatewayProperties(), emitter, statMapper);
+        try {
+            collector.onUsageRecorded(event(502, null));
+            ArgumentCaptor<GwUsageStatDayDO> cap = ArgumentCaptor.forClass(GwUsageStatDayDO.class);
+            verify(statMapper, timeout(3000)).insert(cap.capture());
+            assertEquals(0L, cap.getValue().getChannelId());
+            assertEquals(64, cap.getValue().getAlias().length());
+            assertEquals(1, cap.getValue().getRequestCount());
+            assertEquals(0, cap.getValue().getSuccessCount());
+            verify(emitter, timeout(3000)).emitAccess(any());
+        } finally {
+            collector.stop();
+        }
+    }
+
+    @Test
+    void collector_failureFlood_shouldNotDropBillableLines() throws Exception {
+        GatewayProperties props = new GatewayProperties();
+        props.getMetering().setRejectLinesPerSecond(50);
+        StructuredLogEmitter emitter = mock(StructuredLogEmitter.class);
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        when(statMapper.selectOne(any())).thenReturn(null);
+        MeterCollector collector = startedCollector(props, emitter, statMapper);
+        try {
+            for (int i = 0; i < 3_000; i++) {
+                collector.onUsageRecorded(event(429, 1L));
+            }
+            for (int i = 0; i < 20; i++) {
+                collector.onUsageRecorded(event(200, 1L));
+            }
+            ArgumentCaptor<UsageRecorded> cap = ArgumentCaptor.forClass(UsageRecorded.class);
+            // 时钟冻结：失败行只有当前窗口的 50 条额度，加 20 条计费行 = 恰好 70 条发射
+            verify(emitter, timeout(5000).times(70)).emitAccess(cap.capture());
+            long failures = cap.getAllValues().stream().filter(e -> e.getHttpStatus() >= 400).count();
+            assertEquals(20, cap.getAllValues().size() - failures, "计费行一条不少");
+            assertEquals(50, failures, "失败行不超过每秒上限");
+            // 每条失败行恰好落入 丢弃 / 抑制 / 发射 三者之一
+            await("失败行处置完毕", () -> collector.droppedFailureCount() + collector.suppressedFailureCount() == 2_950);
+            assertEquals(1_000, collector.droppedFailureCount());
+            assertEquals(0, collector.droppedCount());
+        } finally {
+            collector.stop();
+        }
+    }
+
+    @Test
+    void collector_failureLineCap_shouldResetNextSecond() throws Exception {
+        GatewayProperties props = new GatewayProperties();
+        props.getMetering().setRejectLinesPerSecond(2);
+        StructuredLogEmitter emitter = mock(StructuredLogEmitter.class);
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        when(statMapper.selectOne(any())).thenReturn(null);
+        MeterCollector collector = startedCollector(props, emitter, statMapper);
+        try {
+            for (int i = 0; i < 5; i++) {
+                collector.onUsageRecorded(event(429, 1L));
+            }
+            ArgumentCaptor<UsageRecorded> cap = ArgumentCaptor.forClass(UsageRecorded.class);
+            verify(emitter, timeout(3000).times(2)).emitAccess(cap.capture());
+            await("窗口内超限行抑制完毕", () -> collector.suppressedFailureCount() == 3);
+            now.addAndGet(1_000);
+            collector.onUsageRecorded(event(429, 1L));
+            verify(emitter, timeout(3000).times(3)).emitAccess(cap.capture());
+        } finally {
+            collector.stop();
+        }
+    }
+
+    @Test
+    void collector_repeatedFailures_shouldAccumulateOnOneStatRow() {
+        StructuredLogEmitter emitter = mock(StructuredLogEmitter.class);
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        GwUsageStatDayDO existing = new GwUsageStatDayDO();
+        existing.setRequestCount(3);
+        existing.setSuccessCount(3);
+        existing.setChannelId(0L);
+        existing.setCost(java.math.BigDecimal.ZERO);
+        existing.setPromptTokens(0L);
+        existing.setCompletionTokens(0L);
+        existing.setTotalTokens(0L);
+        when(statMapper.selectOne(any())).thenReturn(existing);
+        MeterCollector collector = startedCollector(new GatewayProperties(), emitter, statMapper);
+        try {
+            collector.onUsageRecorded(event(429, null));
+            ArgumentCaptor<GwUsageStatDayDO> cap = ArgumentCaptor.forClass(GwUsageStatDayDO.class);
+            verify(statMapper, timeout(3000)).updateById(cap.capture());
+            assertEquals(4, cap.getValue().getRequestCount());
+            assertEquals(3, cap.getValue().getSuccessCount());
+            assertEquals(0L, cap.getValue().getChannelId());
+            verify(statMapper, never()).insert(any(GwUsageStatDayDO.class));
+        } finally {
+            collector.stop();
+        }
+    }
+
+    @Test
+    void collector_failureWithoutApp_shouldEmitWithoutStat() {
+        StructuredLogEmitter emitter = mock(StructuredLogEmitter.class);
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        MeterCollector collector = startedCollector(new GatewayProperties(), emitter, statMapper);
+        try {
+            // 认证失败：没有应用，只发访问行
+            collector.onUsageRecorded(UsageRecorded.builder()
+                    .traceId("01AUTH").path("/v1/chat/completions").clientIp("10.0.0.9").alias("glm-4-flash")
+                    .httpStatus(401).gwCode("invalid_api_key").attemptsJson("[]").callMode("stream")
+                    .cost(BigDecimal.ZERO).createdAt(LocalDateTime.now())
+                    .build());
+            verify(emitter, timeout(3000)).emitAccess(any());
+            verify(statMapper, after(300).never()).selectOne(any());
+            verify(statMapper, never()).insert(any(GwUsageStatDayDO.class));
+            verify(statMapper, never()).updateById(any(GwUsageStatDayDO.class));
+        } finally {
+            collector.stop();
+        }
     }
 }

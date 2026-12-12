@@ -67,6 +67,7 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                            JSONExtractInt(attrs, 'latencyMs') AS latencyMs
                     FROM zlog.common_log
                     WHERE toDate(time) = '%s' AND appName = '%s' AND path = '/v1/chat/completions'
+                      AND JSONExtractInt(attrs, 'appId') > 0
                     ORDER BY time ASC
                     LIMIT 1 BY traceId
                 )
@@ -116,7 +117,8 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
             rows.add(new AccessDailyRow(
                     r.getLong("appId"),
                     r.getString("alias") == null ? "" : r.getString("alias"),
-                    r.getLong("channelId"),
+                    // 无渠道（失败行）统一记 0，与实时聚合一致；唯一键 (stat_date, app_id, alias, channel_id) 去重才生效
+                    r.getLong("channelId") == null ? 0L : r.getLong("channelId"),
                     r.getLongValue("requestCount"),
                     r.getLongValue("successCount"),
                     r.getLongValue("promptTokens"),

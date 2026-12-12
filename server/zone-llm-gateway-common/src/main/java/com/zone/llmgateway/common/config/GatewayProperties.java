@@ -82,6 +82,11 @@ public class GatewayProperties {
         private boolean estimateFallback = true;
         private int batchSize = 100;
         private long flushIntervalMs = 1000;
+        /**
+         * 失败访问行每实例每秒发射上限（固定窗口，不跨秒累积；超出丢弃并计数；0 = 不发射失败行）。
+         * 失败洪峰下保证计费行与平台日志通道不被挤占
+         */
+        private int rejectLinesPerSecond = 200;
     }
 
     @Data

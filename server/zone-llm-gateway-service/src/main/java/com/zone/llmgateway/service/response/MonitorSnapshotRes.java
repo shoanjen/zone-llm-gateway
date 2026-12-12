@@ -12,6 +12,8 @@ public record MonitorSnapshotRes(
             @Schema(description = "5 分钟错误率") double errorRate5m,
             @Schema(description = "活跃流数") long activeStreams,
             @Schema(description = "活跃并发数") long activeConcurrency,
-            @Schema(description = "计量队列丢弃数") long meterDropped,
+            @Schema(description = "计量队列丢弃数（计费行）") long meterDropped,
+            @Schema(description = "失败访问行队列丢弃数") long failureLinesDropped,
+            @Schema(description = "失败访问行超每秒上限抑制数") long failureLinesSuppressed,
             @Schema(description = "渠道健康列表") java.util.List<MonitorChannelRes> channels) {
 }
