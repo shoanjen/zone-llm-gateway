@@ -21,10 +21,12 @@ public interface PlaygroundAppService {
     PlayChatRes chatOnce(PlaygroundChatReq req);
 
     /**
-     * 流式对话：帧/命名事件/完成经 sink 回调交付；异常以 error 事件 + complete 收尾（AtomicBoolean 保证恰好一次释放）。
+     * 流式对话：帧/命名事件/完成经 sink 回调交付；开流后的异常以 error 事件 + complete 收尾。
+     * 并发额度在上游完成、出错、客户端断开（订阅取消）三种结束时各归还一次，合计恰好一次。
      *
      * @param req  对话请求（stream=true）
      * @param sink 流式交付 SPI（web 层 SseEmitter 实现）
+     * @throws com.zone.llmgateway.domain.GatewayException 开流前失败（治理拒绝等）：定码透传，由全局 advice 转为 ZoneResult 错误
      */
     void chatStreaming(PlaygroundChatReq req, PlaygroundStreamSink sink);
 }

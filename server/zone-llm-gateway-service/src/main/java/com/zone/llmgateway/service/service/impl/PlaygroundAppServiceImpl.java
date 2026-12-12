@@ -93,7 +93,14 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
         try {
             DataPlanePipelineService.StreamRun run = pipeline.runStreamDetailed(call);
             AtomicReference<Disposable> downstream = new AtomicReference<>();
-            downstream.set(run.frames().subscribe(
+            // 订阅终止（完成/出错/取消）即归还并发额度：客户端断开只会触发取消，而取消不回调完成或出错，
+            // 原两条回调内的释放走不到；与它们由 released 标志去重。
+            // 订阅句柄先于任何帧登记（缓冲的首帧会在 subscribe 内同步送达），且必须取 doFinally 之外这一层的句柄：
+            // 取消它才会经过 doFinally，直接取消更内层的订阅会绕过释放
+            downstream.set(run.frames()
+                    .doFinally(signal -> release.run())
+                    .doOnSubscribe(s -> downstream.set(s::cancel))
+                    .subscribe(
                     frame -> {
                         if (!frame.isDone()) {
                             try {
