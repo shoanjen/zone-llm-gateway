@@ -25,11 +25,14 @@ public interface DataPlaneChatAppService {
     NonStreamChatResult chatOnce(DataPlaneChatCmd cmd, JSONObject body);
 
     /**
-     * 流式对话：订阅接线与断连轮询在应用层；帧/错误事件经 sink 回调交付（首帧前失败同样走 error 事件）。
+     * 流式对话：首帧就绪后才打开流并交付帧；此前的失败（认证/治理/容灾穷尽等）按定码异常抛出，
+     * 不触碰 sink，由异常处理器返回带真实状态码的 OpenAI 错误体；首帧后的上游错误经 sink 写错误事件；
+     * 客户端断开时取消上游、结束等待并归还并发额度。
      *
-     * @param cmd  chat 命令（Bearer 凭据/客户端 IP）
+     * @param cmd  chat 命令（Bearer 凭据/客户端 IP/请求 URI）
      * @param body OpenAI 兼容请求体
      * @param sink 流式交付 SPI（接入层 PrintWriter 原语实现）
+     * @throws com.zone.llmgateway.domain.GatewayException 首帧前失败：认证失败（invalid_api_key/401、app_disabled/403）、治理拒绝（rate_limit_exceeded/429、quota_exceeded/403）、路由不存在或候选穷尽（404/429/502）
      */
     void chatStreaming(DataPlaneChatCmd cmd, JSONObject body, DataPlaneStreamSink sink);
 }

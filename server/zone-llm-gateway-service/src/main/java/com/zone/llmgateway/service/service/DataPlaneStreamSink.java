@@ -39,13 +39,4 @@ public interface DataPlaneStreamSink {
      * 关闭底层流（幂等；接入层负责一次性语义）。
      */
     void close();
-
-    /**
-     * 过渡桥接：调用点改为 open 后删除（数据面用例改造前的临时兼容）。
-     *
-     * @param traceId 业务追踪号（ULID）
-     */
-    default void onReady(String traceId) {
-        open(traceId);
-    }
 }
