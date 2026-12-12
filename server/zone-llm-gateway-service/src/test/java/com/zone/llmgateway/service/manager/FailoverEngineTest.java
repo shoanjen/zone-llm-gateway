@@ -140,6 +140,26 @@ class FailoverEngineTest {
         };
     }
 
+    /** 流式阶段直接失败的上游（首帧前以指定状态码报错）。 */
+    private LlmUpstream failingStreamAdapter(String name, int status) {
+        return new LlmUpstream() {
+            @Override
+            public String provider() {
+                return name;
+            }
+
+            @Override
+            public UpstreamResult complete(UpstreamCall call) {
+                throw UpstreamException.http(status, "down");
+            }
+
+            @Override
+            public Flux<UpstreamFrame> stream(UpstreamCall call) {
+                return Flux.error(UpstreamException.http(status, "down"));
+            }
+        };
+    }
+
     private FailoverEngine engine() {
         return new FailoverEngine(configRepository, blacklist, health, upstreamRegistry, props);
     }
@@ -217,5 +237,44 @@ class FailoverEngineTest {
         assertEquals(0, outcome.retried());
         assertEquals("ch-2", outcome.getAttempts().get(0).channelCode());
         assertEquals(0, modelASeen.get(), "拉黑渠道不产生上游调用");
+    }
+
+    // ===== 失败异常携带每跳尝试（失败访问行的归因来源） =====
+
+    @Test
+    void runNonStream_exhausted_shouldCarryEachHopInOrder() {
+        handlers.put("fakeA", call -> {
+            throw UpstreamException.http(503, "down");
+        });
+        handlers.put("fakeB", call -> {
+            throw UpstreamException.http(500, "boom");
+        });
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> engine().runNonStream(body(), "test"));
+        assertEquals(List.of("ch-1", "ch-2"),
+                e.getAttempts().stream().map(UpstreamAttempt::channelCode).toList());
+        assertEquals(List.of("http_503", "http_500"),
+                e.getAttempts().stream().map(UpstreamAttempt::outcome).toList());
+    }
+
+    @Test
+    void runNonStream_http400_shouldCarryOnlyRejectedHop() {
+        handlers.put("fakeA", call -> {
+            throw UpstreamException.http(400, "{\"error\":{\"message\":\"bad\"}}");
+        });
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> engine().runNonStream(body(), "test"));
+        assertEquals(1, e.getAttempts().size());
+        assertEquals("http_400", e.getAttempts().get(0).outcome());
+    }
+
+    @Test
+    void runStream_exhausted_shouldCarryEachHopInOrder() {
+        Mockito.when(upstreamRegistry.get("fakeA")).thenReturn(Optional.of(failingStreamAdapter("fakeA", 503)));
+        Mockito.when(upstreamRegistry.get("fakeB")).thenReturn(Optional.of(failingStreamAdapter("fakeB", 500)));
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> engine().runStream(body(), "test", 1000));
+        assertEquals(List.of("ch-1", "ch-2"),
+                e.getAttempts().stream().map(UpstreamAttempt::channelCode).toList());
     }
 }

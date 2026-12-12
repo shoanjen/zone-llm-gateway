@@ -10,6 +10,7 @@ import com.zone.llmgateway.domain.repository.BlacklistRepository;
 import com.zone.llmgateway.domain.repository.ChannelHealthRepository;
 import com.zone.llmgateway.domain.repository.GatewayConfigRepository;
 import com.zone.llmgateway.domain.service.RouteSelector;
+import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.domain.valueobject.UpstreamCall;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
@@ -123,7 +124,8 @@ public class FailoverEngine {
                         e.getHttpStatus() == 0 ? (e.isTimeout() ? "timeout" : "network") : "http_" + e.getHttpStatus(), cost));
                 handleFailureSideEffects(pa, e);
                 if (!e.retryable()) {
-                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e));
+                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e))
+                            .withAttempts(toUpstreamAttempts(records));
                 }
                 if (e.getHttpStatus() != 429) {
                     allRateLimited = false;
@@ -165,7 +167,8 @@ public class FailoverEngine {
                 records.add(recordFail(pa, start, e));
                 handleFailureSideEffects(pa, e);
                 if (!e.retryable()) {
-                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e));
+                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e))
+                            .withAttempts(toUpstreamAttempts(records));
                 }
                 if (e.getHttpStatus() != 429) {
                     allRateLimited = false;
@@ -221,7 +224,8 @@ public class FailoverEngine {
                 records.add(recordFail(pa, start, e));
                 handleFailureSideEffects(pa, e);
                 if (!e.retryable()) {
-                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e));
+                    throw new GatewayException(GatewayErrorCode.BAD_REQUEST, "upstream rejected request: " + brief(e))
+                            .withAttempts(toUpstreamAttempts(records));
                 }
                 if (e.getHttpStatus() != 429) {
                     allRateLimited = false;
@@ -296,7 +300,17 @@ public class FailoverEngine {
         GatewayErrorCode code = allRateLimited ? GatewayErrorCode.ALL_RATE_LIMITED : GatewayErrorCode.ALL_CHANNELS_FAILED;
         return new GatewayException(code, "failover exhausted after " + records.size()
                 + " candidates (last: " + last + "), reason: "
-                + (lastError == null ? "unknown" : lastError.getMessage()));
+                + (lastError == null ? "unknown" : lastError.getMessage()))
+                .withAttempts(toUpstreamAttempts(records));
+    }
+
+    /**
+     * 每跳尝试转换为领域值对象（随失败异常带出，供失败访问行归因）。
+     */
+    private List<UpstreamAttempt> toUpstreamAttempts(List<Attempt> records) {
+        return records.stream()
+                .map(a -> new UpstreamAttempt(a.channelId(), a.channelCode(), a.gwCode(), a.costMs()))
+                .toList();
     }
 
     private UpstreamException normalize(Throwable t) {
