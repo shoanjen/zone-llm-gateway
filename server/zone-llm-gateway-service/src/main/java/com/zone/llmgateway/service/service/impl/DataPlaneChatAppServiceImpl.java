@@ -90,9 +90,11 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
         try {
             sink.open(ctx.getTraceId()); // 此刻才提交响应头
         } catch (RuntimeException e) {
-            // 响应头未能提交：作废已就绪的上游（订阅即取消，管道自行收尾）并补失败行
+            // 响应头未能提交：作废已就绪的上游。订阅被取消时管道已按 client_aborted 记下这次请求的访问行，
+            // 应用层不再补第二条（每次请求恰好一条），只留告警
             frames.subscribe().dispose();
-            recordFailure(ctx, call, e, true);
+            ZoneLog.warn("DataPlaneChatAppServiceImpl", "doChatStreaming",
+                    "流式响应头提交失败，已取消上游 traceId={}: {}", ctx.getTraceId(), e.toString());
             pipeline.releaseConcurrency(ctx);
             throw new GatewayException(GatewayErrorCode.INTERNAL_ERROR, "stream response unavailable", e);
         }

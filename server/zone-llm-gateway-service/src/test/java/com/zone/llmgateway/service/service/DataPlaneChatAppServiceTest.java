@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -239,16 +240,26 @@ class DataPlaneChatAppServiceTest {
     }
 
     @Test
-    void chatStreaming_openFails_shouldCancelPreparedUpstreamRecordAndRelease() {
+    void chatStreaming_openFails_shouldCancelPreparedUpstreamWithExactlyOneLineAndRelease() {
         when(authService.authenticate(any())).thenReturn(ctx());
-        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        // 访问行计数：管道在订阅被取消时记一条（真实管道的 doFinally→finalizeStream，client_aborted）；
+        // 应用层补发的失败行计同一条流水
+        AtomicInteger lines = new AtomicInteger();
         when(pipeline.runStream(any())).thenReturn(
-                Flux.<UpstreamFrame>never().doOnCancel(() -> cancelled.set(true)));
+                Flux.<UpstreamFrame>never().doOnCancel(() -> {
+                    cancelled.set(true);
+                    lines.incrementAndGet();
+                }));
+        doAnswer(inv -> {
+            lines.incrementAndGet();
+            return null;
+        }).when(pipeline).recordFailure(any());
         RecordingSink sink = new RecordingSink();
         sink.openFailure = new IllegalStateException("writer unavailable");
         assertCode(() -> app.chatStreaming(cmd(), body(true), sink), "internal_error");
         assertTrue(cancelled.get(), "响应头未提交应作废已就绪的上游");
-        assertSame(sink.openFailure, recordedFailure().failure());
+        assertEquals(1, lines.get(), "每次请求恰好一条访问行：上游被取消时管道已记，应用层不再补第二条");
         verify(pipeline).releaseConcurrency(any());
     }
 
