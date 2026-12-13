@@ -5,10 +5,30 @@ import api from '../api/client';
 
 interface Overview { requests: number; success: number; tokens: number; cost: number; }
 interface Monitor {
-  qpsRecent1m: number; requests5m: number; errorRate5m: number; activeStreams: number; meterDropped: number;
+  qpsRecent1m: number; requests5m: number; errorRate5m: number; activeStreams: number; activeConcurrency: number; meterDropped: number;
   channels: Array<{ channelId: number; code: string; name: string; provider: string; health: string; blacklistTtlSec?: number; windowSamples: number; windowFails: number }>;
 }
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }
+
+/**
+ * 「今日 tokens」的环比角标：取趋势接口最后两行（昨日、今日）计算。
+ * 不足两行或昨日 tokens 不大于 0 时没有可比基准，返回 null（不显示角标）。
+ */
+export function tokenTrendBadge(trend: TrendRow[]): string | null {
+  if (trend.length < 2) {
+    return null;
+  }
+  const yesterday = trend[trend.length - 2].tokens;
+  const today = trend[trend.length - 1].tokens;
+  if (!(yesterday > 0)) {
+    return null;
+  }
+  const magnitude = (Math.abs((today - yesterday) / yesterday) * 100).toFixed(1);
+  if (magnitude === '0.0') {
+    return '0.0%'; // 四舍五入后为 0 的微小变化不出现 -0.0%
+  }
+  return `${today >= yesterday ? '+' : '-'}${magnitude}%`;
+}
 
 /** 数字滚动（600ms ease-out，对齐原型 count-up） */
 function useCountUp(target: number, duration = 600) {
@@ -80,10 +100,10 @@ export default function Dashboard() {
       {/* KPI 行 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 20 }}>
         <KpiCard title="今日请求" icon="fa-paper-plane" color="#4F46E5" iconBg="#EEF2FF" value={fmt(req)} sub={<span>成功 <span className="mono" style={{ color: 'var(--success)' }}>{fmt(overview.success)}</span> · 失败 <span className="mono" style={{ color: 'var(--danger)' }}>{fmt(overview.requests - overview.success)}</span></span>} trend="fa-arrow-trend-up" />
-        <KpiCard title="今日 tokens" icon="fa-coins" color="#0891B2" iconBg="#ECFEFF" value={fmt(tok)} sub={<span>按别名/渠道聚合 · 单价快照口径</span>} trend="+12.4%" />
+        <KpiCard title="今日 tokens" icon="fa-coins" color="#0891B2" iconBg="#ECFEFF" value={fmt(tok)} sub={<span>按别名/渠道聚合 · 单价快照口径</span>} trend={tokenTrendBadge(trend)} />
         <KpiCard title="今日成本" icon="fa-yen-sign" color="#D97706" iconBg="#FFFBEB" value={`¥${fmt(cost, 2)}`} sub={<span>元 · 按事件时刻单价快照</span>} trend="单价快照" />
         <KpiCard title="实时（1min）" icon="fa-gauge" color="#059669" iconBg="#ECFDF5" value={fmt(qpm)}
-          sub={<span>QPM · 并发 <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeStreams ?? 0}</span> · SSE <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeStreams ?? 0}</span> · 丢弃 {monitor?.meterDropped ?? 0}</span>} trend="5s 轮询" />
+          sub={<span>QPM · 并发 <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeConcurrency ?? 0}</span> · SSE <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeStreams ?? 0}</span> · 丢弃 {monitor?.meterDropped ?? 0}</span>} trend="5s 轮询" />
       </div>
 
       {/* 趋势 + 渠道健康 */}
@@ -156,7 +176,9 @@ export default function Dashboard() {
 }
 
 function KpiCard({ title, icon, color, iconBg, value, sub, trend }: {
-  title: string; icon: string; color: string; iconBg: string; value: string; sub: React.ReactNode; trend: string;
+  title: string; icon: string; color: string; iconBg: string; value: string; sub: React.ReactNode;
+  /** 右上角标：图标类名、说明文案或环比角标；null 时不渲染 */
+  trend: string | null;
 }) {
   return (
     <div className="gw-card" style={{ padding: '18px 20px' }}>
@@ -167,9 +189,11 @@ function KpiCard({ title, icon, color, iconBg, value, sub, trend }: {
           </span>
           {title}
         </span>
-        <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-          {trend.startsWith('fa-') ? <i className={`fa-solid ${trend}`} style={{ color: 'var(--success)' }} /> : trend}
-        </span>
+        {trend != null && (
+          <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+            {trend.startsWith('fa-') ? <i className={`fa-solid ${trend}`} style={{ color: 'var(--success)' }} /> : trend}
+          </span>
+        )}
       </div>
       <div className="kpi-num mono" style={{ marginTop: 12, fontSize: 30, fontWeight: 600 }}>{value}</div>
       <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>{sub}</div>
