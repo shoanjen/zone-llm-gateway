@@ -54,12 +54,12 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
     private NonStreamChatResult doChatOnce(DataPlaneChatCmd cmd, JSONObject body) {
         PipelineContext ctx = authenticateOrRecord(cmd, body, false);
         PipelineCall call = newCallWithSummary(ctx, body);
-        checkGovernanceOrRecord(ctx, cmd, body, call, false);
+        checkGovernanceOrRecord(ctx, call, false);
         try {
             DataPlanePipelineService.NonStreamResult result = pipeline.runNonStream(call);
             return new NonStreamChatResult(result.body(), result.channelCode(), result.retried(), ctx.getTraceId());
         } catch (RuntimeException e) {
-            recordFailure(ctx, cmd, body, call, e, false);
+            recordFailure(ctx, call, e, false);
             throw e;
         } finally {
             pipeline.releaseConcurrency(ctx);
@@ -78,12 +78,12 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
         PipelineContext ctx = authenticateOrRecord(cmd, body, true);
         PipelineCall call = newCallWithSummary(ctx, body);
         call.setCallMode("stream");
-        checkGovernanceOrRecord(ctx, cmd, body, call, true);
+        checkGovernanceOrRecord(ctx, call, true);
         Flux<UpstreamFrame> frames;
         try {
             frames = pipeline.runStream(call); // 返回即首帧就绪
         } catch (RuntimeException e) {
-            recordFailure(ctx, cmd, body, call, e, true);
+            recordFailure(ctx, call, e, true);
             pipeline.releaseConcurrency(ctx);
             throw e;
         }
@@ -92,7 +92,7 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
         } catch (RuntimeException e) {
             // 响应头未能提交：作废已就绪的上游（订阅即取消，管道自行收尾）并补失败行
             frames.subscribe().dispose();
-            recordFailure(ctx, cmd, body, call, e, true);
+            recordFailure(ctx, call, e, true);
             pipeline.releaseConcurrency(ctx);
             throw new GatewayException(GatewayErrorCode.INTERNAL_ERROR, "stream response unavailable", e);
         }
@@ -119,22 +119,21 @@ public class DataPlaneChatAppServiceImpl implements DataPlaneChatAppService {
     /**
      * 治理前置；被拒时补一条失败访问行后原样抛出（此刻未持有并发槽，不归还）。
      */
-    private void checkGovernanceOrRecord(PipelineContext ctx, DataPlaneChatCmd cmd, JSONObject body,
-                                         PipelineCall call, boolean stream) {
+    private void checkGovernanceOrRecord(PipelineContext ctx, PipelineCall call, boolean stream) {
         try {
             pipeline.checkGovernance(ctx);
         } catch (RuntimeException e) {
-            recordFailure(ctx, cmd, body, call, e, stream);
+            recordFailure(ctx, call, e, stream);
             throw e;
         }
     }
 
     /**
      * 补发失败访问行（认证后的失败：带应用、密钥、摘要与耗时）。
+     * 模型别名取认证上下文：容灾引擎会就地改写请求体的 model 为上游模型名，不能再从请求体读。
      */
-    private void recordFailure(PipelineContext ctx, DataPlaneChatCmd cmd, JSONObject body, PipelineCall call,
-                               RuntimeException failure, boolean stream) {
-        recordQuietly(new DataPlaneFailureCmd(ctx, ctx.getPath(), ctx.getClientIp(), body.getString("model"),
+    private void recordFailure(PipelineContext ctx, PipelineCall call, RuntimeException failure, boolean stream) {
+        recordQuietly(new DataPlaneFailureCmd(ctx, ctx.getPath(), ctx.getClientIp(), ctx.getAlias(),
                 failure, stream, call.getSummary(), ctx.elapsedMs()));
     }
 

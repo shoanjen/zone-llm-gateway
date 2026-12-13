@@ -11,6 +11,7 @@ import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.service.request.DataPlaneChatCmd;
 import com.zone.llmgateway.service.request.DataPlaneFailureCmd;
+import com.zone.llmgateway.service.request.PipelineCall;
 import com.zone.llmgateway.service.service.impl.DataPlaneChatAppServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -158,11 +159,18 @@ class DataPlaneChatAppServiceTest {
         when(authService.authenticate(any())).thenReturn(ctx());
         GatewayException exhausted = new GatewayException(GatewayErrorCode.ALL_CHANNELS_FAILED, "x")
                 .withAttempts(List.of(new UpstreamAttempt(1L, "mock-a", "http_500", 3)));
-        when(pipeline.runNonStream(any())).thenThrow(exhausted);
-        GatewayException thrown = assertCode(() -> app.chatOnce(cmd(), body(false)), "all_channels_failed");
+        when(pipeline.runNonStream(any())).thenAnswer(inv -> {
+            // 容灾引擎每跳都会就地改写请求体的 model 为上游模型名（FailoverEngine.buildCall 作用于 call.body()）
+            ((PipelineCall) inv.getArgument(0)).body().put("model", "mock-chat-a");
+            throw exhausted;
+        });
+        JSONObject body = body(false);
+        GatewayException thrown = assertCode(() -> app.chatOnce(cmd(), body), "all_channels_failed");
+        assertEquals("mock-chat-a", body.getString("model"), "前置：请求体确已被改写");
         assertSame(exhausted, thrown);
         DataPlaneFailureCmd failure = recordedFailure();
         assertSame(exhausted, failure.failure());
+        assertEquals("test-alias", failure.requestedModel(), "失败行记调用方请求的别名，而不是被改写后的上游模型名");
         assertEquals("/v1/chat/completions", failure.path());
         assertTrue(failure.latencyMs() >= 0);
         verify(pipeline).releaseConcurrency(any());
