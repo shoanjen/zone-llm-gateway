@@ -12,14 +12,20 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -187,6 +193,12 @@ class DataPlaneIntegrationTest {
         HttpResponse<String> none = post("/v1/chat/completions", chatBody("test-alias", false), null);
         assertEquals(401, none.statusCode());
         assertEquals("invalid_api_key", JSON.parseObject(none.body()).getJSONObject("error").getString("code"));
+        // 鉴权失败同样有访问行：没有应用，带状态码与错误码
+        String traceId = err.getString("trace_id");
+        JSONObject row = JSON.parseObject(accessLine(traceId));
+        assertNotNull(row, "6s 内应发射鉴权失败访问行 traceId=" + traceId);
+        assertFailureLine(row, "401", "invalid_api_key");
+        assertNull(row.getLong("appId"), "鉴权失败没有应用");
     }
 
     @Test
@@ -199,6 +211,7 @@ class DataPlaneIntegrationTest {
         JSONArray data = JSON.parseObject(get.body()).getJSONArray("data");
         assertEquals(1, data.size());
         assertEquals("test-alias", data.getJSONObject(0).getString("id"));
+        assertTrue(data.getJSONObject(0).getLongValue("created") > 0, "OpenAI 模型对象必填 created");
     }
 
     @Test
@@ -211,6 +224,7 @@ class DataPlaneIntegrationTest {
                 .build();
         HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, resp.statusCode());
+        assertTrue(resp.headers().firstValue("X-Gw-Trace-Id").isPresent(), "流式响应头应带 X-Gw-Trace-Id");
         String body = resp.body();
         assertTrue(body.contains("data: [DONE]"), "应有终止帧");
         assertTrue(body.contains("\"usage\""), "应有 usage 帧（mock 末帧携带）");
@@ -235,14 +249,35 @@ class DataPlaneIntegrationTest {
     @Order(6)
     void qpmLimit_shouldReturn429() throws Exception {
         setApp("UPDATE gw_app SET qpm_limit = 2 WHERE id = 1");
-        Thread.sleep(5100);
-        int third = -1;
-        for (int i = 0; i < 3; i++) {
-            third = post("/v1/chat/completions", chatBody("test-alias", false), key).statusCode();
+        try {
+            Thread.sleep(5100);
+            waitUntilMinuteHead();
+            HttpResponse<String> third = null;
+            for (int i = 0; i < 3; i++) {
+                third = post("/v1/chat/completions", chatBody("test-alias", false), key);
+            }
+            assertEquals(429, third.statusCode(), "QPM=2 第 3 个请求应 429");
+            // 限流失败有访问行（已认证，带应用）
+            String traceId = JSON.parseObject(third.body()).getJSONObject("error").getString("trace_id");
+            JSONObject row = JSON.parseObject(accessLine(traceId));
+            assertNotNull(row, "6s 内应发射限流失败访问行 traceId=" + traceId);
+            assertFailureLine(row, "429", "rate_limit_exceeded");
+            assertEquals(1, row.getIntValue("appId"));
+            // 流式请求首帧前被限流：以状态码 + JSON 错误体返回，而不是 200 事件流
+            assertJsonError(post("/v1/chat/completions", chatBody("test-alias", true), key), 429, "rate_limit_exceeded");
+            // 手写客户端常带 Accept: text/event-stream：错误体不应因内容协商被吞掉
+            HttpRequest sse = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/chat/completions"))
+                    .header("Authorization", "Bearer " + key)
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "text/event-stream")
+                    .POST(HttpRequest.BodyPublishers.ofString(chatBody("test-alias", true).toJSONString()))
+                    .build();
+            assertJsonError(HTTP.send(sse, HttpResponse.BodyHandlers.ofString()), 429, "rate_limit_exceeded");
+        } finally {
+            // 用例中途失败也要恢复，否则后续用例全部被限流
+            setApp("UPDATE gw_app SET qpm_limit = 1000 WHERE id = 1");
+            Thread.sleep(5100);
         }
-        assertEquals(429, third, "QPM=2 第 3 个请求应 429");
-        setApp("UPDATE gw_app SET qpm_limit = 1000 WHERE id = 1");
-        Thread.sleep(5100);
     }
 
     // ===== route-app-binding：三层解析集成场景（独立路由/绑定数据，跑在既有种子之上） =====
@@ -269,6 +304,116 @@ class DataPlaneIntegrationTest {
         assertTrue(row.getString("attempts").contains("mock-b"), "attempts 应含成功跳: " + row.getString("attempts"));
         assertTrue(row.getIntValue("retried") >= 0);
         assertTrue(row.getString("summary") != null);
+    }
+
+    // ===== 失败可见性与流式错误语义（批 0）：首帧前失败按状态码返回 JSON；每次失败都有访问行 =====
+
+    @Test
+    @Order(8)
+    void stream_invalidKey_shouldReturn401JsonNotEventStream() throws Exception {
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("test-alias", true), "sk-llm-" + "0".repeat(32));
+        assertJsonError(resp, 401, "invalid_api_key");
+        assertFalse(resp.body().contains("data:"), "首帧前失败不应有事件流帧");
+    }
+
+    @Test
+    @Order(9)
+    void stream_quotaExceeded_shouldReturn403Json() throws Exception {
+        setApp("UPDATE gw_app SET daily_token_quota = 5 WHERE id = 1");
+        try {
+            Thread.sleep(5100); // 等待配置缓存过期（5s TTL）
+            assertJsonError(post("/v1/chat/completions", chatBody("test-alias", true), key), 403, "quota_exceeded");
+        } finally {
+            setApp("UPDATE gw_app SET daily_token_quota = 100000000 WHERE id = 1");
+            Thread.sleep(5100);
+        }
+    }
+
+    @Test
+    @Order(10)
+    void allChannelsFailed_shouldReturn502AndEmitFailureLine() throws Exception {
+        // 唯一候选为 mock-a（注入 500），必穷尽
+        setApp("INSERT INTO gw_route (id, alias, max_failover, status) VALUES (3, 'fail-alias', 3, 1)");
+        setApp("INSERT INTO gw_route_target (route_id, channel_id, model_id, priority, weight, degraded, enabled) VALUES (3, 1, 1, 100, 100, 0, 1)");
+        try {
+            Thread.sleep(5500); // 等配置快照 5s TTL 刷新，新路由进入快照
+            HttpResponse<String> resp = post("/v1/chat/completions", chatBody("fail-alias", false), key);
+            assertEquals(502, resp.statusCode(), resp.body());
+            JSONObject err = JSON.parseObject(resp.body()).getJSONObject("error");
+            assertEquals("all_channels_failed", err.getString("code"));
+            String traceId = err.getString("trace_id");
+            JSONObject row = JSON.parseObject(accessLine(traceId));
+            assertNotNull(row, "6s 内应发射容灾穷尽失败访问行 traceId=" + traceId);
+            assertFailureLine(row, "502", "all_channels_failed");
+            assertEquals("fail-alias", row.getString("alias"));
+            assertEquals(1, row.getIntValue("appId"));
+            assertTrue(row.getString("attempts").contains("mock-a") && row.getString("attempts").contains("http_500"),
+                    "attempts 应含每跳结果: " + row.getString("attempts"));
+            // 认证后的失败计入统计：没有渠道记 0，计一次请求、不计成功
+            JSONObject stat = awaitRow("SELECT request_count, success_count FROM gw_usage_stat_day "
+                    + "WHERE app_id = 1 AND alias = 'fail-alias' AND channel_id = 0");
+            assertNotNull(stat, "6s 内应累加统计行 alias=fail-alias");
+            assertTrue(stat.getLongValue("request_count") >= 1, String.valueOf(stat));
+            assertEquals(0, stat.getLongValue("success_count"), String.valueOf(stat));
+        } finally {
+            setApp("DELETE FROM gw_route_target WHERE route_id = 3");
+            setApp("DELETE FROM gw_route WHERE id = 3");
+        }
+    }
+
+    @Test
+    @Order(11)
+    void stream_clientDisconnect_shouldReleaseAndRecordClientAborted() throws Exception {
+        // 应用并发上限设为 1：流中断开后若不归还并发槽，后续请求会被 429 拒绝
+        setApp("UPDATE gw_app SET concurrency_limit = 1 WHERE id = 1");
+        setApp("INSERT INTO gw_channel (id, code, name, provider, base_url, timeout_ms, credential_mode, status, extra) VALUES "
+                + "(3, 'mock-slow', 'MockSlow', 'mock', NULL, 60000, 'NONE', 1, '{\"chunkIntervalMs\":200,\"totalTokens\":60,\"failRate\":0.0}')");
+        setApp("INSERT INTO gw_model (id, channel_id, model_name, capability, price_in, price_out, status) VALUES "
+                + "(3, 3, 'mock-chat-slow', 'chat', 0, 0, 1)");
+        setApp("INSERT INTO gw_route (id, alias, max_failover, status) VALUES (4, 'slow-alias', 3, 1)");
+        setApp("INSERT INTO gw_route_target (route_id, channel_id, model_id, priority, weight, degraded, enabled) VALUES (4, 3, 3, 100, 100, 0, 1)");
+        try {
+            Thread.sleep(5500); // 等配置快照 5s TTL 刷新
+            HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/chat/completions"))
+                    .header("Authorization", "Bearer " + key)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(chatBody("slow-alias", true).toJSONString()))
+                    .build();
+            HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, resp.statusCode());
+            String traceId = resp.headers().firstValue("X-Gw-Trace-Id").orElseThrow();
+            try (InputStream body = resp.body()) {
+                assertTrue(readFirstByte(body) >= 0, "应收到首帧的首字节");
+            } // 读完首字节即关闭响应体 = 客户端在首帧后断开
+            Thread.sleep(2000); // 慢速渠道每 200ms 一帧：下一帧写出时探测到断开，归还并发槽
+            HttpResponse<String> next = post("/v1/chat/completions", chatBody("test-alias", false), key);
+            assertEquals(200, next.statusCode(), "并发上限=1：流断开后应归还并发槽（未归还是 429）: " + next.body());
+            JSONObject row = JSON.parseObject(accessLine(traceId));
+            assertNotNull(row, "6s 内应发射访问行 traceId=" + traceId);
+            assertFailureLine(row, "499", "client_aborted");
+        } finally {
+            setApp("DELETE FROM gw_route_target WHERE route_id = 4");
+            setApp("DELETE FROM gw_route WHERE id = 4");
+            setApp("DELETE FROM gw_model WHERE id = 3");
+            setApp("DELETE FROM gw_channel WHERE id = 3");
+            setApp("UPDATE gw_app SET concurrency_limit = 50 WHERE id = 1");
+            Thread.sleep(5100);
+        }
+    }
+
+    @Test
+    @Order(12)
+    void modelNotFound_shouldReturn404AndEmitFailureLine() throws Exception {
+        // 此时应用默认路由为空（Order 90 才设置）：未知别名 → model_not_found
+        HttpResponse<String> resp = post("/v1/chat/completions", chatBody("unknown-model", false), key);
+        assertEquals(404, resp.statusCode(), resp.body());
+        JSONObject err = JSON.parseObject(resp.body()).getJSONObject("error");
+        assertEquals("model_not_found", err.getString("code"));
+        JSONObject row = JSON.parseObject(accessLine(err.getString("trace_id")));
+        assertNotNull(row, "6s 内应发射访问行 traceId=" + err.getString("trace_id"));
+        assertFailureLine(row, "404", "model_not_found");
+        assertEquals("unknown-model", row.getString("alias"));
+        assertEquals(1, row.getIntValue("appId"));
     }
 
     @Test
@@ -345,6 +490,83 @@ class DataPlaneIntegrationTest {
         try (Connection conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
              Statement st = conn.createStatement()) {
             st.execute(sql);
+        }
+    }
+
+    /**
+     * QPM 计数按自然分钟重置：连发的请求跨过整分时，后面的请求会落进新窗口而不再被限流。
+     * 快到整分时先等到下一分钟开头再连发，避免用例随运行时刻偶发失败。
+     */
+    private static void waitUntilMinuteHead() throws InterruptedException {
+        int secondOfMinute = LocalTime.now().getSecond();
+        if (secondOfMinute >= 55) {
+            Thread.sleep((62 - secondOfMinute) * 1000L);
+        }
+    }
+
+    /**
+     * 查询单行：返回结果集第一行（列名小写），没有行返回 null。
+     */
+    private JSONObject queryRow(String sql) throws Exception {
+        try (Connection conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            if (!rs.next()) {
+                return null;
+            }
+            ResultSetMetaData meta = rs.getMetaData();
+            JSONObject row = new JSONObject();
+            for (int i = 1; i <= meta.getColumnCount(); i++) {
+                row.put(meta.getColumnLabel(i).toLowerCase(Locale.ROOT), rs.getObject(i));
+            }
+            return row;
+        }
+    }
+
+    /**
+     * 轮询单行（计量线程异步累加），6s 超时返回 null。
+     */
+    private JSONObject awaitRow(String sql) throws Exception {
+        long deadline = System.currentTimeMillis() + 6000;
+        JSONObject row = queryRow(sql);
+        while (row == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(150);
+            row = queryRow(sql);
+        }
+        return row;
+    }
+
+    /**
+     * 首帧前失败的响应：真实状态码 + JSON 错误体（OpenAI 形态）。
+     */
+    private static void assertJsonError(HttpResponse<String> resp, int status, String code) {
+        assertEquals(status, resp.statusCode(), resp.body());
+        assertTrue(resp.headers().firstValue("Content-Type").orElse("").startsWith("application/json"),
+                "Content-Type=" + resp.headers().firstValue("Content-Type").orElse(""));
+        assertEquals(code, JSON.parseObject(resp.body()).getJSONObject("error").getString("code"));
+    }
+
+    /**
+     * 失败访问行：code 为状态码，msg 与 gwCode 为错误码。
+     */
+    private static void assertFailureLine(JSONObject row, String code, String gwCode) {
+        assertNotNull(row, "应有失败访问行");
+        assertEquals(code, row.getString("code"), row.toJSONString());
+        assertEquals(gwCode, row.getString("gwCode"), row.toJSONString());
+        assertEquals(gwCode, row.getString("msg"), row.toJSONString());
+    }
+
+    /**
+     * 读响应体首字节（带超时：首帧迟迟不到时让用例明确失败，而不是挂住）。
+     */
+    private static int readFirstByte(InputStream body) throws Exception {
+        FutureTask<Integer> read = new FutureTask<>(body::read);
+        Thread.ofVirtual().name("itest-first-byte").start(read);
+        try {
+            return read.get(10, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            read.cancel(true);
+            throw e;
         }
     }
 }
