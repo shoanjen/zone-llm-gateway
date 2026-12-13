@@ -98,8 +98,19 @@ d=json.load(sys.stdin)
 assert 'choices' in d, d
 print('content:', d['choices'][0]['message']['content'], '| usage:', d['usage'])"
 
-echo "== 4. 流式（真实上游，含 usage 帧 + [DONE]）=="
-curl -s -N --max-time 60 "$BASE/v1/chat/completions" \
+echo "== 3.5 流式错误语义（首帧前失败按真实状态码返回 JSON 错误体，而不是 200 事件流）=="
+S401=$(curl -s -o /tmp/gw-e2e-s401.txt -w '%{http_code} %{content_type}' --max-time 15 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer sk-llm-00000000000000000000000000000000" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":8,"stream":true}')
+echo "$S401" | grep -q '^401 application/json' || { echo "流式无效密钥应 401 JSON，实际: $S401"; cat /tmp/gw-e2e-s401.txt; exit 1; }
+python3 -c "
+import json
+e=json.load(open('/tmp/gw-e2e-s401.txt'))['error']
+assert e['code']=='invalid_api_key' and e.get('trace_id'), e
+print('流式无效密钥：401 JSON，code', e['code'])"
+
+echo "== 4. 流式（真实上游，含 usage 帧 + [DONE]；响应头带 X-Gw-Trace-Id）=="
+curl -s -N -D /tmp/gw-e2e-stream-h.txt --max-time 60 "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"从 1 数到 3"}],"max_tokens":12,"stream":true,"stream_options":{"include_usage":true}}' \
   | python3 -c "
@@ -108,6 +119,7 @@ frames=[l for l in sys.stdin if l.startswith('data: ')]
 assert any('[DONE]' in f for f in frames), '缺 [DONE]'
 assert any('\"usage\"' in f for f in frames), '缺 usage 帧'
 print('流式帧 OK：', len(frames), '帧，含 usage 与 [DONE]')"
+grep -qi "x-gw-trace-id" /tmp/gw-e2e-stream-h.txt || { echo "流式响应头缺 X-Gw-Trace-Id"; exit 1; }
 
 echo "== 5. trace 可归因（经平台 CH HTTP 查 access 流，幂等重试）=="
 # gw_request_log 落库与 /logs/{traceId} 端点已退役；明细真源 = zone-log-platform access 流
