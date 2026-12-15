@@ -24,6 +24,18 @@ public class AdminUserRepositoryImpl implements AdminUserRepository {
     }
 
     @Override
+    public long count() {
+        return mapper.selectCount(null);
+    }
+
+    @Override
+    public void save(AdminUser admin) {
+        GwAdminUserDO row = GwAdminUserTranslator.toDo(admin);
+        mapper.insert(row);
+        admin.setId(row.getId());
+    }
+
+    @Override
     public void recordLogin(Long id, LocalDateTime at) {
         GwAdminUserDO patch = new GwAdminUserDO();
         patch.setId(id);

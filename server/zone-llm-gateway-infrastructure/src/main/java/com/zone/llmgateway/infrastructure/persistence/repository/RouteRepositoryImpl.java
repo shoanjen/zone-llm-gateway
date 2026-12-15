@@ -46,6 +46,16 @@ public class RouteRepositoryImpl implements RouteRepository {
     }
 
     @Override
+    public List<Route> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return routeMapper.selectList(new LambdaQueryWrapper<GwRouteDO>().in(GwRouteDO::getId, ids)).stream()
+                .map(GwRouteTranslator::toEntity)
+                .toList();
+    }
+
+    @Override
     public List<RouteTarget> targetsOf(Long routeId) {
         return targetMapper.selectList(new LambdaQueryWrapper<GwRouteTargetDO>()
                         .eq(GwRouteTargetDO::getRouteId, routeId)

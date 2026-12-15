@@ -19,6 +19,14 @@ public interface RouteRepository {
     PageResult<Route> page(PageQuery q);
 
     /**
+     * 按 id 批量查路由；ids 为空时不触库、返回空列表（结果顺序不保证）。
+     *
+     * @param ids 路由 id 集合
+     * @return 路由实体列表，无则空列表
+     */
+    List<Route> findByIds(List<Long> ids);
+
+    /**
      * 路由候选目标列表（priority 升序），无则空列表。
      *
      * @param routeId 路由 id

@@ -16,6 +16,20 @@ public interface AdminUserRepository {
     AdminUser findByUsername(String username);
 
     /**
+     * 管理员总数（首管理员初始化的空表判定）。
+     *
+     * @return 管理员数量
+     */
+    long count();
+
+    /**
+     * 新增管理员并回写自增 id。
+     *
+     * @param admin 管理员实体（用户名/密码哈希/状态）
+     */
+    void save(AdminUser admin);
+
+    /**
      * 更新最近登录时间。
      *
      * @param id 管理员 id
