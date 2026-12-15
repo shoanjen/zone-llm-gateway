@@ -23,6 +23,16 @@ public class GatewayProperties {
      */
     private String envFile = "";
 
+    /**
+     * 首管理员初始化用户名（环境变量 LLM_GW_ADMIN_USERNAME 未设时回退此值）
+     */
+    private String adminUsername = "admin";
+
+    /**
+     * 首管理员初始化密码（环境变量 LLM_GW_ADMIN_PASSWORD 未设时回退此值；空 = 表为空时不创建）
+     */
+    private String adminPassword = "";
+
     @Data
     public static class DataPlane {
         private String pathPrefix = "/v1";
