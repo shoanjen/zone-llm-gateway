@@ -18,6 +18,7 @@ public class GatewayProperties {
     private Metering metering = new Metering();
     private Platform platform = new Platform();
     private Playground playground = new Playground();
+    private Security security = new Security();
     /**
      * 工作区根 .env 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
      */
@@ -33,11 +34,27 @@ public class GatewayProperties {
      */
     private String adminPassword = "";
 
+    /**
+     * 启动时导入演示数据（环境变量 LLM_GW_DEMO_SEED 未设时回退此值；demo- 前缀、mock 上游零外部请求）
+     */
+    private boolean demoSeed = false;
+
     @Data
     public static class DataPlane {
         private String pathPrefix = "/v1";
         private boolean logSummary = true;
         private int summaryMaxBytes = 2048;
+    }
+
+    /**
+     * 安全启动守卫（键面 llm-gateway.security）。
+     */
+    @Data
+    public static class Security {
+        /**
+         * true 时启动要求环境变量 LLM_GW_MASTER_KEY 已配置，缺失即启动失败（prod fail-fast）
+         */
+        private boolean requireMasterKey = false;
     }
 
     @Data
