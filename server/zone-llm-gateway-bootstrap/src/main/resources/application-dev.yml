@@ -46,6 +46,15 @@ spring:
 llm-gateway:
   platform:
     enabled: true   # dev 接工作区日志平台（总纲第三节共享服务）：夜间聚合纠偏 + 失败访问行归因查询
+  access-log:
+    file: logs/zone-llm-gateway.jsonl   # 访问行文件出口（采集契约路径，Vector tail）
+    rolling-pattern: logs/zone-llm-gateway.%d{yyyy-MM-dd}.jsonl
+
+# 文件版日志出口（批 1 双版）：.log 诊断 + .jsonl 访问行均落项目工作目录（与既有采集契约一致）
+logging:
+  config: classpath:logback-access-file.xml
+  file:
+    name: logs/zone-llm-gateway.log
 
 # zone 行为键（去方言化：连接/池一律官方键）
 zone:

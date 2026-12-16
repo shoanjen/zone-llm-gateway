@@ -26,8 +26,8 @@ management:
         include: health,info
 
 logging:
-  file:
-    name: logs/zone-llm-gateway.log
+  # 文件出口（.log/.jsonl）按 profile 选用 logback-access-file.xml（批 1 双版出口）：
+  # 默认版 logback-spring.xml 一切走标准输出，容器/裸 jar 部署无需挂卷
   level:
     com.zone.llmgateway: INFO
 

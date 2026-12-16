@@ -1,34 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  logback 配置（结构化发射通道；诊断通道已于 2026-12-05 通用接口日志库迁移中拆除）：
-  ① 既有行为保持：Spring Boot defaults + console/file appender 三件套（logging.file.name /
-     logging.pattern.* 仍由 application.yml 驱动，诊断日志落 .log 本地文件，TEXT 格式不采集）；
-  ② 结构化发射通道：logger「ZLOG_STRUCTURED」→ AsyncAppender(neverBlock) →
-     RollingFileAppender logs/zone-llm-gateway.jsonl（按天滚动留 3 天、%m%n 纯行、
-     immediateFlush=true 逐行刷盘保证 Vector tail 秒级可见；AsyncAppender 已削峰，逐行 flush µs 级）。
+  logback 默认配置（批 1 开源适配）：一切日志走标准输出——容器/裸 jar 部署无需挂卷。
+  ① 结构化发射通道：logger「ZLOG_STRUCTURED」→ AsyncAppender(neverBlock) → CONSOLE
+     （访问行逐行 JSON，%m%n 纯行；采集方从 stdout 收集）；
+  ② 诊断日志（Spring/ZoneLog TEXT）随 root → CONSOLE。
+  需要文件出口的部署（含作者工作区 dev/test 的 logs/*.jsonl 采集契约）：
+  logging.config=classpath:logback-access-file.xml——文件版含 console+常规文件+访问行 RollingFile，
+  路径由 llm-gateway.access-log.file / .rolling-pattern 注入，两种出口不叠加（默认版不落任何文件）。
 -->
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
-    <property name="LOG_FILE" value="${LOG_FILE:-logs/zone-llm-gateway.log}"/>
-    <include resource="org/springframework/boot/logging/logback/file-appender.xml"/>
 
-    <appender name="ZLOG_STRUCTURED_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <file>logs/zone-llm-gateway.jsonl</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/zone-llm-gateway.%d{yyyy-MM-dd}.jsonl</fileNamePattern>
-            <maxHistory>3</maxHistory>
-        </rollingPolicy>
-        <encoder>
-            <pattern>%m%n</pattern>
-            <charset>UTF-8</charset>
-        </encoder>
-    </appender>
     <appender name="ZLOG_STRUCTURED_ASYNC" class="ch.qos.logback.classic.AsyncAppender">
         <queueSize>1024</queueSize>
         <discardingThreshold>0</discardingThreshold>
         <neverBlock>true</neverBlock>
-        <appender-ref ref="ZLOG_STRUCTURED_FILE"/>
+        <appender-ref ref="CONSOLE"/>
     </appender>
     <logger name="ZLOG_STRUCTURED" level="INFO" additivity="false">
         <appender-ref ref="ZLOG_STRUCTURED_ASYNC"/>
@@ -36,6 +24,5 @@
 
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
-        <appender-ref ref="FILE"/>
     </root>
 </configuration>

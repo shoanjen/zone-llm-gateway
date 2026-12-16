@@ -6,11 +6,11 @@ import com.alibaba.fastjson2.JSONObject;
 import com.zone.llmgateway.bootstrap.GatewayApplication;
 import com.zone.llmgateway.common.util.ApiKeyManager;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.connection.RedisConnection;
-import org.springframework.data.redis.connection.RedisConnectionFactory;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -46,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.*;
                 "llm-gateway.metering.estimate-fallback=true",
         })
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DataPlaneIntegrationTest {
 
     /**
@@ -54,17 +53,21 @@ class DataPlaneIntegrationTest {
      * 多个检出并行跑测试时用 -Dgw.it.db-name / -Dgw.it.redis-db 错开，避免互相建删库、互踩计数与拉黑。
      */
     private static final String IT_DB = System.getProperty("gw.it.db-name", "zone_llm_gateway_test");
+    /** 与 IT_DB 同一隔离机制：-Dgw.it.redis-db 覆盖（缺省 db5）。 */
+    private static final int IT_REDIS_DB = Integer.getInteger("gw.it.redis-db", 5);
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final String TEST_DB_URL = "jdbc:mysql://localhost:3306/" + IT_DB + "?useSSL=false&allowPublicKeyRetrieval=true";
     private static String key;
     @LocalServerPort
     private int port;
-    @Autowired
-    private RedisConnectionFactory redisConnectionFactory;
 
+    /**
+     * 须静态：GatewayStartupRunner 在上下文装载期即访问 MySQL（PER_CLASS 实例先建、上下文早于非静态
+     * @BeforeAll——库未建即 Unknown database；批 1 任务 5 同款裁决）。Redis flush 因此手建连接（suite 集成测试同款）。
+     */
     @BeforeAll
-    void prepareDatabase() throws Exception {
+    static void prepareDatabase() throws Exception {
         try (Connection conn = DriverManager.getConnection(
                 "jdbc:mysql://localhost:3306/?useSSL=false&allowPublicKeyRetrieval=true", "root", "rootroot");
              Statement st = conn.createStatement()) {
@@ -76,8 +79,14 @@ class DataPlaneIntegrationTest {
             }
         }
         // Redis 测试库同样从干净状态开始：上一轮留下的拉黑（健康窗口触发的 60s 拉黑）与计数会让下一轮的路由/限流断言失真
-        try (RedisConnection conn = redisConnectionFactory.getConnection()) {
+        RedisStandaloneConfiguration redisCfg = new RedisStandaloneConfiguration("127.0.0.1", 6379);
+        redisCfg.setDatabase(IT_REDIS_DB);
+        LettuceConnectionFactory redisFactory = new LettuceConnectionFactory(redisCfg);
+        redisFactory.afterPropertiesSet();
+        try (RedisConnection conn = redisFactory.getConnection()) {
             conn.serverCommands().flushDb();
+        } finally {
+            redisFactory.destroy();
         }
         seed();
     }

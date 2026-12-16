@@ -40,6 +40,14 @@ spring:
 llm-gateway:
   platform:
     enabled: true   # test 同 dev 接工作区日志平台（夜间聚合纠偏）
+  access-log:
+    file: logs/zone-llm-gateway.jsonl
+    rolling-pattern: logs/zone-llm-gateway.%d{yyyy-MM-dd}.jsonl
+
+logging:
+  config: classpath:logback-access-file.xml
+  file:
+    name: logs/zone-llm-gateway.log
 
 zone:
   middleware:
