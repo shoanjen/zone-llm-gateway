@@ -19,6 +19,7 @@ public class GatewayProperties {
     private Platform platform = new Platform();
     private Playground playground = new Playground();
     private Security security = new Security();
+    private Console console = new Console();
     /**
      * 工作区根 .env 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
      */
@@ -44,6 +45,22 @@ public class GatewayProperties {
         private String pathPrefix = "/v1";
         private boolean logSummary = true;
         private int summaryMaxBytes = 2048;
+        /**
+         * 接入代码示例展示的对外地址（/api/admin/v1/apps/{id}/code-samples 片段；
+         * 对外暴露域名/端口的部署按需覆盖，缺省本机 8215）
+         */
+        private String publicBaseUrl = "http://localhost:8215/v1";
+    }
+
+    /**
+     * 控制台运行时配置下发（GET /api/console/v1/config）：控制台启动时拉取一次。
+     */
+    @Data
+    public static class Console {
+        /**
+         * 日志平台检索台地址（控制台「失败请求检索」卡片外链；空 = 不显示该卡片）
+         */
+        private String logPlatformUrl = "";
     }
 
     /**

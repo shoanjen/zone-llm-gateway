@@ -1,5 +1,6 @@
 package com.zone.llmgateway.service.service.impl;
 
+import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.llmgateway.domain.GatewayException;
@@ -22,6 +23,7 @@ public class CodeGenServiceImpl implements CodeGenService {
 
     private final AppRepository appRepository;
     private final ApiKeyRepository apiKeyRepository;
+    private final GatewayProperties props;
     /** 生成接入代码：curl/Python/Node 三语言示例，密钥以占位符呈现（防泄露）。 */
     public CodeSamplesRes samples(CodeSamplesQuery query) {
         return guard("samples", () -> doSamples(query));
@@ -37,7 +39,7 @@ public class CodeGenServiceImpl implements CodeGenService {
                 ? apiKeyRepository.findById(keyIdNum).orElse(null)
                 : apiKeyRepository.findFirstEnabledByApp(appId).orElse(null);
         String masked = key == null ? "sk-llm-<在控制台签发密钥>" : key.getKeyPrefix() + "…(完整密钥请重新签发或在签发时复制)";
-        String base = "http://localhost:8215/v1";
+        String base = props.getDataPlane().getPublicBaseUrl();
 
         String curl = String.format("""
                 curl -s %s/chat/completions \\

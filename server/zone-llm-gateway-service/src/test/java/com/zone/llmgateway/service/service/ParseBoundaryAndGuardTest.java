@@ -28,7 +28,7 @@ class ParseBoundaryAndGuardTest {
 
     @Test
     void codeGen_keyIdNotNumeric_shouldBeBIZ4001() {
-        CodeGenService svc = new CodeGenServiceImpl(appRepository, apiKeyRepository);
+        CodeGenService svc = new CodeGenServiceImpl(appRepository, apiKeyRepository, new com.zone.llmgateway.common.config.GatewayProperties());
         CodeSamplesQuery query = new CodeSamplesQuery();
         query.setAppId(1L);
         query.setKeyId("abc");
