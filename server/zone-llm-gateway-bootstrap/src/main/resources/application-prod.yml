@@ -4,7 +4,8 @@ server:
 
 spring:
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:zone_llm_gateway}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true
+    # DB_URL 可整串覆盖（容器内网等 TLS/时区与默认不同的部署场景）；缺省拼 DB_HOST/DB_PORT/DB_NAME
+    url: ${DB_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:zone_llm_gateway}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -32,8 +33,16 @@ spring:
     locations: classpath:db/migration
   nacos:
     config:
+      enabled: false   # prod 默认不接 Nacos（GA 组件 enabled 缺省 true、无任何键也装配 NacosConfigManager——须显式关；批 1 边界调查 javap 实证）；要接配置中心：SPRING_NACOS_CONFIG_ENABLED=true + 地址/凭据环境变量
       username: ${NACOS_USERNAME:}
       password: ${NACOS_PASSWORD:}   # prod 无字面回退（spec config-center 凭据边界）：缺失=配置中心连接失败，走 fail-safe 本地兜底不阻塞
+
+# llm-gateway 环境相关键（行为键面在 application.yml）
+llm-gateway:
+  security:
+    require-master-key: true   # prod fail-fast：环境变量 LLM_GW_MASTER_KEY 缺失即拒绝启动（加密渠道凭据用；批 1 解耦）
+  platform:
+    enabled: false   # prod 默认不接日志平台：夜间重算不执行不报错；接入平台的部署经 llm-gateway.platform.* 打开
 
 zone:
   middleware:

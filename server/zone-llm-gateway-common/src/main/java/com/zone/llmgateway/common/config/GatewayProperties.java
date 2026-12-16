@@ -119,6 +119,11 @@ public class GatewayProperties {
     @Data
     public static class Platform {
         /**
+         * 平台耦合总开关：夜间重算（AggregationService）等对 zone-log-platform 的依赖项受控；
+         * 默认关——未接日志平台的部署不执行不报错，dev/test 与接平台的部署显式打开
+         */
+        private boolean enabled = false;
+        /**
          * zone-log-platform CH HTTP 端点（夜间聚合纠偏查询；总纲第三节共享服务）
          */
         private String chHttpUrl = "http://127.0.0.1:4703";

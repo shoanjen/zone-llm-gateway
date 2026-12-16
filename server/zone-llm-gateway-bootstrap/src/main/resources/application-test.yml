@@ -31,8 +31,15 @@ spring:
     locations: classpath:db/migration
   nacos:
     config:
+      enabled: true                  # test 同 dev 接配置中心（容器 llmgw-nacos）
+      server-addr: 127.0.0.1:8848
       username: nacos
       password: nacos-gw-2026   # test 字面回退值（同 dev）
+
+# llm-gateway 环境相关键（行为键面在 application.yml）
+llm-gateway:
+  platform:
+    enabled: true   # test 同 dev 接工作区日志平台（夜间聚合纠偏）
 
 zone:
   middleware:

@@ -75,7 +75,9 @@ class MeterAndAggregationTest {
     void aggregation_recompute_shouldGroupFromPlatformRows() {
         PlatformAccessQuery platform = mock(PlatformAccessQuery.class);
         GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
-        AggregationService svc = new AggregationService(platform, statMapper);
+        GatewayProperties enabled = new GatewayProperties();
+        enabled.getPlatform().setEnabled(true);
+        AggregationService svc = new AggregationService(platform, statMapper, enabled);
 
         when(platform.dailyAggregation(LocalDate.of(2026, 11, 13))).thenReturn(List.of(
                 new PlatformAccessQuery.AccessDailyRow(1L, "glm-4-flash", 1L,
@@ -97,7 +99,9 @@ class MeterAndAggregationTest {
     void aggregation_platformDown_shouldThrowForScheduledSkip() {
         PlatformAccessQuery platform = mock(PlatformAccessQuery.class);
         GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
-        AggregationService svc = new AggregationService(platform, statMapper);
+        GatewayProperties enabled = new GatewayProperties();
+        enabled.getPlatform().setEnabled(true);
+        AggregationService svc = new AggregationService(platform, statMapper, enabled);
         when(platform.dailyAggregation(any())).thenThrow(
                 new com.zone.middleware.common.exception.ZoneBusinessException(
                         com.zone.middleware.common.error.BusinessError.BUSINESS_FAILED, "平台 access 查询失败: timeout"));

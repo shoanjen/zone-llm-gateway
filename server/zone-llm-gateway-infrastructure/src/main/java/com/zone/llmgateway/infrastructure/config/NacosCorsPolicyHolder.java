@@ -57,7 +57,7 @@ public class NacosCorsPolicyHolder implements CorsPolicyProvider {
     private ScheduledExecutorService retryExecutor;
 
     public NacosCorsPolicyHolder(GatewayProperties gatewayProperties,
-                                 @Value("${spring.nacos.config.server-addr:127.0.0.1:8848}") String serverAddr,
+                                 @Value("${spring.nacos.config.server-addr:}") String serverAddr,
                                  @Value("${spring.nacos.config.username:}") String username,
                                  @Value("${spring.nacos.config.password:}") String password) {
         this.gatewayProperties = gatewayProperties;

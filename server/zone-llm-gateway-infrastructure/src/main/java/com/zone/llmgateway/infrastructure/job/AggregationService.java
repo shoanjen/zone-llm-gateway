@@ -1,6 +1,7 @@
 package com.zone.llmgateway.infrastructure.job;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.domain.gateway.PlatformAccessQuery;
 import com.zone.llmgateway.infrastructure.persistence.dataobject.GwUsageStatDayDO;
 import com.zone.llmgateway.infrastructure.persistence.mapper.GwUsageStatDayMapper;
@@ -18,6 +19,8 @@ import java.util.List;
  * （zone-log-platform ClickHouse，traceId 去重语义）为明细真源全量重算昨日聚合（幂等纠偏）。
  * 明细落库与清理已随 gw_request_log 退役（保留期归平台 TTL）；平台不可达时留痕跳过当日，
  * 实时 upsert（MeterCollector）不受影响。
+ * <p>受 llm-gateway.platform.enabled 开关控制（批 1 解耦）：默认关——未接日志平台的部署
+ * 不执行夜间重算、也不报错；打开（dev/test 及接平台的部署）才查询。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -25,9 +28,15 @@ public class AggregationService {
 
     private final PlatformAccessQuery platformAccessQuery;
     private final GwUsageStatDayMapper statMapper;
+    private final GatewayProperties props;
 
     @Scheduled(cron = "0 5 0 * * ?", zone = "Asia/Shanghai")
     public void recomputeYesterdayAndCleanup() {
+        if (!props.getPlatform().isEnabled()) {
+            ZoneLog.info("AggregationService", "recomputeYesterdayAndCleanup",
+                    "平台夜间重算未启用（llm-gateway.platform.enabled=false），跳过");
+            return;
+        }
         try {
             recompute(LocalDate.now().minusDays(1));
         } catch (Exception e) {
