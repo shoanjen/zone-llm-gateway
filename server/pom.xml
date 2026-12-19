@@ -39,10 +39,27 @@
              在 dev yml 排除 Knife4jAutoConfiguration，由 web/config/Knife4jCompatConfig 重注册
              其余三个健康 Bean（basic 认证/prod 盾/操作定制器，均不触 springdoc 内部 API） -->
         <springdoc.version>2.8.6</springdoc.version>
-        <zone-middleware.version>1.0.0-SNAPSHOT</zone-middleware.version>
+        <!-- suite 正式版（2026-12-14 随 tag v1.0.1 发布到自建仓库）；本地联调未发布改动：
+             suite 仓 install 后以 -Dzone-middleware.version=1.0.x-SNAPSHOT 覆盖（见 CONTRIBUTING.md） -->
+        <zone-middleware.version>1.0.1</zone-middleware.version>
         <archunit.version>1.3.0</archunit.version>
         <spring-alibaba-nacos.version>2023.0.3.3</spring-alibaba-nacos.version>
     </properties>
+
+    <!-- suite 公开发布仓库（GitHub Pages 托管 Maven 仓库；只收正式版）。
+         ⚠️ 使用 mirrorOf=* 全量镜像的构建环境需给镜像加排除 *,!zone-middleware-releases（见 CONTRIBUTING.md）。 -->
+    <repositories>
+        <repository>
+            <id>zone-middleware-releases</id>
+            <url>https://shoanjen.github.io/zone-middleware-support/maven-repo</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
 
     <dependencyManagement>
         <dependencies>

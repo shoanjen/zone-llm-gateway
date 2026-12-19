@@ -1,42 +1,40 @@
-package com.zone.llmgateway.bootstrap.config;
+package com.zone.llmgateway.web.config;
 
 import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.common.util.AesGcm;
-import com.zone.llmgateway.service.request.AdminInitCmd;
-import com.zone.llmgateway.service.service.DemoSeedAppService;
-import com.zone.llmgateway.service.service.FirstAdminAppService;
-import com.zone.llmgateway.service.service.PlaygroundSeedAppService;
+import com.zone.llmgateway.service.request.StartupInitCmd;
+import com.zone.llmgateway.service.service.StartupOrchestrationService;
 import com.zone.middleware.log.ZoneLog;
-import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 /**
- * 启动流程（组合根）：主密钥守卫 → 首管理员初始化 → Playground 基础种子 → 演示数据导入，顺序固定。
+ * 启动流程：主密钥守卫 →（经应用层编排服务）首管理员初始化 → Playground 基础种子 → 演示数据导入。
+ * 落 web 适配层——分层守护（ArchUnit 规则 6）下应用层只可被适配层访问，装配根 bootstrap 不属任何层、
+ * 不可触应用服务（批 1 干净构建实证，故由 bootstrap.config 迁入本包）；各应用服务经
+ * StartupOrchestrationService 单点收口，本类只解析环境变量/配置与守卫。
  * 环境变量优先（LLM_GW_ADMIN_USERNAME / LLM_GW_ADMIN_PASSWORD / LLM_GW_DEMO_SEED，与既有
  * LLM_GW_MASTER_KEY 同为 System.getenv 机制），未设或为空回退 GatewayProperties 同名键。
  */
 @Component
-@RequiredArgsConstructor
 public class GatewayStartupRunner implements ApplicationRunner {
 
     private final GatewayProperties props;
-    private final FirstAdminAppService firstAdminAppService;
-    private final PlaygroundSeedAppService playgroundSeedAppService;
-    private final DemoSeedAppService demoSeedAppService;
+    private final StartupOrchestrationService startupOrchestrationService;
+
+    public GatewayStartupRunner(GatewayProperties props, StartupOrchestrationService startupOrchestrationService) {
+        this.props = props;
+        this.startupOrchestrationService = startupOrchestrationService;
+    }
 
     @Override
     public void run(ApplicationArguments args) {
         requireMasterKeyIfConfigured();
-        firstAdminAppService.ensureFirstAdmin(new AdminInitCmd(
+        startupOrchestrationService.orchestrate(new StartupInitCmd(
                 firstNonBlank(env("LLM_GW_ADMIN_USERNAME"), props.getAdminUsername()),
-                firstNonBlank(env("LLM_GW_ADMIN_PASSWORD"), props.getAdminPassword())));
-        playgroundSeedAppService.ensurePlaygroundApp();
-        if (demoSeedEnabled()) {
-            demoSeedAppService.importDemo();
-        }
-        ZoneLog.info("GatewayStartupRunner", "run", "启动初始化完成（首管理员/Playground 种子/演示数据按需执行）");
+                firstNonBlank(env("LLM_GW_ADMIN_PASSWORD"), props.getAdminPassword()),
+                demoSeedEnabled()));
     }
 
     /**
@@ -61,6 +59,7 @@ public class GatewayStartupRunner implements ApplicationRunner {
             throw new IllegalStateException("主密钥未配置：请设置环境变量 LLM_GW_MASTER_KEY"
                     + "（加密渠道凭据用，首次设置后不可更换）");
         }
+        ZoneLog.info("GatewayStartupRunner", "run", "主密钥守卫通过（require-master-key 开启）");
     }
 
     /**
