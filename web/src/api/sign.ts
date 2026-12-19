@@ -13,9 +13,15 @@
  */
 import { md5 } from '../utils/md5';
 
-/** 双端共享签名密钥（服务端 zone.middleware.security.sign.secret 下发同值；生产经环境覆盖） */
-const SIGN_SECRET: string =
+/** 双端共享签名密钥（服务端 zone.middleware.security.sign.secret 下发同值；生产经环境覆盖）。
+ * 缺省链：运行时下发（runtimeConfig fetchConsoleConfig）→ 构建期 VITE_ZONE_SIGN_SECRET → 开发默认值。 */
+let SIGN_SECRET: string =
   (import.meta.env?.VITE_ZONE_SIGN_SECRET as string | undefined) ?? 'zone-gw-sign-2026-dev';
+
+/** 注入运行时下发的签名密钥（GET /api/console/v1/config；fetchConsoleConfig 调用） */
+export function setSignSecret(secret: string): void {
+  if (secret && secret !== SIGN_SECRET) SIGN_SECRET = secret;
+}
 
 /** 生成 32 位字母数字 reqId（nonce 防重放：每请求必须唯一） */
 export function randomReqId(): string {

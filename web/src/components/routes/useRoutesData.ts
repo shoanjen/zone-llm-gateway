@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api/client';
+import { fetchAllPages } from '../../api/fetchAllPages';
 import type { ChannelOption, ModelRow, RouteView } from './types';
 
 export interface RoutesData {
@@ -12,7 +13,6 @@ export interface RoutesData {
   reload: () => Promise<void>;
 }
 
-const PAGE_ALL = { page: 1, size: 500 };
 
 /** 路由/渠道并发拉取 → 逐渠道并发拉模型（实测契约：ModelsPageReq.channelId 必填，不可一次拉全量） */
 export function useRoutesData(): RoutesData {
@@ -27,18 +27,18 @@ export function useRoutesData(): RoutesData {
     const mine = ++seq.current;
     setLoading(true);
     try {
-      const [rp, cp] = await Promise.all([
-        api<{ total: number; records: RouteView[] }>('POST', '/routes/page', PAGE_ALL),
-        api<{ total: number; records: ChannelOption[] }>('POST', '/channels/page', PAGE_ALL),
+      const [routes, channels] = await Promise.all([
+        fetchAllPages<RouteView>('/routes/page'),
+        fetchAllPages<ChannelOption>('/channels/page'),
       ]);
       if (mine !== seq.current) return; // 过期响应（reload 竞态）丢弃
-      setRoutes(rp.records);
-      setChannels(cp.records);
+      setRoutes(routes);
+      setChannels(channels);
       const mps = await Promise.all(
-        cp.records.map((c) => api<{ total: number; records: ModelRow[] }>('POST', '/models/page', { ...PAGE_ALL, channelId: c.id })),
+        channels.map((c) => fetchAllPages<ModelRow>('/models/page', { channelId: c.id })),
       );
       if (mine !== seq.current) return;
-      setModels(mps.flatMap((m) => m.records));
+      setModels(mps.flat());
       setError(null);
     } catch (e) {
       if (mine === seq.current) setError(e); // 错误落状态交页面 toast，不吞

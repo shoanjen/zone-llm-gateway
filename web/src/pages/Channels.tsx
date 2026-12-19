@@ -7,6 +7,7 @@ import Pager from '../components/Pager';
 import ModelsDrawer from '../components/ModelsDrawer';
 import { FALLBACK_PROVIDERS, metaOf, type ProviderRecord } from '../providers';
 import api from '../api/client';
+import { fetchAllPages } from '../api/fetchAllPages';
 
 interface Channel {
   id: number; code: string; name: string; provider: string; baseUrl?: string;
@@ -94,8 +95,8 @@ export default function Channels() {
   };
   const loadProviders = async () => {
     try {
-      const out = await api<{ total: number; records: ProviderRecord[] }>('POST', '/providers/page', { page: 1, size: 500 });
-      if (out.records.length) setProviders(out.records);
+      const out = await fetchAllPages<ProviderRecord>('/providers/page');
+      if (out.length) setProviders(out);
     } catch { /* 接口失败保留 fallback 清单 */ }
   };
   useEffect(() => { load(); loadProviders(); }, [page, size, search]);

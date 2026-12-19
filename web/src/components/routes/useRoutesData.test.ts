@@ -49,7 +49,8 @@ describe('useRoutesData — 路由/渠道并发 + 逐渠道并发拉模型（con
     expect(result.current.models).toEqual(modelsPage.records); // 两渠道模型汇总
     const modelCalls = (api as Mock).mock.calls.filter((c) => c[1] === '/models/page');
     expect(modelCalls.map((c) => c[2]?.channelId).sort()).toEqual([1, 4]);
-    expect(modelCalls[0][2]).toEqual({ page: 1, size: 500, channelId: expect.any(Number) });
+    // 批 1：取全量助手 fetchAllPages 契约（size 200 固定、短页终止、channelId 必填保持）
+    expect(modelCalls[0][2]).toEqual({ page: 1, size: 200, channelId: expect.any(Number) });
   });
 
   it('reload 重新拉取（保存后刷新统计）', async () => {

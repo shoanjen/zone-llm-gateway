@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { StatusDot, type DotState } from '../components/Icons';
 import api from '../api/client';
+import { getLogPlatformUrl } from '../api/runtimeConfig';
 
 interface Overview { requests: number; success: number; tokens: number; cost: number; }
 interface Monitor {
@@ -54,6 +55,8 @@ const fmt = (n: number, digits = 0) =>
   digits > 0 ? n.toFixed(digits) : Math.round(n).toLocaleString();
 
 export default function Dashboard() {
+  // 日志平台地址：运行时下发（未配置为 null → 不显示失败请求检索卡片）
+  const logPlatformUrl = getLogPlatformUrl();
   const [overview, setOverview] = useState<Overview>({ requests: 0, success: 0, tokens: 0, cost: 0 });
   const [monitor, setMonitor] = useState<Monitor | null>(null);
   const [trend, setTrend] = useState<TrendRow[]>([]);
@@ -152,7 +155,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 失败请求检索（明细检索跳平台 Grafana 预过滤失败视图） */}
+      {/* 失败请求检索（明细检索跳平台 Grafana 预过滤失败视图；未配置平台地址时不显示，批 1 解耦） */}
+      {logPlatformUrl && (
       <div className="gw-card" style={{ padding: '18px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ lineHeight: 1.5 }}>
           <h3 style={{ fontSize: 14, fontWeight: 500, margin: 0 }}>失败请求检索</h3>
@@ -161,7 +165,7 @@ export default function Dashboard() {
           </div>
         </div>
         <a
-          href="http://127.0.0.1:4702/d/zlog-search?viewPanel=14&from=now-24h&to=now"
+          href={`${logPlatformUrl}/d/zlog-search?viewPanel=14&from=now-24h&to=now`}
           target="_blank"
           rel="noreferrer"
           className="btn btn-primary"
@@ -171,6 +175,7 @@ export default function Dashboard() {
           在 Grafana 中查看失败请求
         </a>
       </div>
+      )}
     </div>
   );
 }

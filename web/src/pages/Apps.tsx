@@ -7,6 +7,7 @@ import Pager from '../components/Pager';
 import KeysDrawer from '../components/KeysDrawer';
 import EmptyState from '../components/EmptyState';
 import api from '../api/client';
+import { fetchAllPages } from '../api/fetchAllPages';
 
 interface App {
   id: number; appCode: string; name: string; status: number;
@@ -108,12 +109,14 @@ export default function Apps() {
       setUsage(Object.fromEntries(quotas.map((q) => [q.appId, { day: q.dayUsed }])));
     } catch { /* 配额接口异常时静默 */ }
     try {
-      const rs = await api<{ records: Array<{ id: number; alias: string; name?: string | null; status: number; maxFailover: number; remark?: string | null; targets: RouteTarget[] }> }>('POST', '/routes/page', { page: 1, size: 500 });
-      setRoutes(rs.records.filter((r) => r.status === 1).map((r) => ({ id: r.id, alias: r.alias, name: r.name, maxFailover: r.maxFailover, remark: r.remark, targets: r.targets })));
-      const cs = await api<{ total: number; records: Array<{ id: number; code: string }> }>('POST', '/channels/page', { page: 1, size: 500 });
-      setChannels(cs.records.map((c) => ({ id: c.id, code: c.code })));
+      const [rs, cs] = await Promise.all([
+        fetchAllPages<{ id: number; alias: string; name?: string | null; status: number; maxFailover: number; remark?: string | null; targets: RouteTarget[] }>('/routes/page'),
+        fetchAllPages<{ id: number; code: string }>('/channels/page'),
+      ]);
+      setRoutes(rs.filter((r) => r.status === 1).map((r) => ({ id: r.id, alias: r.alias, name: r.name, maxFailover: r.maxFailover, remark: r.remark, targets: r.targets })));
+      setChannels(cs.map((c) => ({ id: c.id, code: c.code })));
       const byCh: Record<number, ModelLite[]> = {};
-      for (const c of cs.records) {
+      for (const c of cs) {
         try {
           const ms = await api<ModelLite[]>(`GET`, `/channels/${c.id}/models`);
           byCh[c.id] = ms;

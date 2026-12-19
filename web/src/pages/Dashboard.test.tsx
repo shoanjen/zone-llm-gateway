@@ -5,6 +5,7 @@ import type { Mock } from 'vitest';
 vi.mock('../api/client', () => ({ default: vi.fn() }));
 vi.mock('echarts-for-react', () => ({ default: () => <div data-testid="trend-chart" /> }));
 import api from '../api/client';
+import { applyConsoleConfig, resetRuntimeConfigForTest } from '../api/runtimeConfig';
 import Dashboard, { tokenTrendBadge } from './Dashboard';
 
 function mockApi(yesterdayTokens: number) {
@@ -26,6 +27,7 @@ function mockApi(yesterdayTokens: number) {
 
 beforeEach(() => {
   mockApi(100);
+  resetRuntimeConfigForTest();   // 未下发平台地址：失败请求检索卡片不显示
 });
 
 describe('tokenTrendBadge', () => {
@@ -64,5 +66,23 @@ describe('Dashboard KPI line', () => {
     await waitFor(() => expect((api as Mock).mock.calls.filter((c) => c[1] === '/stats/trend').length).toBeGreaterThanOrEqual(1));
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText(/[+-]\d+\.\d%/)).toBeNull();
+  });
+});
+
+
+describe('失败请求检索卡片（运行时配置）', () => {
+  it('未配置平台地址时不显示卡片', async () => {
+    render(<Dashboard />);
+    await screen.findByText('+50.0%');
+    expect(screen.queryByText('在 Grafana 中查看失败请求')).toBeNull();
+  });
+
+  it('applyConsoleConfig 下发后显示卡片并携带地址', async () => {
+    applyConsoleConfig({ signSecret: 's', logPlatformUrl: 'http://g:4702' });
+    const { container } = render(<Dashboard />);
+    await screen.findByText('+50.0%');
+    const link = container.querySelector<HTMLAnchorElement>('a[href*="g:4702/d/zlog-search"]');
+    expect(link).not.toBeNull();
+    expect(link!.getAttribute('href')).toContain('http://g:4702/d/zlog-search');
   });
 });
