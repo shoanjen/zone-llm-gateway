@@ -60,15 +60,62 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <!-- 仅保留 configuration：repackage 执行由 spring-boot-starter-parent 的 pluginManagement
+                     绑定（id=repackage）。此前历史结构另有无 id 执行（default）造成 repackage 跑两次，
+                     第二次从本地仓库解析嵌套构件致 fat jar 嵌入陈旧模块 jar（批 1 实证修复）。 -->
                 <configuration>
                     <mainClass>com.zone.llmgateway.bootstrap.GatewayApplication</mainClass>
                 </configuration>
-                <executions>
-                    <execution>
-                        <goals><goal>repackage</goal></goals>
-                    </execution>
-                </executions>
             </plugin>
         </plugins>
     </build>
+
+    <!-- console profile：把已构建的前端产物（web/dist）复制进 jar 的 static/，产物即单镜像自带控制台。
+         前置：先执行 cd web && pnpm build；不带本 profile 时产物与本 profile 前完全一致。 -->
+    <profiles>
+        <profile>
+            <id>console</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>require-web-dist</id>
+                                <phase>generate-resources</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <!-- enforcer requireFilesExist 不解析带 .. 的路径（实测），ant available 处理可靠 -->
+                                        <available file="${project.basedir}/../../web/dist/index.html" property="console.dist.present"/>
+                                        <fail unless="console.dist.present" message="未找到 web/dist/index.html——请先执行 cd web &amp;&amp; pnpm build 再以 -Pconsole 打包"/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>copy-console-dist</id>
+                                <phase>generate-resources</phase>
+                                <goals><goal>copy-resources</goal></goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>${project.basedir}/../../web/dist</directory>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
