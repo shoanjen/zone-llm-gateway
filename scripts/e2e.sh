@@ -6,8 +6,14 @@ set -euo pipefail
 
 BASE="${BASE:-http://localhost:8215}"
 ADMIN="${ADMIN:-admin}"
-PASS="${PASS:-admin123}"
 SECRET="${ZONE_SIGN_SECRET:-zone-gw-sign-2026-dev}"
+
+# 管理员密码必填（批 1：脚本不再内置明文默认值；open 仓库不落密码）
+if [ -z "${ADMIN_PASSWORD:-}" ]; then
+  echo "❌ 缺少 ADMIN_PASSWORD 环境变量（管理面登录密码）。用法：ADMIN_PASSWORD=... bash scripts/e2e.sh"
+  exit 1
+fi
+PASS="${ADMIN_PASSWORD}"
 
 # signed_admin <METHOD> <PATH> <TOKEN|-> <BODY-JSON|->：管理面签名调用（POST 注 body 顶层 / GET 注 query）
 signed_admin() {
@@ -127,6 +133,9 @@ echo "== 5. trace 可归因（经平台 CH HTTP 查 access 流，幂等重试）
 WS_ENV="$(cd "$(dirname "$0")/../.." && pwd)/.env"
 CH_PASS=$(grep '^CLICKHOUSE_PASSWORD=' "$WS_ENV" 2>/dev/null | head -1 | cut -d= -f2 || true)
 CH_PASS=${CH_PASS:-${CLICKHOUSE_PASSWORD:-}}
+if [ -z "$CH_PASS" ]; then
+  echo "⏭ 未提供 CLICKHOUSE_PASSWORD（工作区 .env 或环境变量），跳过平台 access 行归因步骤"
+else
 python3 - "$TRACE" "$CH_PASS" <<'PYEOF'
 import base64, json, sys, time, urllib.parse, urllib.request
 trace, pwd = sys.argv[1], sys.argv[2]
@@ -158,6 +167,7 @@ while time.time() < deadline:
     time.sleep(1.5)
 raise AssertionError("30s 内平台未查到 access 行（Vector/CH 链路不通）: " + last_err)
 PYEOF
+fi
 
 echo "== 6. 接入代码片段审查 + 等价实跑（签名调用）=="
 signed_admin GET /api/admin/v1/apps/2/code-samples "$TOKEN" - > /tmp/gw-samples.json
