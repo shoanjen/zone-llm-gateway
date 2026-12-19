@@ -1,0 +1,60 @@
+# 一键起全套：MySQL 8.4 + Redis 7 + 网关（自带控制台）
+# 用法：cp .env.example .env && 填值 && docker compose up -d
+# 打开 http://localhost:${GATEWAY_PORT:-8215} 即控制台；首次启动经 LLM_GW_ADMIN_* 建管理员。
+# MySQL/Redis 不映射宿主端口（网关经 compose 网络连接；避免与本机共享实例 3306/6379 相撞）。
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-zone_llm_gateway}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    build:
+      context: .
+    image: zone-llm-gateway
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${GATEWAY_PORT:-8215}:8215"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # 容器内网：整串覆盖连接（不启用 TLS；主机名 mysql 走 compose 网络 DNS）
+      DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zone_llm_gateway}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DB: ${REDIS_DB:-4}
+      # prod fail-fast：主密钥必须提供（加密渠道凭据；首次设置后不可更换）
+      LLM_GW_MASTER_KEY: ${LLM_GW_MASTER_KEY:?请在 .env 设置 LLM_GW_MASTER_KEY}
+      LLM_GW_ADMIN_USERNAME: ${LLM_GW_ADMIN_USERNAME:-admin}
+      LLM_GW_ADMIN_PASSWORD: ${LLM_GW_ADMIN_PASSWORD:?请在 .env 设置 LLM_GW_ADMIN_PASSWORD}
+      LLM_GW_DEMO_SEED: ${LLM_GW_DEMO_SEED:-false}
+      ZONE_SIGN_SECRET: ${ZONE_SIGN_SECRET:?请在 .env 设置 ZONE_SIGN_SECRET}
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
