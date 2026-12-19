@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * 渠道凭据解引用（FR-05）：
- * - ENV_REF：先读进程环境（scripts/start.sh 已 source 工作区根 .env）；缺失时回退解析根 .env 文件
+ * - ENV_REF：先读进程环境（scripts/start.sh 已 source 凭据文件）；缺失时回退解析凭据文件 文件
  * （design D7：管理面写入的新密钥免重启生效；进程 getenv 拿不到运行中追加的变量），5s TTL 缓存；
  * 两者均缺失返回待配置信号；
  * - ENCRYPTED：AES-256-GCM 解密密文（主密钥 = LLM_GW_MASTER_KEY env，缺省 dev 派生值 + WARN）；
@@ -26,12 +26,12 @@ import java.util.Map;
 public class CredentialResolver {
 
     /**
-     * 根 .env 回退解析缓存 TTL（配合管理面保存后主动失效，兜底 5s）
+     * 凭据文件 回退解析缓存 TTL（配合管理面保存后主动失效，兜底 5s）
      */
     private static final long ENV_FILE_TTL_MS = 5_000;
     private volatile SecretKey masterKey;
     /**
-     * 工作区根 .env 绝对路径（start.sh 传入；未配置则回退读取禁用，行为与旧版一致）
+     * 凭据文件 绝对路径（start.sh 传入；未配置则回退读取禁用，行为与旧版一致）
      */
     @Value("${llm-gateway.env-file:}")
     private String envFile;
@@ -58,7 +58,7 @@ public class CredentialResolver {
                     value = fromEnvFile(envRef); // 回退：管理面写入的新密钥免重启生效（design D7）
                 }
                 if (value == null || value.isBlank()) {
-                    yield Resolved.unconfigured("环境变量 " + envRef + " 不存在（请检查工作区根 .env）");
+                    yield Resolved.unconfigured("环境变量 " + envRef + " 不存在（请检查凭据文件）");
                 }
                 yield Resolved.ok(value.trim());
             }
@@ -78,7 +78,7 @@ public class CredentialResolver {
     }
 
     /**
-     * 管理面写入根 .env 后主动失效（ProviderController 保存时调用，使新密钥立即可见）。
+     * 管理面写入凭据文件 后主动失效（ProviderController 保存时调用，使新密钥立即可见）。
      */
     public void invalidateEnvFileCache() {
         envFileCache = null;
@@ -86,7 +86,7 @@ public class CredentialResolver {
     }
 
     /**
-     * 回退读取根 .env：按行解析 KEY=VALUE（跳过注释/空行），5s TTL 缓存。未配置路径返回 null。
+     * 回退读取凭据文件：按行解析 KEY=VALUE（跳过注释/空行），5s TTL 缓存。未配置路径返回 null。
      */
     private String fromEnvFile(String key) {
         String file = envFile;
@@ -139,7 +139,7 @@ public class CredentialResolver {
                 out.put(k, v);
             }
         } catch (Exception e) {
-            ZoneLog.warn("CredentialResolver", "loadEnvFile", "回退读取根 .env 失败: {} ({})", file, e.getMessage());
+            ZoneLog.warn("CredentialResolver", "loadEnvFile", "回退读取凭据文件 失败: {} ({})", file, e.getMessage());
             return out;
         }
         return out;

@@ -66,7 +66,7 @@ public interface AppAdminService {
     PageRes<ApiKeyRes> keys(KeyPageReq req);
 
     /**
-     * 签发密钥：明文一次性返回并直写根 .env（此后仅存哈希与掩码）。
+     * 签发密钥：明文一次性返回并直写凭据文件（此后仅存哈希与掩码）。
      *
      * @param req 签发参数（appId 必填；owner/routeId/expireAt 可选）
      * @return 含一次性明文的签发出参

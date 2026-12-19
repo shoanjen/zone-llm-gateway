@@ -32,7 +32,7 @@ public interface ChannelAdminService {
     ChannelRes create(ChannelUpsertReq req);
 
     /**
-     * 更新渠道：修改连接与凭据信息（免重启换 key 走 ENV_REF/根 .env）。
+     * 更新渠道：修改连接与凭据信息（免重启换 key 走 ENV_REF/凭据文件）。
      *
      * @param req 渠道配置（id 必填）
      * @return 更新后的渠道

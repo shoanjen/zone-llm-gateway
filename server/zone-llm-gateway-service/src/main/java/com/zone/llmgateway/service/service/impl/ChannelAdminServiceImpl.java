@@ -106,7 +106,7 @@ public class ChannelAdminServiceImpl implements ChannelAdminService {
         invalidateConfig();
         return toView(ch, countOf(ch.getId()));
     }
-    /** 更新渠道：修改连接与凭据信息（免重启换 key 走 ENV_REF/根 .env）。 */
+    /** 更新渠道：修改连接与凭据信息（免重启换 key 走 ENV_REF/凭据文件）。 */
     public ChannelRes update(ChannelUpsertReq req) {
         return guard("update", () -> doUpdate(req));
     }

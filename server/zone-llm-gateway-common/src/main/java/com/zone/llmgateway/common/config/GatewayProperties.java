@@ -21,7 +21,7 @@ public class GatewayProperties {
     private Security security = new Security();
     private Console console = new Console();
     /**
-     * 工作区根 .env 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
+     * 凭据文件 绝对路径（start.sh 传入；未配置则禁用厂商 API Key 写入与凭据回退读取）
      */
     private String envFile = "";
 
@@ -146,7 +146,7 @@ public class GatewayProperties {
         private String chHttpUrl = "http://127.0.0.1:4703";
         private String chUser = "default";
         /**
-         * 凭据读工作区根 .env CLICKHOUSE_PASSWORD（yml env 引用；无字面回退）
+         * 凭据读凭据文件 CLICKHOUSE_PASSWORD（yml env 引用；无字面回退）
          */
         private String chPassword = "";
     }

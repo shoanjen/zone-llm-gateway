@@ -45,7 +45,7 @@ public final class AesGcm {
      */
     public static SecretKey resolveMasterKey(String envValue) {
         if (envValue == null || envValue.isBlank()) {
-            ZoneLog.warn("AesGcm", "resolveMasterKey", "LLM_GW_MASTER_KEY 未配置，使用 dev 派生主密钥（仅限开发环境；生产请先加根 .env 并登记总纲第六节）");
+            ZoneLog.warn("AesGcm", "resolveMasterKey", "LLM_GW_MASTER_KEY 未配置，使用 dev 派生主密钥（仅限开发环境；生产请先配置环境变量 LLM_GW_MASTER_KEY）");
             return deriveKey(DEV_FALLBACK);
         }
         return deriveKey(envValue);

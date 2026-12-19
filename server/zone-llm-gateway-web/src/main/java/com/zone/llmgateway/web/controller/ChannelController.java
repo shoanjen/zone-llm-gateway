@@ -47,7 +47,7 @@ public class ChannelController {
         return ZoneResult.ok(channelAdminService.create(req));
     }
 
-    /** 更新渠道：修改连接与凭据信息（免重启换 key 走根 .env 引用）。 */
+    /** 更新渠道：修改连接与凭据信息（免重启换 key 走凭据文件 引用）。 */
     @Operation(summary = "更新渠道：修改连接与凭据信息（免重启换 key）")
     @PostMapping("/channels/update")
     @Audited(action = "update_channel", resourceType = "channel")

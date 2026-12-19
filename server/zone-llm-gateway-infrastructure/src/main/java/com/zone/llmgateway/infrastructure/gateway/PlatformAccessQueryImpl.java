@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * 平台 access 行查询实现（通用接口日志库单表 common_log，path 过滤排除 quota_warning 语义行）：
- * ClickHouse HTTP（127.0.0.1:4703，凭据读根 .env CLICKHOUSE_PASSWORD），
+ * ClickHouse HTTP（127.0.0.1:4703，凭据读凭据文件 CLICKHOUSE_PASSWORD），
  * 子查询按 traceId 去重（LIMIT 1 BY，at-least-once 兜底）后外层聚合；
  * 失败抛定码业务异常（BUSINESS_FAILED），调用方留痕跳过当日纠偏。
  */

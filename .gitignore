@@ -27,3 +27,9 @@ web/.env
 .vscode/
 .DS_Store
 *.iml
+
+# --- 本地工作区（worktree/AI 工具状态；批 1 起不入版本库） ---
+.worktrees/
+.claude/
+.qoder/
+.specify/

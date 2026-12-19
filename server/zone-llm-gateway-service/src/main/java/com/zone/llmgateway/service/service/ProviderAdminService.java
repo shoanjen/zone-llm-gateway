@@ -21,7 +21,7 @@ public interface ProviderAdminService {
     PageRes<ProviderRes> page(ProviderPageReq req);
 
     /**
-     * 创建厂商：登记名称/适配器/API Key（明文直写根 .env 后丢弃，免重启生效）。
+     * 创建厂商：登记名称/适配器/API Key（明文直写凭据文件 后丢弃，免重启生效）。
      *
      * @param req 厂商配置
      * @return 创建后的厂商

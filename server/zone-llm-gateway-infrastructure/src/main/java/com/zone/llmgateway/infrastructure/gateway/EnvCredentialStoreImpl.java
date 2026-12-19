@@ -4,7 +4,7 @@ import com.zone.llmgateway.domain.gateway.EnvCredentialStore;
 import org.springframework.stereotype.Component;
 
 /**
- * 根 .env 凭据存储实现：委托 RootEnvWriter 与 CredentialResolver 缓存失效。
+ * 凭据文件 凭据存储实现：委托 RootEnvWriter 与 CredentialResolver 缓存失效。
  */
 @Component
 public class EnvCredentialStoreImpl implements EnvCredentialStore {

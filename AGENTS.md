@@ -1,5 +1,9 @@
 # AGENTS.md · zone-llm-gateway
 
+> **外部读者提示（open-source）：** 本文件是仓库作者工作区的开发存根与批次台账：指向的上级目录总纲、
+> 根 `.env`、端口登记等只在作者的工作区内有意义。部署、构建与接入请看 [README.md](README.md)
+> 与 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/部署指南.md](docs/部署指南.md)；下文对作者工作区仍有效。
+
 > **本文件是子项目存根。开发（含启动任何服务）之前，必须先阅读总工作区总纲 [`../AGENTS.md`](../AGENTS.md)**，
 > 遵守其中的环境说明、共享服务与端口规范；本存根与总纲冲突时，以总纲为准。
 

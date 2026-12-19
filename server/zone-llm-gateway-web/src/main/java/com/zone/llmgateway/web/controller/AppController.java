@@ -79,8 +79,8 @@ public class AppController {
         return ZoneResult.ok(result);
     }
 
-    /** 签发密钥：明文一次性返回并直写根 .env（此后仅见掩码）。 */
-    @Operation(summary = "签发密钥：明文一次性返回并直写根 .env")
+    /** 签发密钥：明文一次性返回并直写凭据文件（此后仅见掩码）。 */
+    @Operation(summary = "签发密钥：明文一次性返回并直写凭据文件")
     @PostMapping("/apps/keys/issue")
     @Audited(action = "issue_key", resourceType = "api_key")
     public ZoneResult<KeyIssuedRes> issueKey(@Valid @RequestBody KeyIssueReq req) {

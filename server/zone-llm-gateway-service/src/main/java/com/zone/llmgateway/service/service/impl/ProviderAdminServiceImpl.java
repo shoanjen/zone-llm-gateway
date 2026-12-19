@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 /**
  * 上游厂商管理用例（spec provider-management）：厂商主数据 CRUD/启停，
  * adapter 白名单取自适配器注册表 keys()；删除前做渠道引用保护。
- * code 格式 1–16 位大小写字母/数字/短横线/下划线（design D8）；apiKey 选填直写根 .env（design D7）。
+ * code 格式 1–16 位大小写字母/数字/短横线/下划线（design D8）；apiKey 选填直写凭据文件（design D7）。
  */
 @Service
 @RequiredArgsConstructor
@@ -52,7 +52,7 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         PageResult<Provider> result = providerRepository.page(new PageQuery(req.getPage(), req.getSize(), req.getKeyword()));
         return new PageRes<>(result.records().stream().map(providerConverter::toRes).toList(), result.total());
     }
-    /** 创建厂商：登记名称/适配器/API Key（明文直写根 .env 后丢弃，免重启生效）。 */
+    /** 创建厂商：登记名称/适配器/API Key（明文直写凭据文件 后丢弃，免重启生效）。 */
     public ProviderRes create(ProviderReq req) {
         return guard("create", () -> doCreate(req));
     }
@@ -62,7 +62,7 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         if (providerRepository.existsByCode(provider.getCode())) {
             throw new ZoneBusinessException(BusinessError.DATA_CONFLICT, "厂商 code 已存在: " + provider.getCode());
         }
-        // apiKey 先写根 .env（失败则不落库，不留半成品）
+        // apiKey 先写凭据文件（失败则不落库，不留半成品）
         writeApiKey(req, null);
         provider.setId(null);
         if (provider.getStatus() == null) {
@@ -154,7 +154,7 @@ public class ProviderAdminServiceImpl implements ProviderAdminService {
         }
         envCredentialStore.write(envKey, req.getApiKey().trim());
         envCredentialStore.invalidateEnvFileCache();
-        ZoneLog.info("ProviderAdminService", "writeApiKey", "厂商 API Key 已写入根 .env 变量 {}（明文不落日志/库/审计）", envKey);
+        ZoneLog.info("ProviderAdminService", "writeApiKey", "厂商 API Key 已写入凭据文件 变量 {}（明文不落日志/库/审计）", envKey);
     }
 
     private void validateAdapter(String adapter) {

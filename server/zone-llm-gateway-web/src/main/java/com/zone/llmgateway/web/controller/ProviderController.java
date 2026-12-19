@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 上游厂商管理接入（spec provider-management；动作式 POST）。响应实体不含 apiKey，密钥永不回显。
  */
-@Tag(name = "厂商管理", description = "上游厂商主数据 CRUD；API Key 保存后直写根 .env，永不回显（spec provider-management）")
+@Tag(name = "厂商管理", description = "上游厂商主数据 CRUD；API Key 保存后直写凭据文件，永不回显（spec provider-management）")
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
@@ -39,8 +39,8 @@ public class ProviderController {
         return ZoneResult.ok(result);
     }
 
-    /** 创建厂商：登记名称/适配器/API Key（明文直写根 .env，免重启换 key）。 */
-    @Operation(summary = "创建厂商：登记名称/适配器/API Key（直写根 .env）")
+    /** 创建厂商：登记名称/适配器/API Key（明文直写凭据文件，免重启换 key）。 */
+    @Operation(summary = "创建厂商：登记名称/适配器/API Key（直写凭据文件）")
     @PostMapping("/providers/create")
     @Audited(action = "create_provider", resourceType = "provider")
     public ZoneResult<ProviderRes> create(@Valid @RequestBody ProviderReq req) {

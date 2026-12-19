@@ -18,9 +18,9 @@ class SensitiveMaskerTest {
 
     @Test
     void maskEmail_shouldKeepTwoCharsOfLocalPart() {
-        String out = SensitiveMasker.maskEmail("send to shoanjen@example.com thanks");
-        assertTrue(out.contains("sh***@example.com"));
-        assertFalse(out.contains("shoanjen@example.com"));
+        String out = SensitiveMasker.maskEmail("send to someone@example.com thanks");
+        assertTrue(out.contains("so***@example.com"));
+        assertFalse(out.contains("someone@example.com"));
     }
 
     @Test

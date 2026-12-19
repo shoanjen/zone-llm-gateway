@@ -18,7 +18,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 /**
- * 工作区根 .env 受控写入（design D7）：同名变量原值替换、否则追加，保留其余行/注释/顺序。
+ * 凭据文件 受控写入（design D7）：同名变量原值替换、否则追加，保留其余行/注释/顺序。
  * 原子写（同目录临时文件 + rename）+ 进程内锁 + 跨进程 FileLock（sidecar .env.lock）；
  * 只写配置项 llm-gateway.env-file 指向的文件，绝不写本项目目录内任何文件。
  */
@@ -40,7 +40,7 @@ public class RootEnvWriter {
     private final ReentrantLock writeLock = new ReentrantLock();
 
     /**
-     * 写入/更新根 .env 变量。
+     * 写入/更新凭据文件 变量。
      *
      * @throws IllegalStateException 输入校验失败或 IO 失败（管理面服务层翻译为 BIZ 错误码）
      */
@@ -89,13 +89,13 @@ public class RootEnvWriter {
                     lines.add(k + "=" + value);
                 }
                 atomicWrite(target, lines);
-                ZoneLog.info("RootEnvWriter", "write", "根 .env 已更新变量 {}（文件 {}）", k, target.getFileName());
+                ZoneLog.info("RootEnvWriter", "write", "凭据文件已更新变量 {}（文件 {}）", k, target.getFileName());
             }
         } catch (IllegalStateException e) {
             throw e;
         } catch (IOException e) {
-            ZoneLog.error("RootEnvWriter", "write", "根 .env 写入失败: {}", e.getMessage());
-            throw new IllegalStateException("根 .env 写入失败: " + e.getMessage());
+            ZoneLog.error("RootEnvWriter", "write", "凭据文件写入失败: {}", e.getMessage());
+            throw new IllegalStateException("凭据文件写入失败: " + e.getMessage());
         } finally {
             writeLock.unlock();
         }
@@ -104,7 +104,7 @@ public class RootEnvWriter {
     private void atomicWrite(Path target, List<String> lines) throws IOException {
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
         Files.write(tmp, lines, StandardCharsets.UTF_8);
-        // 保留原文件权限（新建时 600，对齐工作区 AGENTS「根 .env 权限 600」）
+        // 保留原文件权限（新建时 600，对齐工作区 AGENTS「凭据文件 权限 600」）
         try {
             Set<PosixFilePermission> perms = Files.exists(target)
                     ? Files.getPosixFilePermissions(target)

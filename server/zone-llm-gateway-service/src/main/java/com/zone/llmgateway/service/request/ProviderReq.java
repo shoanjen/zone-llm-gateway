@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 厂商创建/更新请求（apiKey 不映射实体，明文直写根 .env 后丢弃）。
+ * 厂商创建/更新请求（apiKey 不映射实体，明文直写凭据文件 后丢弃）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -27,12 +27,12 @@ public class ProviderReq extends BaseRequest {
     private String adapter;
     @Schema(description = "厂商 BaseURL")
     private String baseUrl;
-    @Schema(description = "API Key 环境变量名（根 .env 槽位）")
+    @Schema(description = "API Key 环境变量名（凭据文件槽位）")
     private String envKey;
     /**
-     * 选填：明文 API Key（直写根 .env，永不入库/日志/审计）
+     * 选填：明文 API Key（直写凭据文件，永不入库/日志/审计）
      */
-    @Schema(description = "明文 API Key（仅入参，直写根 .env，永不入库/回显）")
+    @Schema(description = "明文 API Key（仅入参，直写凭据文件，永不入库/回显）")
     private String apiKey;
     @Schema(description = "状态（1 启用 0 停用）")
     private Integer status;
