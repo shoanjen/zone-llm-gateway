@@ -6,6 +6,8 @@ import com.zone.llmgateway.domain.entity.Route;
 import com.zone.llmgateway.domain.gateway.CredentialGateway;
 import com.zone.llmgateway.domain.repository.*;
 import com.zone.llmgateway.service.request.*;
+import com.zone.llmgateway.service.response.PageRes;
+import com.zone.llmgateway.service.response.AppRes;
 import com.zone.llmgateway.service.service.impl.AppAdminServiceImpl;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -18,6 +20,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
@@ -51,8 +54,7 @@ class AppAdminServiceTest {
         route.setName("智谱链路");
         route.setStatus(1);
         when(appRepository.requireById(1L)).thenReturn(app);
-        when(routeRepository.page(any(PageQuery.class)))
-                .thenReturn(new PageResult<>(List.of(route), 1));
+        when(routeRepository.findByIds(any())).thenReturn(List.of(route));
         when(routeRepository.requireById(2L)).thenReturn(route);
     }
 
@@ -166,6 +168,23 @@ class AppAdminServiceTest {
         assertEquals(2L, result.total());
         assertEquals("glm-4-flash", result.records().get(0).routeAlias());
         assertNull(result.records().get(1).routeAlias(), "未绑定 Key 的 routeAlias 应为 null（跟随应用）");
+    }
+
+    @Test
+    void page_shouldResolveRouteNamesBeyondAnyFixedCap() {
+        // 600/601 号路由模拟超 500 条后的路由：按本页引用 id 批量解析，全量 page(1,500) 路径退役
+        App a1 = new App(); a1.setId(61L); a1.setAppCode("cap-a"); a1.setName("A"); a1.setStatus(1); a1.setDefaultRouteId(600L);
+        App a2 = new App(); a2.setId(62L); a2.setAppCode("cap-b"); a2.setName("B"); a2.setStatus(1); a2.setDefaultRouteId(601L);
+        Route r600 = new Route(); r600.setId(600L); r600.setAlias("cap-600-alias"); r600.setName("cap-600"); r600.setStatus(1);
+        Route r601 = new Route(); r601.setId(601L); r601.setAlias("cap-601-alias"); r601.setName("cap-601"); r601.setStatus(1);
+        when(routeRepository.findByIds(argThat(ids -> ids != null && ids.containsAll(List.of(600L, 601L)))))
+                .thenReturn(List.of(r600, r601));
+        when(appRepository.page(any(PageQuery.class))).thenReturn(new PageResult<>(List.of(a1, a2), 2));
+        when(apiKeyRepository.countByApp()).thenReturn(Map.of());
+        PageRes<AppRes> res = svc.page(new AppPageReq());
+        assertEquals("cap-600", res.records().get(0).defaultRouteName());
+        assertEquals("cap-601", res.records().get(1).defaultRouteName());
+        verify(routeRepository, never()).page(any(PageQuery.class));
     }
 
     @Test

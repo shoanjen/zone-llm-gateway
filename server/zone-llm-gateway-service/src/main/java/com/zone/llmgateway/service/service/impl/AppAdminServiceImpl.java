@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.List;
 import java.util.Map;
 
@@ -56,10 +57,8 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private PageRes<AppRes> doPage(AppPageReq req) {
         PageResult<App> result = appRepository.page(new PageQuery(req.getPage(), req.getSize(), req.getKeyword()));
-        Map<Long, Route> routeById = new HashMap<>();
-        for (Route r : routeRepository.page(new PageQuery(1, 500, null)).records()) {
-            routeById.put(r.getId(), r);
-        }
+        Map<Long, Route> routeById = routeNameMap(
+                result.records().stream().map(App::getDefaultRouteId).toList());
         Map<Long, Long> keyCounts = apiKeyRepository.countByApp();
         List<AppRes> records = new ArrayList<>();
         for (App a : result.records()) {
@@ -160,10 +159,8 @@ public class AppAdminServiceImpl implements AppAdminService {
         appRepository.requireById(req.getAppId());
         PageResult<ApiKey> result = apiKeyRepository.pageByApp(
                 new ApiKeyRepository.KeyPageQuery(req.getAppId(), req.getPage(), req.getSize(), req.getKeyword(), req.getStatus()));
-        Map<Long, Route> routeById = new HashMap<>();
-        for (Route r : routeRepository.page(new PageQuery(1, 500, null)).records()) {
-            routeById.put(r.getId(), r);
-        }
+        Map<Long, Route> routeById = routeNameMap(
+                result.records().stream().map(ApiKey::getRouteId).toList());
         List<ApiKeyRes> records = new ArrayList<>();
         for (ApiKey k : result.records()) {
             Route boundRoute = k.getRouteId() == null ? null : routeById.get(k.getRouteId());
@@ -301,6 +298,22 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private void invalidateConfig() {
         events.publishEvent(new com.zone.llmgateway.domain.event.ConfigInvalidated());
+    }
+
+    /**
+     * 按本页引用的路由 id 批量解析名单（应用默认路由/密钥绑定路由回显），消除全量取一页的 500 条隐性上限。
+     */
+    private Map<Long, Route> routeNameMap(List<Long> referencedIds) {
+        List<Long> ids = referencedIds == null ? List.of()
+                : referencedIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Route> routeById = new HashMap<>();
+        for (Route r : routeRepository.findByIds(ids)) {
+            routeById.put(r.getId(), r);
+        }
+        return routeById;
     }
 
     /** 未预期异常兜底：定码异常透传，其余留痕重抛（全局 advice SYS-9999 兜底；禁吞破坏状态一致性）。 */
