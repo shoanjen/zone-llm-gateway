@@ -1,0 +1,63 @@
+# 持续集成：合并请求/推送时全量检查——后端（含集成测试）+ 前端 + console 打包 + 镜像构建（不推送）
+# suite 正式版经 server/pom.xml 声明的 GitHub Pages 仓库解析（无需任何额外配置）。
+name: ci
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: rootroot
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -prootroot"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Frontend install / test / build
+        run: |
+          cd web
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+      - name: Backend full verify (unit + integration against service containers)
+        run: |
+          cd server
+          mvn -B clean verify \
+            -Dgw.it.db-name=zone_llm_gateway_ci \
+            -Dgw.it.redis-db=5
+      - name: Console-in-jar packaging check
+        run: |
+          cd server
+          mvn -B -pl zone-llm-gateway-bootstrap -am package -Pconsole -DskipTests
+          unzip -l zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.0.0.jar \
+            | grep -q 'static/index.html' && echo "console assets in jar OK"
+      - name: Docker image build (no push)
+        run: docker build -t zone-llm-gateway:ci .
