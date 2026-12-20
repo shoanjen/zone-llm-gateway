@@ -10,6 +10,7 @@ export const ChartPie = () => <i className="fa-solid fa-chart-pie" style={{ widt
 export const Terminal = () => <i className="fa-solid fa-terminal" style={{ width: 16, textAlign: 'center' }} />;
 export const Bell = () => <i className="fa-solid fa-bell" style={{ width: 16, textAlign: 'center' }} />;
 export const RightFromBracket = () => <i className="fa-solid fa-right-from-bracket" />;
+export const UserGroup = () => <i className="fa-solid fa-users" style={{ width: 16, textAlign: 'center' }} />;
 
 export type DotState = 'online' | 'blacklist' | 'disabled' | 'unconfigured';
 /** 渠道状态灯（tokens.css 动效：呼吸绿/闪烁红/灰/黄） */

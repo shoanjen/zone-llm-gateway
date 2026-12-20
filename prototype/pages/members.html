@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成员与团队 · Zone LLM Gateway</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6，与 routes.html/apps.html 同源） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+
+/* ===== 布局（内容区复刻；侧边栏详见 Shell） ===== */
+.main{margin-left:220px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.page-head{display:flex;justify-content:space-between;align-items:center}
+.h1{font-size:18px;font-weight:600}
+.sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn{cursor:pointer;border-radius:var(--radius-control);font-size:13px;padding:8px 14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-secondary)}
+.btn.primary{background:rgba(79,70,229,.15);border-color:rgba(79,70,229,.4);color:var(--brand)}
+.btn.primary:hover{background:rgba(79,70,229,.25)}
+.btn.danger{background:rgba(225,29,72,.08);border-color:rgba(225,29,72,.35);color:var(--rose)}
+.btn.icon{padding:6px 9px;font-size:12px}
+
+/* Tabs */
+.tabs{display:flex;gap:6px}
+.tab{padding:7px 16px;border-radius:8px;font-size:13px;color:var(--text-secondary);cursor:pointer;border:1px solid transparent}
+.tab.active{background:rgba(79,70,229,.1);color:var(--brand);border-color:rgba(79,70,229,.3);font-weight:500}
+
+/* 成员表 */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11px;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:var(--bg-surface)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:1px}
+.dot.on{background:var(--emerald);box-shadow:0 0 0 3px rgba(5,150,105,.15)}
+.dot.off{background:var(--text-muted);box-shadow:0 0 0 3px rgba(100,116,139,.15)}
+.pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:10.5px;color:var(--text-secondary);margin-right:4px}
+.pill.admin{border-color:rgba(217,119,6,.4);color:var(--amber)}
+.pill.platform{border-color:rgba(79,70,229,.4);color:var(--brand)}
+.pill.readonly{border-color:rgba(8,145,178,.4);color:var(--cyan)}
+.pill.src{border-color:var(--border-strong);color:var(--text-muted)}
+
+/* 弹层 */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;place-items:center;z-index:100}
+.overlay.show{display:grid}
+.modal{width:520px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-pop);padding:22px 24px}
+.field{margin-bottom:12px}
+.field label{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text-secondary);margin-bottom:5px}
+.field label .en{font-size:10px;color:var(--text-muted);font-family:var(--mono)}
+.field input,.field select{width:100%;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;outline:none}
+.field input:focus,.field select:focus{border-color:rgba(79,70,229,.6)}
+.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+.warn-strip{background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px}
+.ok-strip{background:rgba(5,150,105,.08);border:1px solid rgba(5,150,105,.3);color:var(--emerald);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px}
+.row-end{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="content">
+    <div class="page-head fade-up">
+      <div>
+        <div class="h1">成员与团队</div>
+        <div class="sub">名册是正式数据：停用成员即停用其全部密钥并踢下线；成员只停用不删除（历史可追溯）</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <div class="tabs">
+          <div class="tab active" id="tab-members">成员</div>
+          <div class="tab" id="tab-teams">团队</div>
+        </div>
+        <button class="btn primary" onclick="show('m-create')"><i class="fa-solid fa-user-plus mr-1"></i>新建成员</button>
+      </div>
+    </div>
+
+    <!-- 成员 Tab -->
+    <div class="card fade-up" id="panel-members">
+      <table>
+        <thead><tr>
+          <th>状态</th><th>姓名</th><th>账号</th><th>手机号</th><th>邮箱</th><th>全局角色</th>
+          <th>团队</th><th>来源</th><th>最近登录</th><th>密钥</th><th>操作</th>
+        </tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="dot on"></span>启用</td>
+            <td>管理员</td><td class="mono">admin</td><td class="mono">13800000000</td><td class="mono">admin@corp.dev</td>
+            <td><span class="pill platform">平台管理员</span></td>
+            <td><span class="pill">默认团队</span></td>
+            <td><span class="pill src">本地</span></td>
+            <td class="mono" style="font-size:11px">12-20 09:12</td>
+            <td class="mono">2</td>
+            <td style="white-space:nowrap">
+              <button class="btn icon danger" title="停用（其密钥将同步停用、会话被踢下线）" onclick="show('m-disable')"><i class="fa-solid fa-user-slash"></i></button>
+              <button class="btn icon" title="团队归属" onclick="show('m-teams')"><i class="fa-solid fa-people-group"></i></button>
+              <button class="btn icon" title="移交密钥" onclick="show('m-transfer')"><i class="fa-solid fa-right-left"></i></button>
+              <button class="btn icon" title="重置密码（生成口令一次性展示）" onclick="show('m-reset')"><i class="fa-solid fa-key"></i></button>
+              <button class="btn icon" title="绑定登录身份" onclick="show('m-bind')"><i class="fa-solid fa-link"></i></button>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="dot on"></span>启用</td>
+            <td>爱丽丝</td><td class="mono">alice</td><td class="mono">13800000001</td><td class="mono">alice@corp.dev</td>
+            <td><span class="pill">普通成员</span></td>
+            <td><span class="pill">默认团队</span><span class="pill">数据组</span></td>
+            <td><span class="pill src">飞书</span></td>
+            <td class="mono" style="font-size:11px">12-19 18:40</td>
+            <td class="mono">3</td>
+            <td>
+              <button class="btn icon danger" title="停用" onclick="show('m-disable')"><i class="fa-solid fa-user-slash"></i></button>
+              <button class="btn icon" title="团队归属" onclick="show('m-teams')"><i class="fa-solid fa-people-group"></i></button>
+              <button class="btn icon" title="移交密钥" onclick="show('m-transfer')"><i class="fa-solid fa-right-left"></i></button>
+              <button class="btn icon" title="重置密码" onclick="show('m-reset')"><i class="fa-solid fa-key"></i></button>
+              <button class="btn icon" title="绑定登录身份" onclick="show('m-bind')"><i class="fa-solid fa-link"></i></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 团队 Tab -->
+    <div class="card fade-up" id="panel-teams" style="display:none">
+      <table>
+        <thead><tr><th>状态</th><th>团队名称</th><th>编码</th><th>来源</th><th>成员数</th><th>项目数</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="dot on"></span>启用</td><td>默认团队</td><td class="mono">default</td><td><span class="pill src">本地</span></td>
+            <td class="mono">2</td><td class="mono">1</td>
+            <td><span title="默认团队不可删除；同步团队改名会被下次同步覆盖" class="mono" style="font-size:10px;color:var(--text-muted)">default</span></td>
+          </tr>
+          <tr>
+            <td><span class="dot on"></span>启用</td><td>数据组</td><td class="mono">t2</td><td><span class="pill src">本地</span></td>
+            <td class="mono">1</td><td class="mono">0</td>
+            <td>
+              <button class="btn icon" title="成员角色（TEAM_ADMIN/MEMBER）" onclick="show('m-role')"><i class="fa-solid fa-user-shield"></i></button>
+              <button class="btn icon danger" title="删除（有项目或成员时拒绝）"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 新建成员 -->
+<div class="overlay" id="m-create">
+  <div class="modal">
+    <div class="flex items-center justify-between mb-4"><h3 style="font-weight:500">新建成员</h3><button class="btn icon" onclick="hide('m-create')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="field"><label><span class="text-bad">*</span><span>登录账号</span><span class="en">username</span></label><input placeholder="alice"></div>
+    <div class="field"><label><span class="text-bad">*</span><span>姓名</span><span class="en">name</span></label><input placeholder="爱丽丝"></div>
+    <div class="field"><label><span class="text-bad">*</span><span>初始密码</span><span class="en">password</span></label><input type="password" placeholder="8–72 字节"><p class="hint">明文仅此处输入，落库为 BCrypt；成员可在门户自助改密</p></div>
+    <div class="field"><label><span>手机号</span><span class="en">phone</span></label><input placeholder="13800000001（唯一，作账号合并识别键）"></div>
+    <div class="field"><label><span>邮箱</span><span class="en">email</span></label><input placeholder="alice@corp.dev（唯一，作账号合并识别键）"></div>
+    <div class="field"><label><span>全局角色</span><span class="en">global_role</span></label>
+      <select><option>普通成员</option><option>平台管理员</option><option>只读（财务/审计）</option></select></div>
+    <div class="field"><label><span>团队归属</span><span class="en">teams</span></label>
+      <select multiple size="2"><option selected>默认团队</option><option>数据组（团队管理员）</option></select>
+      <p class="hint">一人可属多团队；团队管理员权限限其所属团队</p></div>
+    <div class="row-end"><button class="btn" onclick="hide('m-create')">取消</button><button class="btn primary">创建</button></div>
+  </div>
+</div>
+
+<!-- 停用确认（计数明示） -->
+<div class="overlay" id="m-disable">
+  <div class="modal" style="width:440px">
+    <h3 style="font-weight:500;margin-bottom:10px">停用成员 · 爱丽丝（alice）</h3>
+    <div class="warn-strip"><i class="fa-solid fa-triangle-exclamation mr-1"></i>其名下 <b>3</b> 把密钥将<b>同步停用</b>；进行中的控制台会话将被<b>踢下线</b>（秒级生效）。重新启用成员后密钥<b>不会自动恢复</b>，需逐把手动启用。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-disable')">取消</button><button class="btn danger">确认停用</button></div>
+  </div>
+</div>
+
+<!-- 团队归属（多选 + 团队内角色） -->
+<div class="overlay" id="m-teams">
+  <div class="modal">
+    <div class="flex items-center justify-between mb-4"><h3 style="font-weight:500">团队归属 · 爱丽丝（alice）</h3><button class="btn icon" onclick="hide('m-teams')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="field"><label><span>默认团队</span></label><select><option>普通成员</option><option>团队管理员</option></select></div>
+    <div class="field"><label><span>数据组</span></label><select><option>团队管理员</option><option selected>普通成员</option></select></div>
+    <p class="hint">全量保存（先删后插）；团队管理员仅能管理其所属团队</p>
+    <div class="row-end"><button class="btn" onclick="hide('m-teams')">取消</button><button class="btn primary">保存</button></div>
+  </div>
+</div>
+
+<!-- 移交密钥 -->
+<div class="overlay" id="m-transfer">
+  <div class="modal" style="width:460px">
+    <h3 style="font-weight:500;margin-bottom:10px">移交密钥 · 爱丽丝（alice）</h3>
+    <div class="field"><label><span>接收成员</span><span class="en">toMemberId</span></label>
+      <select><option>鲍勃（bob）</option><option>管理员（admin）</option></select>
+      <p class="hint">其名下 3 把密钥全部移交；历史用量记录保留在爱丽丝名下</p></div>
+    <div class="row-end"><button class="btn" onclick="hide('m-transfer')">取消</button><button class="btn primary">确认移交</button></div>
+  </div>
+</div>
+
+<!-- 重置密码 -->
+<div class="overlay" id="m-reset">
+  <div class="modal" style="width:460px">
+    <h3 style="font-weight:500;margin-bottom:10px">重置密码 · 爱丽丝（alice）</h3>
+    <div class="field"><label><span>新密码</span><span class="en">newPassword</span></label><input type="password" placeholder="留空=自动生成随机口令"></div>
+    <div class="ok-strip" style="display:none" id="reset-ok"><i class="fa-solid fa-circle-check mr-1"></i>已生成：<b class="mono">kR7vQ2mX91aZ</b>（仅展示一次，请立即转交成员本人）</div>
+    <p class="hint">重置后该成员全部会话将被吊销（强制重新登录）</p>
+    <div class="row-end"><button class="btn" onclick="hide('m-reset')">取消</button><button class="btn primary" onclick="document.getElementById('reset-ok').style.display='block'">确认重置</button></div>
+  </div>
+</div>
+
+<!-- 绑定登录身份 -->
+<div class="overlay" id="m-bind">
+  <div class="modal" style="width:460px">
+    <h3 style="font-weight:500;margin-bottom:10px">绑定登录身份 · 爱丽丝（alice）</h3>
+    <div class="field"><label><span>身份源</span><span class="en">source</span></label>
+      <select><option>飞书</option><option>企业微信</option><option>钉钉</option></select></div>
+    <div class="field"><label><span class="text-bad">*</span><span>外部用户 id</span><span class="en">external_id</span></label><input placeholder="ou_1234567890abcdef"></div>
+    <p class="hint">被其他成员占用的外部身份将拒绝绑定；解绑后该身份再登录将按手机号/邮箱重新裁决合并</p>
+    <div class="row-end"><button class="btn" onclick="hide('m-bind')">取消</button><button class="btn primary">绑定</button></div>
+  </div>
+</div>
+
+<!-- 团队成员角色 -->
+<div class="overlay" id="m-role">
+  <div class="modal" style="width:460px">
+    <h3 style="font-weight:500;margin-bottom:10px">成员角色 · 数据组（t2）</h3>
+    <div class="field"><label><span>成员</span></label><select><option>爱丽丝（alice）</option></select></div>
+    <div class="field"><label><span>团队内角色</span><span class="en">team_role</span></label>
+      <select><option>团队管理员</option><option selected>普通成员</option></select>
+      <p class="hint">团队管理员：仅管理本团队的项目与密钥</p></div>
+    <div class="row-end"><button class="btn" onclick="hide('m-role')">取消</button><button class="btn primary">保存</button></div>
+  </div>
+</div>
+
+<script>
+function show(id){document.getElementById(id).classList.add('show')}
+function hide(id){document.getElementById(id).classList.remove('show')}
+document.getElementById('tab-members').onclick=()=>{swap('members')};
+document.getElementById('tab-teams').onclick=()=>{swap('teams')};
+function swap(which){
+  document.getElementById('panel-members').style.display=which==='members'?'':'none';
+  document.getElementById('panel-teams').style.display=which==='teams'?'':'none';
+  document.getElementById('tab-members').classList.toggle('active',which==='members');
+  document.getElementById('tab-teams').classList.toggle('active',which==='teams');
+}
+</script>
+</body>
+</html>

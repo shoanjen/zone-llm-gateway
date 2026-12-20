@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
   GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie,
-  Terminal, RightFromBracket, Bolt,
+  Terminal, RightFromBracket, Bolt, UserGroup,
 } from './Icons';
 import CommandPalette from './CommandPalette';
 import { useAuth } from '../stores/auth';
@@ -33,6 +33,7 @@ export default function Shell() {
         { to: '/channels', icon: <Server />, label: '渠道与模型' },
         { to: '/providers', icon: <Building />, label: '厂商管理' },
         { to: '/routes', icon: <DiagramProject />, label: '路由管理' },
+        { to: '/members', icon: <UserGroup />, label: '成员与团队' },
       ],
     },
     {
