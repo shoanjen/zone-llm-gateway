@@ -2,7 +2,7 @@
 
 本文件格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化。
 
-## [Unreleased]
+## [1.0.0] - 2026-12-20
 
 ### 新增（批 1 · 开源适配）
 
