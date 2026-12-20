@@ -33,7 +33,7 @@ class AdminCorsFilterTest {
             "http://localhost:5210", "http://127.0.0.1:5210"));
     private final CorsPolicyProvider provider = () -> List.copyOf(origins);
     private final FilterRegistrationBean<CorsFilter> registration =
-            new WebConfig().adminCorsFilter(provider);
+            new WebConfig(org.mockito.Mockito.mock(com.zone.llmgateway.service.service.ActorQueryService.class)).adminCorsFilter(provider);
     private final CorsFilter filter = registration.getFilter();
 
     private MockHttpServletResponse response;

@@ -40,7 +40,7 @@ class ChatCompletionControllerTest {
     void setUp() {
         // 与生产一致的转换器装配（fastjson2 替换默认转换器）
         List<HttpMessageConverter<?>> converters = new ArrayList<>();
-        new WebConfig().configureMessageConverters(converters);
+        new WebConfig(org.mockito.Mockito.mock(com.zone.llmgateway.service.service.ActorQueryService.class)).configureMessageConverters(converters);
         mvc = MockMvcBuilders.standaloneSetup(new ChatCompletionController(appService))
                 .setControllerAdvice(new DataPlaneExceptionHandler())
                 .addPlaceholderValue("llm-gateway.data-plane.path-prefix", "/v1")

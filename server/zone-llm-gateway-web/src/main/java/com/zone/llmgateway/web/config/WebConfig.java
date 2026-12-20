@@ -5,6 +5,10 @@ import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import com.zone.llmgateway.domain.gateway.CorsPolicyProvider;
+import com.zone.llmgateway.service.service.ActorQueryService;
+import com.zone.llmgateway.web.auth.RoleCheckInterceptor;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +31,28 @@ import java.util.List;
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
+
+    private final ActorQueryService actorQueryService;
+
+    public WebConfig(ActorQueryService actorQueryService) {
+        this.actorQueryService = actorQueryService;
+    }
+
+    /**
+     * RBAC 角色拦截器（US3）：Bean 暴露供装配/测试复用；addInterceptors 挂 /api/admin/**
+     * 且 order=1（suite 签名/登录链之后执行）；未标注 @RequireRole 的端点不受拦截。
+     */
+    @Bean
+    public RoleCheckInterceptor roleCheckInterceptor() {
+        return new RoleCheckInterceptor(actorQueryService);
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(roleCheckInterceptor())
+                .addPathPatterns("/api/admin/**")
+                .order(1);
+    }
 
     @Override
     public void configureMessageConverters(List<HttpMessageConverter<?>> converters) {
