@@ -1,6 +1,6 @@
-# syntax=docker/dockerfile:1
 # 三段构建（批 1 开源适配）：前端 → 后端（-Pconsole 带控制台）→ 非 root 运行层
 # 布局镜像仓库结构（server/ 与 web/ 同级），console profile 的 ../../web/dist 路径因此成立。
+# 全经典指令、不声明 BuildKit syntax 前端——构建无需额外拉取 docker/dockerfile 镜像（批 1 实证：死镜像源下 syntax 行直接断构建）。
 # 构建：docker build -t zone-llm-gateway .
 
 # ---- 1. 前端构建 ----
