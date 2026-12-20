@@ -29,7 +29,7 @@ export default function Shell() {
     {
       group: '资源管理',
       items: [
-        { to: '/apps', icon: <KeySolid />, label: '应用与密钥' },
+        { to: '/apps', icon: <KeySolid />, label: '项目与密钥' },
         { to: '/channels', icon: <Server />, label: '渠道与模型' },
         { to: '/providers', icon: <Building />, label: '厂商管理' },
         { to: '/routes', icon: <DiagramProject />, label: '路由管理' },

@@ -75,7 +75,7 @@ tailwind.config = { theme: { extend: {
       <!-- 操作条 -->
       <div class="fade-up flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <button onclick="openCreate()" class="btn bg-primary/15 border border-primary/40 text-primary text-[13px] rounded-lg px-3.5 py-2 hover:bg-primary/25"><i class="fa-solid fa-plus mr-1.5"></i>新建应用</button>
+          <button onclick="openCreate()" class="btn bg-primary/15 border border-primary/40 text-primary text-[13px] rounded-lg px-3.5 py-2 hover:bg-primary/25"><i class="fa-solid fa-plus mr-1.5"></i>新建项目</button>
           <div class="relative">
             <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-tx-3 text-xs"></i>
             <input placeholder="搜索应用 / 编码" class="bg-elevated border border-line rounded-lg text-[13px] pl-8 pr-3 py-2 w-56 placeholder-tx4 focus:outline-none focus:border-primary/60 transition-colors">
@@ -90,14 +90,14 @@ tailwind.config = { theme: { extend: {
   </main>
 </div>
 
-<!-- 新建应用弹层 -->
+<!-- 新建项目弹层 -->
 <div id="createModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm grid place-items-center">
   <div class="pop bg-elevated border border-line2 rounded-xl shadow-pop w-[520px] p-6">
-    <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建应用</h3><button onclick="closeCreate()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="flex items-center justify-between mb-5"><h3 class="font-medium">新建项目</h3><button onclick="closeCreate()" class="text-tx-3 hover:text-tx-1"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="space-y-4 text-[13px]">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>应用编码</span><span class="text-[10px] text-tx-3 font-mono">app_code</span></label>
+          <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span class="text-bad">*</span><span>项目编码</span><span class="text-[10px] text-tx-3 font-mono">app_code</span></label>
           <input id="c_code" placeholder="my-app" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs placeholder-tx4 focus:outline-none focus:border-primary/60">
         </div>
         <div>
@@ -128,6 +128,15 @@ tailwind.config = { theme: { extend: {
           <input id="c_mon" value="0" class="w-full bg-card border border-line rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-primary/60">
           <p class="text-[11px] text-tx-3 mt-1">0 = 不限</p>
         </div>
+      </div>
+      <div>
+        <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>归属团队</span><span class="text-[10px] text-tx-3 font-mono">team</span></label>
+        <select id="c_team" class="w-full bg-card border border-line rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-primary/60">
+          <option selected>默认团队（default）</option>
+          <option>数据组（t2）</option>
+          <option>不归属（NULL）</option>
+        </select>
+        <p class="text-[11px] text-tx-3 mt-1">缺省归入默认团队，可后续调整</p>
       </div>
       <div>
         <label class="flex items-baseline gap-1.5 text-xs text-tx-2 mb-1.5"><span>备注</span><span class="text-[10px] text-tx-3 font-mono">remark</span></label>
@@ -214,6 +223,7 @@ document.getElementById('apps').innerHTML = apps.map((a,i) => {
           <div class="flex items-center gap-2.5">
             <span class="font-medium text-sm">${a.name}</span>
             <code class="text-[10px] font-mono text-tx-3 bg-elevated border border-line rounded px-1.5 py-0.5">${a.code}</code>
+            ${a.team?`<span class="badge border-primary/40 text-primary" style="font-size:10px;padding:1px 8px;border-radius:6px;border:1px solid"><i class="fa-solid fa-people-group mr-1"></i>${a.team}</span>`:''}
             <span class="badge ${a.status?'border-ok/40 text-ok':'border-tx-3/40 text-tx-3'}" style="font-size:10px;padding:1px 8px;border-radius:6px;border:1px solid">${a.status?'启用':'停用'}</span>
           </div>
           <div class="text-[11px] text-tx-3 mt-1 font-mono">QPM ${a.qpm} · 并发 ${a.conc}${a.remark?' · '+a.remark:''}</div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Modal, Input, InputNumber, Select, App, Dropdown } from 'antd';
-import { KeyOutlined, PlusOutlined, CopyOutlined, CodeOutlined, MoreOutlined, DownOutlined, ApartmentOutlined } from '@ant-design/icons';
+import { KeyOutlined, PlusOutlined, CopyOutlined, CodeOutlined, MoreOutlined, DownOutlined, ApartmentOutlined, TeamOutlined } from '@ant-design/icons';
 import Field from '../components/Field';
 import Pager from '../components/Pager';
 import KeysDrawer from '../components/KeysDrawer';
@@ -14,7 +14,9 @@ interface App {
   qpmLimit: number; concurrencyLimit: number;
   dailyTokenQuota: number; monthlyTokenQuota: number; remark?: string;
   defaultRouteId?: number | null; defaultRouteAlias?: string | null; defaultRouteName?: string | null; keyCount?: number;
+  teamId?: number | null; teamName?: string | null;
 }
+interface TeamOpt { id: number; code: string; name: string; status: number; }
 interface KeyRow { id: number; name: string; keyDisplay: string; status: number; lastUsedAt?: string; createdAt?: string;
   routeId?: number | null; routeAlias?: string | null; routeName?: string | null; }
 interface RouteTarget { channelId: number; modelId: number; priority: number; weight: number; degraded: number; enabled: number; }
@@ -38,7 +40,7 @@ export default function Apps() {
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
   // 抽屉内签发后刷新密钥行
   const [drawerTick, setDrawerTick] = useState(0);
-  const [form, setForm] = useState({ appCode: '', name: '', qpmLimit: '60', concurrencyLimit: '10', dailyTokenQuota: '1000000', monthlyTokenQuota: '0', remark: '' });
+  const [form, setForm] = useState<{ appCode: string; name: string; qpmLimit: string; concurrencyLimit: string; dailyTokenQuota: string; monthlyTokenQuota: string; remark: string; teamId: number | null }>({ appCode: '', name: '', qpmLimit: '60', concurrencyLimit: '10', dailyTokenQuota: '1000000', monthlyTokenQuota: '0', remark: '', teamId: null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [keyword, setKeyword] = useState('');
   // 标准分页：后端 keyword 检索 + {total, records}（debounce 300ms，关键字变更回第一页）
@@ -53,6 +55,10 @@ export default function Apps() {
   const [channels, setChannels] = useState<ChannelLite[]>([]);
   const [modelsByChannel, setModelsByChannel] = useState<Record<number, ModelLite[]>>({});
   const [appRouteModal, setAppRouteModal] = useState<{ appId: number; appCode: string; current: number | null } | null>(null);
+  // US1 团队与项目：团队选项（一次拉全量）+ 归属设置弹窗
+  const [teams, setTeams] = useState<TeamOpt[]>([]);
+  const [teamModal, setTeamModal] = useState<{ appId: number; appCode: string; current: number | null } | null>(null);
+  const [teamChoice, setTeamChoice] = useState<number | null>(null);
   const [keyRouteModal, setKeyRouteModal] = useState<{ keyId: number; keyName: string; current: number | null; appDefault: RouteOpt | null } | null>(null);
   const [routeChoice, setRouteChoice] = useState<number | null>(null);
   // 悬浮下拉选项时的实时预览路由（null=回落到已选项）；document 级委托兼容 antd 下拉 portal
@@ -109,12 +115,14 @@ export default function Apps() {
       setUsage(Object.fromEntries(quotas.map((q) => [q.appId, { day: q.dayUsed }])));
     } catch { /* 配额接口异常时静默 */ }
     try {
-      const [rs, cs] = await Promise.all([
+      const [rs, cs, ts] = await Promise.all([
         fetchAllPages<{ id: number; alias: string; name?: string | null; status: number; maxFailover: number; remark?: string | null; targets: RouteTarget[] }>('/routes/page'),
         fetchAllPages<{ id: number; code: string }>('/channels/page'),
+        fetchAllPages<TeamOpt>('/teams/page'),
       ]);
       setRoutes(rs.filter((r) => r.status === 1).map((r) => ({ id: r.id, alias: r.alias, name: r.name, maxFailover: r.maxFailover, remark: r.remark, targets: r.targets })));
       setChannels(cs.map((c) => ({ id: c.id, code: c.code })));
+      setTeams(ts);
       const byCh: Record<number, ModelLite[]> = {};
       for (const c of cs) {
         try {
@@ -132,15 +140,17 @@ export default function Apps() {
     if (!form.appCode.trim()) e.appCode = '请输入应用编码';
     if (!form.name.trim()) e.name = '请输入名称';
     if (Object.keys(e).length) { setErrors(e); return; }
+    const defaultTeam = teams.find((t) => t.code === 'default');
     await api('POST', '/apps/create', {
       appCode: form.appCode, name: form.name,
       qpmLimit: +form.qpmLimit, concurrencyLimit: +form.concurrencyLimit,
       dailyTokenQuota: +form.dailyTokenQuota, monthlyTokenQuota: +form.monthlyTokenQuota,
       remark: form.remark,
+      teamId: form.teamId ?? defaultTeam?.id ?? null,
     });
     setCreateOpen(false); setErrors({});
-    setForm({ appCode: '', name: '', qpmLimit: '60', concurrencyLimit: '10', dailyTokenQuota: '1000000', monthlyTokenQuota: '0', remark: '' });
-    message.success('应用已创建');
+    setForm({ appCode: '', name: '', qpmLimit: '60', concurrencyLimit: '10', dailyTokenQuota: '1000000', monthlyTokenQuota: '0', remark: '', teamId: null });
+    message.success('项目已创建');
     load();
   };
 
@@ -247,7 +257,7 @@ export default function Apps() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button className="btn-primary" onClick={() => setCreateOpen(true)} style={primaryBtn}>
-          <PlusOutlined style={{ marginRight: 6 }} />新建应用
+          <PlusOutlined style={{ marginRight: 6 }} />新建项目
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Input allowClear prefix={<i className="fa-solid fa-magnifying-glass" style={{ color: 'var(--text-muted)' }} />}
@@ -273,6 +283,12 @@ export default function Apps() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 500, fontSize: 14 }}>{a.name}</span>
                     <code className="mono" style={{ fontSize: 10, color: 'var(--text-muted)', background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 4, padding: '2px 6px' }}>{a.appCode}</code>
+                    {a.teamName && (
+                      <span className="badge" title={`归属团队：${a.teamName}`} style={{ borderColor: 'rgba(79,70,229,.4)', color: 'var(--primary)', cursor: 'pointer' }}
+                        onClick={() => { setTeamChoice(a.teamId ?? null); setTeamModal({ appId: a.id, appCode: a.appCode, current: a.teamId ?? null }); }}>
+                        <TeamOutlined style={{ marginRight: 4 }} />{a.teamName}
+                      </span>
+                    )}
                     <span className="badge" style={{ borderColor: a.status ? 'rgba(5,150,105,.4)' : 'rgba(100,116,139,.4)', color: a.status ? 'var(--success)' : 'var(--text-muted)' }}>{a.status ? '启用' : '停用'}</span>
                   </div>
                   <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -287,11 +303,13 @@ export default function Apps() {
                   menu={{
                     items: [
                       { key: 'route', icon: <ApartmentOutlined />, label: a.defaultRouteAlias ? `默认路由 · ${routeLabel(a.defaultRouteName, a.defaultRouteAlias)}` : '设置默认路由…' },
+                      { key: 'team', icon: <TeamOutlined />, label: a.teamName ? `归属团队 · ${a.teamName}` : '设置归属团队…' },
                       { key: 'code', icon: <CodeOutlined />, label: '接入示例' },
                     ],
                     onClick: ({ key }) => {
                       if (key === 'code') genCode(a);
                       if (key === 'route') { setRouteChoice(a.defaultRouteId ?? null); setHoverRouteId(null); setAppRouteModal({ appId: a.id, appCode: a.appCode, current: a.defaultRouteId ?? null }); }
+                      if (key === 'team') { setTeamChoice(a.teamId ?? null); setTeamModal({ appId: a.id, appCode: a.appCode, current: a.teamId ?? null }); }
                     },
                   }}
                 >
@@ -339,7 +357,7 @@ export default function Apps() {
 
       {apps.length === 0 && (
         <div className="gw-card fade-up">
-          <EmptyState icon="fa-cube" title="无匹配应用" hint={search ? `关键字「${search}」没有命中任何应用或编码` : '点击右上角「新建应用」开始接入'} />
+          <EmptyState icon="fa-cube" title="无匹配应用" hint={search ? `关键字「${search}」没有命中任何项目或编码` : '点击右上角「新建项目」开始接入'} />
         </div>
       )}
 
@@ -347,7 +365,7 @@ export default function Apps() {
         <Pager page={page} size={size} total={total} onChange={(p, s) => { setPage(p); setSize(s); }} />
       </div>
 
-      <Modal open={createOpen} title="新建应用" onCancel={() => { setCreateOpen(false); setErrors({}); }} onOk={createApp} okText="创建" cancelText="取消" okButtonProps={{ style: { background: 'rgba(79,70,229,.2)', borderColor: 'rgba(79,70,229,.4)' } }}>
+      <Modal open={createOpen} title="新建项目" onCancel={() => { setCreateOpen(false); setErrors({}); }} onOk={createApp} okText="创建" cancelText="取消" okButtonProps={{ style: { background: 'rgba(79,70,229,.2)', borderColor: 'rgba(79,70,229,.4)' } }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <Field label="应用编码" en="app_code" required error={errors.appCode}>
             <Input value={form.appCode} onChange={(e) => setForm({ ...form, appCode: e.target.value })} placeholder="my-app" className="mono" status={errors.appCode ? 'error' : undefined} />
@@ -367,6 +385,16 @@ export default function Apps() {
           <Field label="月 Token 配额" en="monthly_token_quota" hint="0 = 不限">
             <InputNumber style={{ width: '100%' }} min={0} step={100000} value={+form.monthlyTokenQuota} onChange={(v) => setForm({ ...form, monthlyTokenQuota: String(v ?? 0) })} className="mono" />
           </Field>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <Field label="归属团队" en="team" hint="缺省归入默认团队，可后续调整">
+              <Select
+                style={{ width: '100%' }}
+                value={form.teamId ?? teams.find((t) => t.code === 'default')?.id ?? -1}
+                onChange={(v) => setForm({ ...form, teamId: v === -1 ? null : v })}
+                options={[{ value: -1, label: '不归属（NULL）' }, ...teams.map((t) => ({ value: t.id, label: `${t.name}（${t.code}）` }))]}
+              />
+            </Field>
+          </div>
           <div style={{ gridColumn: '1 / -1' }}>
             <Field label="备注" en="remark">
               <Input value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} placeholder="用途说明" />
@@ -470,6 +498,25 @@ export default function Apps() {
                   </div>
                 ),
               }))]}
+          />
+        </div>
+      </Modal>
+
+      <Modal open={!!teamModal} title={<span>归属团队 · <span className="mono" style={{ color: 'var(--primary)', fontSize: 13 }}>{teamModal?.appCode}</span></span>}
+        onCancel={() => setTeamModal(null)} onOk={async () => {
+          if (!teamModal) return;
+          await api('POST', '/apps/update', { id: teamModal.appId, teamId: teamChoice });
+          message.success('归属团队已更新');
+          setTeamModal(null);
+          load();
+        }} okText="保存" cancelText="取消" okButtonProps={{ className: 'btn-primary', style: { fontSize: 12, padding: '6px 14px' } }} width={420}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12, color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: 12 }}>项目归属唯一团队；预算与统计（批 3）将按团队汇总。停用团队下的项目仍可调用。</p>
+          <Select
+            style={{ width: '100%' }}
+            value={teamChoice ?? -1}
+            onChange={(v) => setTeamChoice(v === -1 ? null : v)}
+            options={[{ value: -1, label: '不归属（NULL）' }, ...teams.map((t) => ({ value: t.id, label: `${t.name}（${t.code}）`, disabled: t.status !== 1 }))]}
           />
         </div>
       </Modal>
