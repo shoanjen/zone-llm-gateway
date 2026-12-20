@@ -30,6 +30,8 @@ cd web && pnpm install && pnpm test && pnpm build
 <mirrorOf>*,!zone-middleware-releases</mirrorOf>
 ```
 
+若你的网络环境无法访问 GitHub Pages，可把该仓库的构件同步到内部 Maven 仓库（如 Nexus/Artifactory）并覆盖解析地址——在 `settings.xml` 的 profile 里加同名仓库 `zone-middleware-releases` 指向内部地址即可（id 相同时 settings 优先）；或按下一节把套件源码本地 install 后用 SNAPSHOT 覆盖构建。
+
 ### 本地联调未发布的二方包改动
 
 suite 有未发布改动时，先把套件 install 到本地仓库，再以版本覆盖构建网关：

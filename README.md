@@ -47,6 +47,8 @@ java -jar server/zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.
 
 不带控制台：去掉 `-Pconsole` 与前端构建即可。开发模式（本机 MySQL/Redis、热重载文档）见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 `scripts/start.sh`。
 
+> 二方包说明：网关依赖 `com.zone.middleware` 套件，构件发布在其 [GitHub Pages Maven 仓库](https://shoanjen.github.io/zone-middleware-support/maven-repo)（`server/pom.xml` 已声明）。使用 `mirrorOf=*` 全量镜像或无法访问 GitHub Pages 的环境，构建前置步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
 ## 配置项速览
 
 | 环境变量 | 作用 | 缺省 |
