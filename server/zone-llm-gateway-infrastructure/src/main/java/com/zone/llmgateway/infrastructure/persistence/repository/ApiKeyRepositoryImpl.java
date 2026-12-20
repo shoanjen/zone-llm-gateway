@@ -114,4 +114,26 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
         patch.setStatus(status);
         mapper.updateById(patch);
     }
+
+    @Override
+    public void disableAllOfMember(long memberId) {
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwApiKeyDO>()
+                .eq(GwApiKeyDO::getOwnerMemberId, memberId)
+                .set(GwApiKeyDO::getStatus, 0));
+    }
+
+    @Override
+    public int transferOwnership(long fromMemberId, long toMemberId) {
+        return mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwApiKeyDO>()
+                .eq(GwApiKeyDO::getOwnerMemberId, fromMemberId)
+                .set(GwApiKeyDO::getOwnerMemberId, toMemberId));
+    }
+
+    @Override
+    public java.util.Map<Long, Long> countByOwnerGrouped() {
+        return mapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GwApiKeyDO>()
+                        .isNotNull(GwApiKeyDO::getOwnerMemberId)).stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        GwApiKeyDO::getOwnerMemberId, java.util.stream.Collectors.counting()));
+    }
 }

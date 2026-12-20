@@ -25,6 +25,11 @@ public class TeamMemberRepositoryImpl implements TeamMemberRepository {
     }
 
     @Override
+    public List<TeamMember> listAll() {
+        return mapper.selectList(null).stream().map(GwTeamMemberTranslator::toEntity).toList();
+    }
+
+    @Override
     public List<TeamMember> listByTeam(long teamId) {
         return mapper.selectList(new LambdaQueryWrapper<GwTeamMemberDO>()
                 .eq(GwTeamMemberDO::getTeamId, teamId).orderByAsc(GwTeamMemberDO::getId))

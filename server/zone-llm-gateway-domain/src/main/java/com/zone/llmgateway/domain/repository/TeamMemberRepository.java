@@ -18,6 +18,13 @@ public interface TeamMemberRepository {
     List<TeamMember> listByMember(long memberId);
 
     /**
+     * 全量成员-团队关系（名册页归属映射；组织规模内全表读可接受）。
+     *
+     * @return 关系列表
+     */
+    List<TeamMember> listAll();
+
+    /**
      * 某团队的全部成员关系。
      *
      * @param teamId 团队 id

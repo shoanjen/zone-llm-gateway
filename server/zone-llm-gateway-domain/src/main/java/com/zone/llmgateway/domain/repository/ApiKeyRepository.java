@@ -108,4 +108,29 @@ public interface ApiKeyRepository {
      */
     record KeyPageQuery(Long appId, long page, long size, String keyword, Integer status) {
     }
+
+    // ===== 批 2 US2：成员归属 =====
+
+    /**
+     * 停用某成员名下全部密钥（停用成员级联，FR-008）。
+     *
+     * @param memberId 成员 id
+     */
+    void disableAllOfMember(long memberId);
+
+    /**
+     * 密钥移交：from 名下全部密钥归属改为 to（历史用量不动）。
+     *
+     * @param fromMemberId 移交方成员 id
+     * @param toMemberId   接收方成员 id
+     * @return 移交密钥数
+     */
+    int transferOwnership(long fromMemberId, long toMemberId);
+
+    /**
+     * 按归属成员分组密钥计数（名册页富化）。
+     *
+     * @return memberId → 密钥数
+     */
+    java.util.Map<Long, Long> countByOwnerGrouped();
 }
