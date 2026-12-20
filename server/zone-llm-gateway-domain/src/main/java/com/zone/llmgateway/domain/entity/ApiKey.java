@@ -40,6 +40,10 @@ public class ApiKey {
     private LocalDateTime lastUsedAt;
     private LocalDateTime createdAt;
     private String createdBy;
+    /** 归属成员（NULL=系统签发/存量手填；owner 文本列保留展示） */
+    private Long ownerMemberId;
+    /** 签发人成员 */
+    private Long issuedByMemberId;
 
     /**
      * 签发名称归一：未传/空白兜底 default（保持旧契约，兼容 Playground 等内部调用方）。

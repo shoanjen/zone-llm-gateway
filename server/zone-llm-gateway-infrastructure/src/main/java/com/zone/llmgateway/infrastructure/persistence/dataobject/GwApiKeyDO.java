@@ -38,4 +38,6 @@ public class GwApiKeyDO {
     private LocalDateTime lastUsedAt;
     private LocalDateTime createdAt;
     private String createdBy;
+    private Long ownerMemberId;
+    private Long issuedByMemberId;
 }

@@ -165,7 +165,7 @@ class DomainEntityRulesTest {
         assertEquals(15000, c.effectiveTimeoutMs(8000));
     }
 
-    // ===== QuotaCheckpoint / AdminUser =====
+    // ===== QuotaCheckpoint =====
 
     @Test
     void quotaCheckpoint_accumulates() {
@@ -175,12 +175,4 @@ class DomainEntityRulesTest {
         assertEquals(150, cp.usedTokens());
     }
 
-    @Test
-    void adminUser_isActive_checksStatus() {
-        AdminUser u = new AdminUser();
-        u.setStatus(1);
-        assertTrue(u.isActive());
-        u.disable();
-        assertFalse(u.isActive());
-    }
 }

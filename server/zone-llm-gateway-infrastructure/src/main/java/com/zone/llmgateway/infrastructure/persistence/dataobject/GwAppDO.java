@@ -32,6 +32,7 @@ public class GwAppDO {
      */
     private Long defaultRouteId;
     private String remark;
+    private Long teamId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

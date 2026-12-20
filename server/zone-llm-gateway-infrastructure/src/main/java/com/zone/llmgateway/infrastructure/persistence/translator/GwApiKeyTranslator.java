@@ -27,6 +27,8 @@ public final class GwApiKeyTranslator {
         e.setLastUsedAt(d.getLastUsedAt());
         e.setCreatedAt(d.getCreatedAt());
         e.setCreatedBy(d.getCreatedBy());
+        e.setOwnerMemberId(d.getOwnerMemberId());
+        e.setIssuedByMemberId(d.getIssuedByMemberId());
         return e;
     }
 
@@ -46,6 +48,8 @@ public final class GwApiKeyTranslator {
         d.setLastUsedAt(e.getLastUsedAt());
         d.setCreatedAt(e.getCreatedAt());
         d.setCreatedBy(e.getCreatedBy());
+        d.setOwnerMemberId(e.getOwnerMemberId());
+        d.setIssuedByMemberId(e.getIssuedByMemberId());
         return d;
     }
 }

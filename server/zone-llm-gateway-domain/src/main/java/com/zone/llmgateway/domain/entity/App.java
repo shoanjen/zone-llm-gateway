@@ -27,6 +27,8 @@ public class App {
      */
     private Long defaultRouteId;
     private String remark;
+    /** 归属团队（默认团队由 V3 回填；NULL 仅迁移中间态） */
+    private Long teamId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

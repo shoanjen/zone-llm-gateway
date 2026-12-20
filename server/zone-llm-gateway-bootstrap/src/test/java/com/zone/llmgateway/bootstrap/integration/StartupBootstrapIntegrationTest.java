@@ -77,11 +77,20 @@ class StartupBootstrapIntegrationTest {
     void freshDatabase_shouldBootstrapAdminPlaygroundAndDemo() throws Exception {
         try (Connection conn = DriverManager.getConnection(TEST_DB_URL, "root", "rootroot");
              Statement st = conn.createStatement()) {
-            assertEquals(1, count(st, "SELECT COUNT(*) FROM gw_admin_user WHERE username='bootadmin'"),
-                    "首管理员应已创建");
-            ResultSet rs = st.executeQuery("SELECT password_hash FROM gw_admin_user WHERE username='bootadmin'");
+            assertEquals(1, count(st, "SELECT COUNT(*) FROM gw_member WHERE username='bootadmin'"),
+                    "首管理员应已创建为成员");
+            ResultSet rs = st.executeQuery(
+                    "SELECT password_hash, global_role, source FROM gw_member WHERE username='bootadmin'");
             assertTrue(rs.next());
             assertNotEquals("boot-pass-123", rs.getString(1), "密码不得明文入库");
+            assertEquals("PLATFORM_ADMIN", rs.getString(2), "首管理员应为平台管理员成员");
+            assertEquals("LOCAL", rs.getString(3));
+            assertEquals(1, count(st,
+                    "SELECT COUNT(*) FROM gw_team_member tm JOIN gw_member m ON tm.member_id=m.id "
+                            + "JOIN gw_team t ON tm.team_id=t.id WHERE m.username='bootadmin' AND t.code='default'"),
+                    "首成员应并入默认团队");
+            assertEquals(1, count(st, "SELECT COUNT(*) FROM gw_team WHERE code='default'"),
+                    "默认团队应已存在（V3 种子或首建）");
             assertEquals(1, count(st, "SELECT COUNT(*) FROM gw_app WHERE app_code='playground'"),
                     "Playground 虚拟应用应已补建");
             assertEquals(1, count(st, "SELECT COUNT(*) FROM gw_provider WHERE code='demo-mock'"),
@@ -106,12 +115,18 @@ class StartupBootstrapIntegrationTest {
         assertTrue(rs.next());
         return rs.getLong(1);
     }    private static String loadSchema() throws Exception {
-        try (var in = StartupBootstrapIntegrationTest.class.getResourceAsStream("/db/migration/V1__init_schema.sql")) {
-            if (in == null) {
-                throw new IllegalStateException("V1__init_schema.sql 不在 classpath（bootstrap resources db/migration）");
+        // V1 建表 + V2 日志退役 + V3 身份与权限（批 2）：三段拼后统一重定向到测试库
+        StringBuilder sb = new StringBuilder();
+        for (String name : new String[]{"V1__init_schema.sql", "V2__migrate_logging_to_platform.sql",
+                "V3__identity_and_permission.sql"}) {
+            try (var in = StartupBootstrapIntegrationTest.class.getResourceAsStream("/db/migration/" + name)) {
+                if (in == null) {
+                    throw new IllegalStateException(name + " 不在 classpath（bootstrap resources db/migration）");
+                }
+                sb.append(new String(in.readAllBytes(), StandardCharsets.UTF_8)).append("\n");
             }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+        return sb.toString();
     }
 
     private static List<String> splitStatements(String big) {

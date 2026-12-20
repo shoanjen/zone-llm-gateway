@@ -7,13 +7,14 @@ package com.zone.llmgateway.domain.gateway;
 public interface SessionTokenGateway {
 
     /**
-     * 签发管理员会话令牌（载荷 = userId + username；多端互斥/TTL 由套件配置决定）。
+     * 签发成员会话令牌（载荷 = userId + username + globalRole；多端互斥/TTL 由套件配置决定）。
      *
-     * @param userId 管理员 id
-     * @param username 登录名
+     * @param userId     成员 id
+     * @param username   登录名
+     * @param globalRole 全局角色常量（签发时快照入载荷；存量会话无此键）
      * @return 签发的会话令牌
      */
-    String issue(String userId, String username);
+    String issue(String userId, String username, String globalRole);
 
     /**
      * 吊销当前令牌（登出即时失效）。
@@ -23,9 +24,9 @@ public interface SessionTokenGateway {
     void revoke(String token);
 
     /**
-     * 吊销某管理员全部在线会话（禁用/改密强制下线）。
+     * 吊销某成员全部在线会话（停用/改密强制下线）。
      *
-     * @param userId 管理员 id
+     * @param userId 成员 id
      */
     void revokeAllForUser(String userId);
 }

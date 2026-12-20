@@ -21,7 +21,27 @@ public enum GatewayBizError implements ZoneError {
     /**
      * 旧码 invalid_api_key 类管理面场景预留（签发/密钥状态语义）
      */
-    API_KEY_INVALID("BIZ-7003", "密钥无效或已停用");
+    API_KEY_INVALID("BIZ-7003", "密钥无效或已停用"),
+
+    /**
+     * 身份源未配置/凭据无效/连通失败（登录、保存、同步）
+     */
+    IDENTITY_SOURCE_UNAVAILABLE("BIZ-7004", "身份源不可用（未配置、凭据无效或连通失败）"),
+
+    /**
+     * 最后一个启用中的平台管理员不可停用/降级
+     */
+    LAST_PLATFORM_ADMIN("BIZ-7005", "最后一个平台管理员不可停用或降级"),
+
+    /**
+     * 账号合并识别键冲突，需管理员裁决（外部登录被拒）
+     */
+    IDENTITY_MERGE_CONFLICT("BIZ-7006", "登录身份识别键冲突，请联系管理员处理"),
+
+    /**
+     * 初始化向导窗口已关闭（成员表非空后调用 setup 写端点）
+     */
+    SETUP_NOT_AVAILABLE("BIZ-7007", "系统已初始化，设置向导不可用");
 
     private final String code;
     private final String message;

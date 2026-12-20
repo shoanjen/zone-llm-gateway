@@ -1,8 +1,8 @@
 package com.zone.llmgateway.service.service.impl;
 
-import com.zone.llmgateway.domain.entity.AdminUser;
+import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.gateway.SessionTokenGateway;
-import com.zone.llmgateway.domain.repository.AdminUserRepository;
+import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.LoginGuardRepository;
 import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.service.request.LoginCmd;
@@ -31,7 +31,7 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
     private static final int MAX_FAILS = 5;
     private static final Duration LOCK_TTL = Duration.ofMinutes(10);
 
-    private final AdminUserRepository adminUserRepository;
+    private final MemberRepository memberRepository;
     private final LoginGuardRepository loginGuard;
     private final SessionTokenGateway sessionTokenGateway;
 
@@ -55,15 +55,15 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
             throw new ZoneBusinessException(BusinessError.FORBIDDEN,
                     "登录失败次数过多，请 " + ((lockedUntil - System.currentTimeMillis()) / 1000) + " 秒后重试");
         }
-        AdminUser user = adminUserRepository.findByUsername(username);
+        Member user = memberRepository.findByUsername(username);
         if (user == null || !user.isActive() || !encoder.matches(password, user.getPasswordHash())) {
             loginGuard.recordFail(clientIp);
             throw new ZoneBusinessException(BusinessError.UNAUTHORIZED, "用户名或密码错误");
         }
         loginGuard.clear(clientIp);
-        adminUserRepository.recordLogin(user.getId(), LocalDateTime.now());
-        // suite 会话令牌（Redis 可吊销，zone.middleware.security.token.ttl=2h，单设备=签发即吊销旧令牌）
-        String token = sessionTokenGateway.issue(String.valueOf(user.getId()), user.getUsername());
+        memberRepository.recordLogin(user.getId(), LocalDateTime.now());
+        // suite 会话令牌（Redis 可吊销，zone.middleware.security.token.ttl=2h，单设备=签发即吊销旧令牌）；globalRole 随载荷快照
+        String token = sessionTokenGateway.issue(String.valueOf(user.getId()), user.getUsername(), user.getGlobalRole());
         return new LoginRes(token, user.getUsername());
     }
 

@@ -24,6 +24,7 @@ public final class GwAppTranslator {
         e.setMonthlyTokenQuota(d.getMonthlyTokenQuota());
         e.setDefaultRouteId(d.getDefaultRouteId());
         e.setRemark(d.getRemark());
+        e.setTeamId(d.getTeamId());
         e.setCreatedAt(d.getCreatedAt());
         e.setUpdatedAt(d.getUpdatedAt());
         return e;
@@ -42,6 +43,7 @@ public final class GwAppTranslator {
         d.setMonthlyTokenQuota(e.getMonthlyTokenQuota());
         d.setDefaultRouteId(e.getDefaultRouteId());
         d.setRemark(e.getRemark());
+        d.setTeamId(e.getTeamId());
         d.setCreatedAt(e.getCreatedAt());
         d.setUpdatedAt(e.getUpdatedAt());
         return d;
