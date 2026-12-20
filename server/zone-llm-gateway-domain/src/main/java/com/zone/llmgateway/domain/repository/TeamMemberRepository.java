@@ -34,6 +34,13 @@ public interface TeamMemberRepository {
     long countByTeam(long teamId);
 
     /**
+     * 全表按团队分组成员计数（页内批量富化，免逐行查询）。
+     *
+     * @return teamId → 成员数
+     */
+    java.util.Map<Long, Long> countByTeamGrouped();
+
+    /**
      * 全量重设某成员的团队归属（先删后插，调用方保证非空语义）。
      *
      * @param memberId       成员 id

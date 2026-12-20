@@ -77,4 +77,21 @@ public interface AppRepository {
      * @param routeId 路由 id，null 清除
      */
     void setDefaultRoute(Long id, Long routeId);
+
+    // ===== 批 2 US1：团队维度 =====
+
+    /**
+     * 团队下项目数（团队删除守卫）。
+     *
+     * @param teamId 团队 id
+     * @return 项目数
+     */
+    long countByTeam(long teamId);
+
+    /**
+     * 全表按团队分组项目计数（团队页批量富化）。
+     *
+     * @return teamId → 项目数
+     */
+    java.util.Map<Long, Long> countByTeamGrouped();
 }

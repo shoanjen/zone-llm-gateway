@@ -19,5 +19,7 @@ public record AppRes(
             @Schema(description = "默认路由别名") String defaultRouteAlias,
             @Schema(description = "默认路由名称") String defaultRouteName,
             @Schema(description = "密钥数量") Long keyCount,
-            @Schema(description = "备注") String remark) {
+            @Schema(description = "备注") String remark,
+            @Schema(description = "归属团队 id") Long teamId,
+            @Schema(description = "归属团队名称") String teamName) {
 }

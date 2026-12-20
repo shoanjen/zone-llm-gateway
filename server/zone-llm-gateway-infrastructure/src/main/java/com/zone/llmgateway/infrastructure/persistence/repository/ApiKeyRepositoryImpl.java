@@ -59,7 +59,7 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
                 .eq(q.status() != null, GwApiKeyDO::getStatus, q.status())
                 .orderByDesc(GwApiKeyDO::getCreatedAt)
                 .orderByDesc(GwApiKeyDO::getId);
-        Page<GwApiKeyDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), 200)), qw);
+        Page<GwApiKeyDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), TeamRepositoryImpl.PAGE_SIZE_CLAMP)), qw);
         List<ApiKey> records = p.getRecords().stream().map(GwApiKeyTranslator::toEntity).toList();
         return new PageResult<>(records, p.getTotal());
     }

@@ -5,6 +5,7 @@ import com.zone.llmgateway.common.util.ApiKeyManager;
 import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.entity.App;
 import com.zone.llmgateway.domain.entity.Route;
+import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.gateway.CredentialGateway;
 import com.zone.llmgateway.domain.repository.*;
 import com.zone.llmgateway.service.converter.ApiKeyConverter;
@@ -43,6 +44,7 @@ public class AppAdminServiceImpl implements AppAdminService {
     private final AppRepository appRepository;
     private final ApiKeyRepository apiKeyRepository;
     private final RouteRepository routeRepository;
+    private final TeamRepository teamRepository;
     private final CredentialGateway credentialGateway;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
@@ -60,10 +62,12 @@ public class AppAdminServiceImpl implements AppAdminService {
         Map<Long, Route> routeById = routeNameMap(
                 result.records().stream().map(App::getDefaultRouteId).toList());
         Map<Long, Long> keyCounts = apiKeyRepository.countByApp();
+        Map<Long, String> teamNames = teamNameMap(result.records().stream().map(App::getTeamId).toList());
         List<AppRes> records = new ArrayList<>();
         for (App a : result.records()) {
             Route defRoute = a.getDefaultRouteId() == null ? null : routeById.get(a.getDefaultRouteId());
-            records.add(appConverter.toRes(a, defRoute, keyCounts.getOrDefault(a.getId(), 0L)));
+            records.add(appConverter.toRes(a, defRoute, keyCounts.getOrDefault(a.getId(), 0L),
+                    a.getTeamId() == null ? null : teamNames.get(a.getTeamId())));
         }
         return new PageRes<>(records, result.total());
     }
@@ -81,6 +85,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         app.setDailyTokenQuota(req.getDailyTokenQuota());
         app.setMonthlyTokenQuota(req.getMonthlyTokenQuota());
         app.setRemark(req.getRemark());
+        applyTeamBinding(app, req.getTeamId());
         if (appRepository.existsByAppCode(app.getAppCode())) {
             throw new ZoneBusinessException(BusinessError.DATA_CONFLICT, "app_code 已存在: " + app.getAppCode());
         }
@@ -90,7 +95,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         }
         appRepository.save(app);
         invalidateConfig();
-        return appConverter.toRes(app);
+        return appConverter.toRes(app, null, null, teamNameOf(app.getTeamId()));
     }
     /** 更新应用：部分更新语义（null 字段保持原值，appCode 不可改）。 */
     public AppRes update(AppUpsertReq req) {
@@ -108,10 +113,15 @@ public class AppAdminServiceImpl implements AppAdminService {
         patch.setDailyTokenQuota(req.getDailyTokenQuota());
         patch.setMonthlyTokenQuota(req.getMonthlyTokenQuota());
         patch.setRemark(req.getRemark());
+        if (req.getTeamId() != null) {
+            requireTeam(req.getTeamId());
+            patch.setTeamId(req.getTeamId());
+        }
         patch.setAppCode(null); // app_code 不可改
         appRepository.update(patch);
         invalidateConfig();
-        return appConverter.toRes(appRepository.requireById(req.getId()));
+        App reloaded = appRepository.requireById(req.getId());
+        return appConverter.toRes(reloaded, null, null, teamNameOf(reloaded.getTeamId()));
     }
     /** 删除应用：连同其密钥一并失效。 */
     public DeletedRes delete(IdReq req) {
@@ -303,6 +313,45 @@ public class AppAdminServiceImpl implements AppAdminService {
     /**
      * 按本页引用的路由 id 批量解析名单（应用默认路由/密钥绑定路由回显），消除全量取一页的 500 条隐性上限。
      */
+    /** 团队归属落定：teamId 提供则校验存在（BIZ-4004），缺省回退默认团队（无默认团队则保持 NULL）。 */
+    private void applyTeamBinding(App app, Long teamId) {
+        if (teamId != null) {
+            requireTeam(teamId);
+            app.setTeamId(teamId);
+            return;
+        }
+        Team defaultTeam = teamRepository.findByCode("default");
+        app.setTeamId(defaultTeam == null ? null : defaultTeam.getId());
+    }
+
+    private void requireTeam(Long teamId) {
+        if (teamRepository.findById(teamId) == null) {
+            throw new ZoneBusinessException(BusinessError.DATA_NOT_FOUND, "团队不存在: " + teamId);
+        }
+    }
+
+    /** 单团队名解析（写路径返回体富化；id 为 null 或团队缺失均返回 null）。 */
+    private String teamNameOf(Long teamId) {
+        if (teamId == null) {
+            return null;
+        }
+        Team t = teamRepository.findById(teamId);
+        return t == null ? null : t.getName();
+    }
+
+    /** 页内团队名批量解析（research D10：按 id 批查，无全表拉取）。 */
+    private Map<Long, String> teamNameMap(List<Long> teamIds) {
+        List<Long> distinct = teamIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (Team t : teamRepository.findByIds(distinct)) {
+            names.put(t.getId(), t.getName());
+        }
+        return names;
+    }
+
     private Map<Long, Route> routeNameMap(List<Long> referencedIds) {
         List<Long> ids = referencedIds == null ? List.of()
                 : referencedIds.stream().filter(Objects::nonNull).distinct().toList();

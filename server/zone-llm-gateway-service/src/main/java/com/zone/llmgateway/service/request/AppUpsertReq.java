@@ -35,4 +35,6 @@ public class AppUpsertReq extends BaseRequest {
     private Long monthlyTokenQuota;
     @Schema(description = "备注")
     private String remark;
+    @Schema(description = "归属团队 id（创建缺省=默认团队；更新 null=保持原值）")
+    private Long teamId;
 }

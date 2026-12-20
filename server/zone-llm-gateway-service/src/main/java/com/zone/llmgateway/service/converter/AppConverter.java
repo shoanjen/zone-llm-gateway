@@ -11,15 +11,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class AppConverter {
 
-    public AppRes toRes(App a, Route defaultRoute, Long keyCount) {
+    public AppRes toRes(App a, Route defaultRoute, Long keyCount, String teamName) {
         return new AppRes(a.getId(), a.getAppCode(), a.getName(), a.getStatus(), a.getQpmLimit(),
                 a.getConcurrencyLimit(), a.getDailyTokenQuota(), a.getMonthlyTokenQuota(), a.getDefaultRouteId(),
                 defaultRoute == null ? null : defaultRoute.getAlias(),
                 defaultRoute == null ? null : defaultRoute.getName(),
-                keyCount, a.getRemark());
+                keyCount, a.getRemark(), a.getTeamId(), teamName);
+    }
+
+    public AppRes toRes(App a, Route defaultRoute, Long keyCount) {
+        return toRes(a, defaultRoute, keyCount, null);
     }
 
     public AppRes toRes(App a) {
-        return toRes(a, null, null);
+        return toRes(a, null, null, null);
     }
 }

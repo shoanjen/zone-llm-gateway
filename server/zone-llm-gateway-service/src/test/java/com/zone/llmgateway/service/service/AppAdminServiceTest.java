@@ -33,8 +33,9 @@ class AppAdminServiceTest {
     private final ApiKeyRepository apiKeyRepository = mock(ApiKeyRepository.class);
     private final RouteRepository routeRepository = mock(RouteRepository.class);
     private final CredentialGateway credentialGateway = mock(CredentialGateway.class);
+    private final com.zone.llmgateway.domain.repository.TeamRepository teamRepository = mock(com.zone.llmgateway.domain.repository.TeamRepository.class);
     private final AppAdminService svc = new AppAdminServiceImpl(appRepository, apiKeyRepository,
-            routeRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
+            routeRepository, teamRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
             TxTestSupport.passthrough(), new com.zone.llmgateway.service.converter.AppConverter(),
             new com.zone.llmgateway.service.converter.ApiKeyConverter());
 

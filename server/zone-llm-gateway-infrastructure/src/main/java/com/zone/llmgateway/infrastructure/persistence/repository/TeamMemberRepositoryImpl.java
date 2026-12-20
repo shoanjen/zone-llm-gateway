@@ -38,6 +38,13 @@ public class TeamMemberRepositoryImpl implements TeamMemberRepository {
     }
 
     @Override
+    public java.util.Map<Long, Long> countByTeamGrouped() {
+        return mapper.selectList(null).stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        GwTeamMemberDO::getTeamId, java.util.stream.Collectors.counting()));
+    }
+
+    @Override
     public void replaceForMember(long memberId, List<TeamMember> memberships) {
         mapper.delete(new LambdaQueryWrapper<GwTeamMemberDO>()
                 .eq(GwTeamMemberDO::getMemberId, memberId));

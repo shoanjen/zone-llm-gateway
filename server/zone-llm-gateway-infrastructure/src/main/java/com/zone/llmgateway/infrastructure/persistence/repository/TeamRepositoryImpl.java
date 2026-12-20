@@ -62,4 +62,17 @@ public class TeamRepositoryImpl implements TeamRepository {
     public void update(Team team) {
         mapper.updateById(GwTeamTranslator.toDo(team));
     }
+
+    @Override
+    public List<Team> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectBatchIds(ids).stream().map(GwTeamTranslator::toEntity).toList();
+    }
+
+    @Override
+    public void delete(long id) {
+        mapper.deleteById(id);
+    }
 }

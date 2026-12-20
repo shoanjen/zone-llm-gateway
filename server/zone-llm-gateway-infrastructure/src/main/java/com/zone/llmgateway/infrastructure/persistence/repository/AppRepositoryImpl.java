@@ -43,7 +43,7 @@ public class AppRepositoryImpl implements AppRepository {
         LambdaQueryWrapper<GwAppDO> qw = new LambdaQueryWrapper<GwAppDO>()
                 .and(!kw.isEmpty(), w -> w.like(GwAppDO::getName, kw).or().like(GwAppDO::getAppCode, kw))
                 .orderByAsc(GwAppDO::getId);
-        Page<GwAppDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), 500)), qw);
+        Page<GwAppDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), TeamRepositoryImpl.PAGE_SIZE_CLAMP)), qw);
         List<App> records = p.getRecords().stream().map(GwAppTranslator::toEntity).toList();
         return new PageResult<>(records, p.getTotal());
     }
@@ -80,5 +80,17 @@ public class AppRepositoryImpl implements AppRepository {
         mapper.update(null, new LambdaUpdateWrapper<GwAppDO>()
                 .eq(GwAppDO::getId, id)
                 .set(GwAppDO::getDefaultRouteId, routeId));
+    }
+
+    @Override
+    public long countByTeam(long teamId) {
+        return mapper.selectCount(new LambdaQueryWrapper<GwAppDO>().eq(GwAppDO::getTeamId, teamId));
+    }
+
+    @Override
+    public java.util.Map<Long, Long> countByTeamGrouped() {
+        return mapper.selectList(new LambdaQueryWrapper<GwAppDO>().isNotNull(GwAppDO::getTeamId)).stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        GwAppDO::getTeamId, java.util.stream.Collectors.counting()));
     }
 }

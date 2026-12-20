@@ -53,4 +53,19 @@ public interface TeamRepository {
      * @param team 团队实体（须带 id）
      */
     void update(Team team);
+
+    /**
+     * 按 id 批量查团队（页内名称拼装，research D10）。
+     *
+     * @param ids 团队 id 集合
+     * @return 命中团队列表
+     */
+    List<Team> findByIds(List<Long> ids);
+
+    /**
+     * 删除团队（调用方保证删除守卫已通过）。
+     *
+     * @param id 团队 id
+     */
+    void delete(long id);
 }
