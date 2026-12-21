@@ -12,7 +12,7 @@
 
     <groupId>com.zone.llmgateway</groupId>
     <artifactId>zone-llm-gateway-server</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>pom</packaging>
     <name>zone-llm-gateway-server</name>
     <description>自研 LLM 网关 · DDD 六模块后端（对齐 zone-boot-template）</description>
