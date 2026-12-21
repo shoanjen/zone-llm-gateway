@@ -7,8 +7,9 @@ import { useAuth } from '../stores/auth';
 
 /**
  * 登录页（1:1 对齐 prototype/pages/login.html，审美基准 zone-api-gateway LoginView）：
- * 深色网格+光斑背景 · 玻璃分屏（左品牌叙事/右表单）· 渐变主按钮 · 错误抖动 + 锁定倒计时。
+ * 深色网格+光斑背景 · 玻璃分屏（左品牌叙事/右表单）· 渐变主按钮 · 错误抖动 + 锁定倒计时 · 企业身份源按钮。
  */
+const SOURCE_LABEL: Record<string, string> = { FEISHU: '飞书', WECOM: '企业微信', DINGTALK: '钉钉' };
 export default function Login() {
   // 静态 message 不继承 ConfigProvider 主题，须用 App 实例
   const { message } = App.useApp();
@@ -18,9 +19,17 @@ export default function Login() {
   const [err, setErr] = useState<string | null>(null);
   const [lockSec, setLockSec] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [sources, setSources] = useState<Array<{ type: string; authorizeUrl: string }>>([]);
   const login = useAuth((s) => s.login);
   const setMe = useAuth((s) => s.setMe);
   const navigate = useNavigate();
+
+  // US7 已启用身份源（免登录态）：有 authorizeUrl 才渲染外部登录按钮
+  useEffect(() => {
+    api<Array<{ type: string; enabled: boolean; authorizeUrl: string }>>('GET', '/auth/identity-sources')
+      .then((list) => setSources((list ?? []).filter((s) => s.enabled && s.authorizeUrl).map((s) => ({ type: s.type, authorizeUrl: s.authorizeUrl }))))
+      .catch(() => { /* 无身份源=仅本地登录 */ });
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -183,6 +192,28 @@ export default function Login() {
                 {loading ? '正在建立会话…' : '登录控制台'}
               </button>
             </form>
+
+            {sources.length > 0 && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '22px 0 14px', color: '#475569', fontSize: 11 }}>
+                  <span style={{ flex: 1, height: 1, background: 'rgba(148,163,184,.18)' }} />
+                  或使用企业身份源登录
+                  <span style={{ flex: 1, height: 1, background: 'rgba(148,163,184,.18)' }} />
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {sources.map((s) => (
+                    <button key={s.type} type="button" onClick={() => { window.location.href = s.authorizeUrl; }}
+                      style={{
+                        flex: 1, height: 42, borderRadius: 12, cursor: 'pointer', fontSize: 13, fontWeight: 500,
+                        color: '#E2E8F0', background: 'rgba(79,70,229,.14)', border: '1px solid rgba(129,140,248,.32)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: '.15s',
+                      }}>
+                      <i className="fa-solid fa-id-badge" /> {SOURCE_LABEL[s.type] ?? s.type}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
             <div style={{ marginTop: 24, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#64748B' }}>
               <i className="fa-solid fa-shield-halved" style={{ color: '#34D399' }} /> 会话令牌 · 2h 可吊销 · 5 次失败锁定 10min

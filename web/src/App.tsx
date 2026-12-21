@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Shell from './components/Shell';
 import Login from './pages/Login';
+import LoginCallback from './pages/LoginCallback';
 import Dashboard from './pages/Dashboard';
 import Apps from './pages/Apps';
 import Channels from './pages/Channels';
@@ -23,6 +24,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/login/callback" element={<LoginCallback />} />
         <Route path="/setup" element={<Setup />} />
       <Route element={<RequireAuth children={<Shell />} />} >
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
