@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
@@ -24,23 +25,40 @@ export default function Shell() {
   };
 
   // 分组导航（调用日志/告警与审计两页退役，检索与审计追溯跳平台 Grafana）
-  const groups: Array<{ group: string; items: Array<{ to: string; icon: JSX.Element; label: string }> }> = [
+  // US3 菜单可见性：/auth/me 画像驱动（角色矩阵 contracts/frontend.md）
+  const me = useAuth((s) => s.me);
+  const setMe = useAuth((s) => s.setMe);
+  const token = useAuth((s) => s.token);
+  useEffect(() => {
+    if (!token || me) return;
+    api<{ uid: number; username: string; name?: string | null; globalRole?: string | null; teams?: Array<{ teamId: number; teamName: string; teamRole: string }> }>('GET', '/auth/me')
+      .then(setMe)
+      .catch(() => { /* 会话失效由拦截器跳登录 */ });
+  }, [token, me, setMe]);
+  const role = me?.globalRole ?? null;
+  const isTeamAdmin = role === 'MEMBER' && (me?.teams ?? []).some((t) => t.teamRole === 'TEAM_ADMIN');
+  const visible = (roles: string[]) => {
+    if (!role) return true; // 画像未达前不闪藏
+    if (roles.includes(role)) return true;
+    return role === 'MEMBER' && isTeamAdmin && roles.includes('TEAM_ADMIN');
+  };
+  const groups: Array<{ group: string; items: Array<{ to: string; icon: JSX.Element; label: string; show?: boolean }> }> = [
     { group: '', items: [{ to: '/dashboard', icon: <GaugeHigh />, label: '总览' }] },
     {
       group: '资源管理',
       items: [
-        { to: '/apps', icon: <KeySolid />, label: '项目与密钥' },
-        { to: '/channels', icon: <Server />, label: '渠道与模型' },
-        { to: '/providers', icon: <Building />, label: '厂商管理' },
-        { to: '/routes', icon: <DiagramProject />, label: '路由管理' },
-        { to: '/members', icon: <UserGroup />, label: '成员与团队' },
+        { to: '/apps', icon: <KeySolid />, label: '项目与密钥', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
+        { to: '/channels', icon: <Server />, label: '渠道与模型', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
+        { to: '/providers', icon: <Building />, label: '厂商管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
+        { to: '/routes', icon: <DiagramProject />, label: '路由管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
+        { to: '/members', icon: <UserGroup />, label: '成员与团队', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN']) },
       ],
     },
     {
       group: '可观测',
       items: [
-        { to: '/stats', icon: <ChartPie />, label: '用量统计' },
-        { to: '/playground', icon: <Terminal />, label: 'Playground' },
+        { to: '/stats', icon: <ChartPie />, label: '用量统计', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
+        { to: '/playground', icon: <Terminal />, label: 'Playground', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'MEMBER']) },
       ],
     },
   ];
@@ -76,7 +94,7 @@ export default function Shell() {
                   {g.group}
                 </div>
               )}
-              {g.items.map((it) => (
+              {g.items.filter((it) => it.show !== false).map((it) => (
                 <NavLink
                   key={it.to}
                   to={it.to}

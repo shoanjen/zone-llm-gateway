@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Drawer, Input, App, Segmented, Modal } from 'antd';
+import { Drawer, Input, App, Segmented, Modal, Select } from 'antd';
 import { KeyOutlined, PlusOutlined } from '@ant-design/icons';
 import Pager from './Pager';
 import Field from './Field';
 import api from '../api/client';
+import { fetchAllPages } from '../api/fetchAllPages';
 
 export interface KeyRow {
   id: number; appId: number; name: string; keyDisplay: string; status: number;
   routeId?: number | null; routeAlias?: string | null; routeName?: string | null; owner?: string | null;
+  ownerMemberId?: number | null; ownerDisplay?: string | null; issuedBy?: string | null;
   lastUsedAt?: string; createdAt?: string;
 }
 
@@ -33,6 +35,7 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
   const [loading, setLoading] = useState(false);
   const [ownerModal, setOwnerModal] = useState<{ keyId: number; keyName: string } | null>(null);
   const [ownerInput, setOwnerInput] = useState('');
+  const [memberOptions, setMemberOptions] = useState<Array<{ id: number; username: string; name: string }>>([]);
   const { message } = App.useApp();
 
   useEffect(() => {
@@ -81,12 +84,10 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
   };
 
   const saveOwner = async () => {
-    if (!ownerModal) return;
-    const owner = ownerInput.trim();
-    if (!owner) { message.warning('请输入归属人'); return; }
-    await api('POST', '/keys/owner', { keyId: ownerModal.keyId, owner });
+    if (!ownerModal || !ownerInput) { message.warning('请选择归属成员'); return; }
+    await api('POST', '/keys/owner', { keyId: ownerModal.keyId, owner: String(ownerInput) });
     setOwnerModal(null);
-    message.success('归属已补录');
+    message.success('密钥已移交（历史用量保留原归属）');
     load();
     onChanged();
   };
@@ -158,9 +159,10 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
                     )}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {k.owner
-                      ? <span style={{ color: 'var(--text-primary)' }}>{k.owner}</span>
-                      : <a onClick={() => { setOwnerInput(''); setOwnerModal({ keyId: k.id, keyName: k.name }); }}
+                    {(k.ownerDisplay ?? k.owner)
+                      ? <span style={{ color: 'var(--text-primary)' }}>{k.ownerDisplay ?? k.owner}</span>
+                      : <a onClick={() => { setOwnerInput(''); setOwnerModal({ keyId: k.id, keyName: k.name });
+                          fetchAllPages<{ id: number; username: string; name: string }>('/members/page').then(setMemberOptions).catch(() => setMemberOptions([])); }}
                           style={{ color: 'var(--brand)', fontSize: 11.5, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <i className="fa-solid fa-plus" style={{ fontSize: 10 }} />设置归属
                         </a>}
@@ -193,18 +195,15 @@ export default function KeysDrawer({ app, routes, open, onClose, onIssue, onBind
     </Drawer>
 
     {/* 设置归属弹窗（归属不可修改：仅空归属时可补录一次） */}
-    <Modal open={!!ownerModal} title={<span>设置归属 · <span className="mono" style={{ color: 'var(--primary)', fontSize: 13 }}>{ownerModal?.keyName}</span></span>}
-      onCancel={() => setOwnerModal(null)} onOk={saveOwner} okText="保存" cancelText="取消" okButtonProps={{ className: 'btn-primary', style: { fontSize: 12, padding: '6px 14px' } }} width={460}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Field label="归属人" en="owner" required hint="以密钥代表个人身份：人名 / 工号 / 邮箱前缀（设置后不可修改）">
-          <Input value={ownerInput} onChange={(e) => setOwnerInput(e.target.value)} onPressEnter={saveOwner}
-            placeholder="如 zhang.wei / 张伟" />
+    <Modal open={!!ownerModal} title={<span>移交密钥 · <span className="mono" style={{ color: 'var(--primary)', fontSize: 13 }}>{ownerModal?.keyName}</span></span>}
+        onCancel={() => setOwnerModal(null)} onOk={saveOwner} okText="确认移交" cancelText="取消" width={420}
+        okButtonProps={{ className: 'btn-primary' }}>
+        <Field label="归属成员" en="ownerMemberId" hint="移交后历史用量保留原归属">
+          <Select style={{ width: '100%' }} placeholder="选择成员" value={ownerInput || undefined}
+            onChange={(v: unknown) => setOwnerInput(String(v))}
+            options={(memberOptions ?? []).map((m) => ({ value: String(m.id), label: `${m.name}（${m.username}）` }))} />
         </Field>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-          <i className="fa-solid fa-circle-info" style={{ marginRight: 6 }} />归属用于密钥审计追溯；轮换归属请签发新 Key 并禁用旧 Key。
-        </div>
-      </div>
-    </Modal>
+      </Modal>
     </>
   );
 }

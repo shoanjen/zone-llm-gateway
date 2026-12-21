@@ -23,6 +23,10 @@ client.interceptors.response.use(
   (resp) => {
     const r = resp.data as Result<unknown>;
     if (r && r.success === false) {
+      // 权限不足：BIZ-4003 拒绝但不登出不跳转（RBAC，批 2 US3）；错误文案由调用方 catch 展示
+      if (r.code === 'BIZ-4003') {
+        return Promise.reject(new Error(r.message || '当前角色无权限执行该操作'));
+      }
       // 会话失效：BIZ-4002（错误码登记见 docs/错误码登记.md，旧字符串码 unauthorized 已切换）
       if (r.code === 'BIZ-4002') {
         localStorage.removeItem('gw_token');

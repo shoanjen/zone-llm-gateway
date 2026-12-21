@@ -19,6 +19,7 @@ export default function Login() {
   const [lockSec, setLockSec] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const login = useAuth((s) => s.login);
+  const setMe = useAuth((s) => s.setMe);
   const navigate = useNavigate();
 
   const submit = async (e: React.FormEvent) => {
@@ -28,6 +29,9 @@ export default function Login() {
     try {
       const data = await api<{ token: string; username: string }>('POST', '/auth/login', { username, password });
       login(data.token, data.username);
+      try {
+        setMe(await api('GET', '/auth/me'));
+      } catch { /* 画像拉取失败不阻断登录 */ }
       message.success('登录成功');
       navigate('/dashboard');
     } catch (err: unknown) {
