@@ -7,6 +7,7 @@ import Channels from './pages/Channels';
 import Providers from './pages/Providers';
 import RoutePages from './pages/Routes';
 import Members from './pages/Members';
+import Setup from './pages/Setup';
 import Stats from './pages/Stats';
 import Playground from './pages/Playground';
 import { useAuth } from './stores/auth';
@@ -20,6 +21,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+        <Route path="/setup" element={<Setup />} />
       <Route element={<RequireAuth children={<Shell />} />} >
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
