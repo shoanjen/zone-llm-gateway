@@ -57,7 +57,7 @@ jobs:
         run: |
           cd server
           mvn -B -pl zone-llm-gateway-bootstrap -am package -Pconsole -DskipTests
-          unzip -l zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.0.0.jar \
+          unzip -l "$(ls zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-*.jar | grep -v '\.original')" \
             | grep -q 'static/index.html' && echo "console assets in jar OK"
       - name: Docker image build (no push)
         run: docker build -t zone-llm-gateway:ci .
