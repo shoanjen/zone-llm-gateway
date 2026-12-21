@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
   GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie,
-  Terminal, RightFromBracket, Bolt, UserGroup,
+  Terminal, RightFromBracket, Bolt, UserGroup, IdCard,
 } from './Icons';
 import CommandPalette from './CommandPalette';
 import { useAuth } from '../stores/auth';
@@ -17,11 +17,11 @@ export default function Shell() {
   const crumb = pathname.startsWith('/') ? pathname.slice(1) : pathname;
   const titleMap: Record<string, string> = {
     dashboard: 'Dashboard', apps: 'Apps', channels: 'Channels', providers: 'Providers', routes: 'Routes',
-    stats: 'Stats', playground: 'Playground',
+    stats: 'Stats', playground: 'Playground', members: 'Members', 'identity-sources': 'Identity Sources',
   };
   const zhMap: Record<string, string> = {
     dashboard: '总览', apps: '应用与密钥', channels: '渠道与模型', providers: '厂商管理', routes: '路由管理',
-    stats: '用量统计', playground: 'Playground',
+    stats: '用量统计', playground: 'Playground', members: '成员与团队', 'identity-sources': '身份源',
   };
 
   // 分组导航（调用日志/告警与审计两页退役，检索与审计追溯跳平台 Grafana）
@@ -52,6 +52,7 @@ export default function Shell() {
         { to: '/providers', icon: <Building />, label: '厂商管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
         { to: '/routes', icon: <DiagramProject />, label: '路由管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
         { to: '/members', icon: <UserGroup />, label: '成员与团队', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN']) },
+        { to: '/identity-sources', icon: <IdCard />, label: '身份源', show: visible(['PLATFORM_ADMIN']) },
         { to: '/portal', icon: <Bolt />, label: '自助门户', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'MEMBER']) },
       ],
     },

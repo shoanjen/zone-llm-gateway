@@ -7,6 +7,7 @@ import Channels from './pages/Channels';
 import Providers from './pages/Providers';
 import RoutePages from './pages/Routes';
 import Members from './pages/Members';
+import IdentitySources from './pages/IdentitySources';
 import Setup from './pages/Setup';
 import Portal from './pages/Portal';
 import Stats from './pages/Stats';
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/routes" element={<RoutePages />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/members" element={<Members />} />
+        <Route path="/identity-sources" element={<IdentitySources />} />
         <Route path="/portal" element={<Portal />} />
         <Route path="/playground" element={<Playground />} />
       </Route>

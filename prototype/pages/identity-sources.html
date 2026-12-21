@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>身份源 · Zone LLM Gateway</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6，与 members.html/routes.html 同源） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+
+/* ===== 布局 ===== */
+.main{margin-left:220px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.page-head{display:flex;justify-content:space-between;align-items:center}
+.h1{font-size:18px;font-weight:600}
+.sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn{cursor:pointer;border-radius:var(--radius-control);font-size:13px;padding:8px 14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-secondary)}
+.btn.primary{background:rgba(79,70,229,.15);border-color:rgba(79,70,229,.4);color:var(--brand)}
+.btn.primary:hover{background:rgba(79,70,229,.25)}
+.btn.danger{background:rgba(225,29,72,.08);border-color:rgba(225,29,72,.35);color:var(--rose)}
+.btn.icon{padding:6px 9px;font-size:12px}
+
+/* 开关 */
+.switch{position:relative;width:38px;height:22px;border-radius:999px;background:#CBD5E1;cursor:pointer;transition:.18s;flex:none}
+.switch.on{background:var(--brand)}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.25);transition:.18s}
+.switch.on::after{left:18px}
+
+/* 身份源卡片 */
+.src-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.src-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card);padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.src-head{display:flex;align-items:center;gap:10px}
+.src-logo{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:#fff;font-size:16px;flex:none}
+.src-title{font-weight:600;font-size:14px}
+.src-sub{font-size:11px;color:var(--text-muted)}
+.kv{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:7px 0;border-bottom:1px dashed var(--border)}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--text-muted)}
+.kv .v{color:var(--text-secondary);font-size:11.5px}
+.kv .v.mono{font-size:11px}
+.copy{color:var(--brand);cursor:pointer;margin-left:6px}
+.src-actions{display:flex;gap:8px;margin-top:2px}
+.src-actions .btn{flex:1;justify-content:center;display:inline-flex;align-items:center;gap:6px}
+
+/* 同步历史表 */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11px;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:var(--bg-surface)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:1px}
+.dot.on{background:var(--emerald);box-shadow:0 0 0 3px rgba(5,150,105,.15)}
+.dot.fail{background:var(--rose);box-shadow:0 0 0 3px rgba(225,29,72,.15)}
+.pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:10.5px;color:var(--text-secondary)}
+.pill.manual{border-color:rgba(79,70,229,.4);color:var(--brand)}
+.pill.sched{border-color:rgba(8,145,178,.4);color:var(--cyan)}
+.num{font-family:var(--mono);font-size:11.5px}
+.num.up{color:var(--emerald)}
+.num.down{color:var(--rose)}
+.num.zero{color:var(--text-muted)}
+
+/* 弹层 */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;place-items:center;z-index:100}
+.overlay.show{display:grid}
+.modal{width:520px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-pop);padding:22px 24px}
+.field{margin-bottom:12px}
+.field label{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text-secondary);margin-bottom:5px}
+.field label .en{font-size:10px;color:var(--text-muted);font-family:var(--mono)}
+.field input{width:100%;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;outline:none}
+.field input:focus{border-color:rgba(79,70,229,.6)}
+.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+.ok-strip{background:rgba(5,150,105,.08);border:1px solid rgba(5,150,105,.3);color:var(--emerald);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px}
+.row-end{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="content">
+    <div class="page-head fade-up">
+      <div>
+        <div class="h1">身份源</div>
+        <div class="sub">外部账号单一事实源：通讯录全量同步生成团队与成员，离职即停用（密钥联动 · 会话踢下线）</div>
+      </div>
+    </div>
+
+    <!-- 三家身份源卡片 -->
+    <div class="src-grid fade-up">
+      <!-- 飞书 -->
+      <div class="src-card">
+        <div class="src-head">
+          <div class="src-logo" style="background:linear-gradient(135deg,#3370FF,#2B5CE7)"><i class="fa-solid fa-comment-dots"></i></div>
+          <div style="flex:1">
+            <div class="src-title">飞书</div>
+            <div class="src-sub">FEISHU · 开放平台应用</div>
+          </div>
+          <div class="switch on" title="启用/停用（即时生效）" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div>
+          <div class="kv"><span class="k">凭据</span><span class="v mono">cli_a1b2••••••••</span></div>
+          <div class="kv"><span class="k">OAuth 回跳</span><span class="v mono">https://gw.corp.dev/login/callback<i class="fa-regular fa-copy copy" title="复制" onclick="copied(this)"></i></span></div>
+          <div class="kv"><span class="k">自动同步</span><span class="v">每 30 分钟</span></div>
+          <div class="kv"><span class="k">最近同步</span><span class="v mono">12-21 22:40 · OK</span></div>
+        </div>
+        <div class="src-actions">
+          <button class="btn" onclick="show('cfg-feishu')"><i class="fa-solid fa-pen"></i>配置</button>
+          <button class="btn" onclick="toast('连通正常 · 87ms')"><i class="fa-solid fa-plug-circle-check"></i>测试连接</button>
+          <button class="btn primary" onclick="toast('同步完成：部门 +2 · 成员 +35 · 离职 -1 · 密钥停用 -3')"><i class="fa-solid fa-rotate"></i>立即同步</button>
+        </div>
+      </div>
+
+      <!-- 企业微信 -->
+      <div class="src-card">
+        <div class="src-head">
+          <div class="src-logo" style="background:linear-gradient(135deg,#00C25E,#00A34A)"><i class="fa-brands fa-weixin"></i></div>
+          <div style="flex:1">
+            <div class="src-title">企业微信</div>
+            <div class="src-sub">WECOM · 自建应用</div>
+          </div>
+          <div class="switch" title="启用/停用" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div>
+          <div class="kv"><span class="k">凭据</span><span class="v mono">ww1234••••••••</span></div>
+          <div class="kv"><span class="k">OAuth 回跳</span><span class="v mono">https://gw.corp.dev/login/callback<i class="fa-regular fa-copy copy" title="复制" onclick="copied(this)"></i></span></div>
+          <div class="kv"><span class="k">自动同步</span><span class="v">不自动（手动）</span></div>
+          <div class="kv"><span class="k">最近同步</span><span class="v">从未同步</span></div>
+        </div>
+        <div class="src-actions">
+          <button class="btn" onclick="show('cfg-wecom')"><i class="fa-solid fa-pen"></i>配置</button>
+          <button class="btn" onclick="toast('连通正常 · 63ms')"><i class="fa-solid fa-plug-circle-check"></i>测试连接</button>
+          <button class="btn primary" onclick="toast('同步完成：部门 +0 · 成员 +0')"><i class="fa-solid fa-rotate"></i>立即同步</button>
+        </div>
+      </div>
+
+      <!-- 钉钉 -->
+      <div class="src-card">
+        <div class="src-head">
+          <div class="src-logo" style="background:linear-gradient(135deg,#1677FF,#0E5FD8)"><i class="fa-solid fa-message"></i></div>
+          <div style="flex:1">
+            <div class="src-title">钉钉</div>
+            <div class="src-sub">DINGTALK · 企业内部应用</div>
+          </div>
+          <div class="switch" title="启用/停用" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div>
+          <div class="kv"><span class="k">凭据</span><span class="v" style="color:var(--text-muted)">未配置</span></div>
+          <div class="kv"><span class="k">OAuth 回跳</span><span class="v mono">https://gw.corp.dev/login/callback<i class="fa-regular fa-copy copy" title="复制" onclick="copied(this)"></i></span></div>
+          <div class="kv"><span class="k">自动同步</span><span class="v">不自动（手动）</span></div>
+          <div class="kv"><span class="k">最近同步</span><span class="v">从未同步</span></div>
+        </div>
+        <div class="src-actions">
+          <button class="btn primary" onclick="show('cfg-dingtalk')"><i class="fa-solid fa-pen"></i>去配置</button>
+          <button class="btn" disabled style="opacity:.5;cursor:not-allowed"><i class="fa-solid fa-plug-circle-check"></i>测试连接</button>
+          <button class="btn" disabled style="opacity:.5;cursor:not-allowed"><i class="fa-solid fa-rotate"></i>立即同步</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 同步历史 -->
+    <div class="card fade-up">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px">
+        <span style="font-weight:500">同步历史</span>
+        <span class="pill">自动同步由调度触发 · 报告留档可审计</span>
+      </div>
+      <table>
+        <thead><tr>
+          <th>时间</th><th>来源</th><th>触发</th><th>状态</th>
+          <th>部门 +/−</th><th>成员 +</th><th>成员改</th><th>离职 −</th><th>密钥停 −</th><th>耗时</th>
+        </tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono" style="font-size:11px">12-21 22:40:03</td>
+            <td>飞书</td>
+            <td><span class="pill sched">周期</span></td>
+            <td><span class="dot on"></span>OK</td>
+            <td><span class="num up">+2</span> / <span class="num zero">0</span></td>
+            <td><span class="num up">+35</span></td>
+            <td class="num">8</td>
+            <td><span class="num down">−1</span></td>
+            <td><span class="num down">−3</span></td>
+            <td class="num">2.4s</td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px">12-21 21:12</td>
+            <td>飞书</td>
+            <td><span class="pill manual">手动</span></td>
+            <td><span class="dot fail"></span>FAILED</td>
+            <td colspan="6" style="color:var(--rose);font-size:11.5px">同步失败：token 无效（app_secret 已轮换）</td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px">12-20 09:30</td>
+            <td>企业微信</td>
+            <td><span class="pill manual">手动</span></td>
+            <td><span class="dot on"></span>OK</td>
+            <td><span class="num up">+4</span> / <span class="num down">−1</span></td>
+            <td><span class="num up">+12</span></td>
+            <td class="num">0</td>
+            <td><span class="num zero">0</span></td>
+            <td><span class="num zero">0</span></td>
+            <td class="num">1.1s</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 配置弹层（三家同构，示意飞书） -->
+<div class="overlay" id="cfg-feishu" onclick="hideById('cfg-feishu')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div style="font-weight:600;margin-bottom:14px"><i class="fa-solid fa-comment-dots" style="color:#3370FF;margin-right:8px"></i>配置 · 飞书</div>
+    <div class="field">
+      <label>App Key <span class="en">appKey</span></label>
+      <input class="mono" value="cli_a1b2c3d4e5f6">
+    </div>
+    <div class="field">
+      <label>App Secret <span class="en">appSecret</span></label>
+      <input class="mono" type="password" placeholder="留空 = 保持现值（掩码已配置）">
+      <div class="hint">凭据 AES-GCM 加密落库；留空保存不覆盖现有凭据</div>
+    </div>
+    <div class="field">
+      <label>自动同步间隔（分钟） <span class="en">syncIntervalMinutes</span></label>
+      <input type="number" value="30" min="0">
+      <div class="hint">0 = 不自动，仅手动触发</div>
+    </div>
+    <div class="field">
+      <label>OAuth 回跳地址 <span class="en">redirect_uri</span></label>
+      <input class="mono" value="https://gw.corp.dev/login/callback" disabled>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary)">
+      <input type="checkbox"> 保存时跳过连通性测试（无外网环境）
+    </label>
+    <div class="row-end">
+      <button class="btn" onclick="hideById('cfg-feishu')">取消</button>
+      <button class="btn primary" onclick="hideById('cfg-feishu');toast('已保存 · 凭据留空保持现值')"><i class="fa-solid fa-floppy-disk"></i>保存</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="cfg-wecom" onclick="hideById('cfg-wecom')">
+  <div class="modal" onclick="event.stopPropagation()" style="text-align:center;padding:40px">
+    <div style="color:var(--text-muted);font-size:13px">企微/钉钉弹层同构（Corp ID / Agent ID 字段差异）——见飞书示意</div>
+    <button class="btn" style="margin-top:16px" onclick="hideById('cfg-wecom')">关闭</button>
+  </div>
+</div>
+<div class="overlay" id="cfg-dingtalk" onclick="hideById('cfg-dingtalk')">
+  <div class="modal" onclick="event.stopPropagation()" style="text-align:center;padding:40px">
+    <div style="color:var(--text-muted);font-size:13px">企微/钉钉弹层同构（Corp ID / Agent ID 字段差异）——见飞书示意</div>
+    <button class="btn" style="margin-top:16px" onclick="hideById('cfg-dingtalk')">关闭</button>
+  </div>
+</div>
+
+<script>
+function show(id){document.getElementById(id).classList.add('show')}
+function hideById(id){document.getElementById(id).classList.remove('show')}
+function toast(msg){alert(msg)}
+function copied(el){el.className='fa-solid fa-check copy';setTimeout(()=>{el.className='fa-regular fa-copy copy'},1200)}
+</script>
+</body>
+</html>
