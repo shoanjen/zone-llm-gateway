@@ -94,4 +94,20 @@ public interface AppRepository {
      * @return teamId → 项目数
      */
     java.util.Map<Long, Long> countByTeamGrouped();
+
+    /**
+     * 团队集合下的启用项目（门户项目选择器，US5）。
+     *
+     * @param teamIds 团队 id 集合
+     * @return 项目列表（仅启用）
+     */
+    List<App> listEnabledByTeamIds(java.util.Collection<Long> teamIds);
+
+    /**
+     * 按 id 批量查应用（门户/团队页名称拼装）。
+     *
+     * @param ids 应用 id 集合
+     * @return 命中应用列表
+     */
+    List<App> findByIds(List<Long> ids);
 }

@@ -124,4 +124,12 @@ public interface MemberAdminService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 身份不存在或不属于该成员（DATA_NOT_FOUND/BIZ-4004）
      */
     MemberRes unbindIdentity(long memberId, long identityId);
+
+    /**
+     * 成员所属团队 id 集合（门户范围解析；含全部角色归属）。
+     *
+     * @param memberId 成员 id
+     * @return 团队 id 集合
+     */
+    java.util.List<Long> memberTeamIds(long memberId);
 }

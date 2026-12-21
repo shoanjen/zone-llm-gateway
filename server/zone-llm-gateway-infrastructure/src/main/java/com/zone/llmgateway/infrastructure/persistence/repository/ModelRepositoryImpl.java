@@ -95,4 +95,10 @@ public class ModelRepositoryImpl implements ModelRepository {
     public void deleteByChannel(Long channelId) {
         mapper.delete(new LambdaQueryWrapper<GwModelDO>().eq(GwModelDO::getChannelId, channelId));
     }
+
+    @Override
+    public java.util.Optional<Model> findById(Long id) {
+        return mapper.selectById(id) == null ? java.util.Optional.empty()
+                : java.util.Optional.ofNullable(GwModelTranslator.toEntity(mapper.selectById(id)));
+    }
 }

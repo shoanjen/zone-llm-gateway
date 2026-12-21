@@ -93,4 +93,23 @@ public class AppRepositoryImpl implements AppRepository {
                 .collect(java.util.stream.Collectors.groupingBy(
                         GwAppDO::getTeamId, java.util.stream.Collectors.counting()));
     }
+
+    @Override
+    public List<App> listEnabledByTeamIds(java.util.Collection<Long> teamIds) {
+        if (teamIds == null || teamIds.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(new LambdaQueryWrapper<GwAppDO>()
+                .in(GwAppDO::getTeamId, teamIds)
+                .eq(GwAppDO::getStatus, 1)
+                .orderByAsc(GwAppDO::getId)).stream().map(GwAppTranslator::toEntity).toList();
+    }
+
+    @Override
+    public List<App> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectBatchIds(ids).stream().map(GwAppTranslator::toEntity).toList();
+    }
 }

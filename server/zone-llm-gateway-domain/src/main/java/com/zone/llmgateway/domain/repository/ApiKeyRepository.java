@@ -141,4 +141,18 @@ public interface ApiKeyRepository {
      * @param memberId 目标成员 id
      */
     void updateOwnerMember(long keyId, long memberId);
+
+    /**
+     * 门户可见密钥分页：本人归属 或 本人所属团队项目下的密钥（US5 FR-023/FR-024）。
+     */
+    record PortalQuery(long memberId, java.util.Collection<Long> teamIds, long page, long size, String keyword) {
+    }
+
+    /**
+     * 按门户可见性分页查询。
+     *
+     * @param q 门户查询
+     * @return 分页结果
+     */
+    PageResult<ApiKey> pageForPortal(PortalQuery q);
 }

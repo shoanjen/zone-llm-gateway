@@ -435,4 +435,12 @@ public class MemberAdminServiceImpl implements MemberAdminService {
             throw e;
         }
     }
+
+    @Override
+    public java.util.List<Long> memberTeamIds(long memberId) {
+        return teamMemberRepository.listByMember(memberId).stream()
+                .map(com.zone.llmgateway.domain.entity.TeamMember::getTeamId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
 }

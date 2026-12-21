@@ -8,7 +8,9 @@ import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.PageResult;
 import com.zone.llmgateway.infrastructure.persistence.dataobject.GwApiKeyDO;
+import com.zone.llmgateway.infrastructure.persistence.mapper.GwAppMapper;
 import com.zone.llmgateway.infrastructure.persistence.mapper.GwApiKeyMapper;
+import com.zone.llmgateway.infrastructure.persistence.dataobject.GwAppDO;
 import com.zone.llmgateway.infrastructure.persistence.translator.GwApiKeyTranslator;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -25,6 +27,7 @@ import java.util.Optional;
 public class ApiKeyRepositoryImpl implements ApiKeyRepository {
 
     private final GwApiKeyMapper mapper;
+    private final GwAppMapper appMapper;
 
     @Override
     public Optional<ApiKey> findById(Long id) {
@@ -143,5 +146,25 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
         patch.setId(keyId);
         patch.setOwnerMemberId(memberId);
         mapper.updateById(patch);
+    }
+
+    @Override
+    public PageResult<ApiKey> pageForPortal(PortalQuery q) {
+        // 团队项目 id 集（跨表读收敛在 infra 内，GwAppMapper 直查）
+        List<Long> projectIds = appMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GwAppDO>()
+                        .in(!q.teamIds().isEmpty(), GwAppDO::getTeamId, q.teamIds()))
+                .stream().map(GwAppDO::getId).toList();
+        LambdaQueryWrapper<GwApiKeyDO> qw = new LambdaQueryWrapper<GwApiKeyDO>()
+                .and(w -> {
+                    w.eq(GwApiKeyDO::getOwnerMemberId, q.memberId());
+                    if (!projectIds.isEmpty()) {
+                        w.or().in(GwApiKeyDO::getAppId, projectIds);
+                    }
+                })
+                .like(q.keyword() != null && !q.keyword().isBlank(), GwApiKeyDO::getName, q.keyword())
+                .orderByDesc(GwApiKeyDO::getId);
+        Page<GwApiKeyDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), TeamRepositoryImpl.PAGE_SIZE_CLAMP)), qw);
+        return new PageResult<>(p.getRecords().stream().map(GwApiKeyTranslator::toEntity).toList(), p.getTotal());
     }
 }

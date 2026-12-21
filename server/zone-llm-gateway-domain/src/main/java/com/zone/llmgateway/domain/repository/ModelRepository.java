@@ -90,4 +90,12 @@ public interface ModelRepository {
      */
     record ModelPageQuery(Long channelId, long page, long size, String keyword, String capability) {
     }
+
+    /**
+     * 按 id 查模型；不存在返回 empty（门户模型目录）。
+     *
+     * @param id 模型 id
+     * @return 模型
+     */
+    java.util.Optional<Model> findById(Long id);
 }
