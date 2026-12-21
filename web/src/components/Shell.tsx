@@ -52,6 +52,7 @@ export default function Shell() {
         { to: '/providers', icon: <Building />, label: '厂商管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
         { to: '/routes', icon: <DiagramProject />, label: '路由管理', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
         { to: '/members', icon: <UserGroup />, label: '成员与团队', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN']) },
+        { to: '/portal', icon: <Bolt />, label: '自助门户', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'MEMBER']) },
       ],
     },
     {

@@ -8,6 +8,7 @@ import Providers from './pages/Providers';
 import RoutePages from './pages/Routes';
 import Members from './pages/Members';
 import Setup from './pages/Setup';
+import Portal from './pages/Portal';
 import Stats from './pages/Stats';
 import Playground from './pages/Playground';
 import { useAuth } from './stores/auth';
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/routes" element={<RoutePages />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/members" element={<Members />} />
+        <Route path="/portal" element={<Portal />} />
         <Route path="/playground" element={<Playground />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
