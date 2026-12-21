@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AdminAuthAppService authAppService;
+    private final com.zone.llmgateway.service.service.ActorQueryService actorQueryService;
 
     private static String clientIp(HttpServletRequest request) {
         return ZoneIpUtils.getClientIp(request);
@@ -62,6 +63,6 @@ public class AuthController {
     @ZoneSignCheck(requireLogin = true)
     @GetMapping("/auth/me")
     public ZoneResult<AdminMeRes> me() {
-        return ZoneResult.ok(authAppService.currentSession(ZoneSecurityContext.currentUser(AdminSession.class)));
+        return ZoneResult.ok(actorQueryService.meProfile(ZoneSecurityContext.currentUser(AdminSession.class)));
     }
 }

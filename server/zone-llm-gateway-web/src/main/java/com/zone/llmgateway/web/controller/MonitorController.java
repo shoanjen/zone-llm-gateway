@@ -3,6 +3,7 @@ package com.zone.llmgateway.web.controller;
 import com.zone.llmgateway.service.response.MonitorSnapshotRes;
 import com.zone.llmgateway.service.service.MonitorAppService;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor
 public class MonitorController {
 

@@ -89,4 +89,12 @@ public class MemberRepositoryImpl implements MemberRepository {
         patch.setLastLoginAt(at);
         mapper.updateById(patch);
     }
+
+    @Override
+    public List<Member> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectBatchIds(ids).stream().map(GwMemberTranslator::toEntity).toList();
+    }
 }

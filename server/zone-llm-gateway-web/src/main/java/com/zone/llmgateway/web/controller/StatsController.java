@@ -5,6 +5,7 @@ import com.zone.llmgateway.service.request.TrendReq;
 import com.zone.llmgateway.service.response.*;
 import com.zone.llmgateway.service.service.StatsService;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +24,7 @@ import java.util.List;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor
 public class StatsController {
 

@@ -78,4 +78,12 @@ public interface MemberRepository {
      * @param at 登录时间
      */
     void recordLogin(long id, LocalDateTime at);
+
+    /**
+     * 按 id 批量查成员（密钥页归属名拼装）。
+     *
+     * @param ids 成员 id 集合
+     * @return 命中成员列表
+     */
+    List<Member> findByIds(List<Long> ids);
 }

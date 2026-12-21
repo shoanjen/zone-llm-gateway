@@ -102,7 +102,7 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
             throw new ZoneBusinessException(BusinessError.UNAUTHORIZED, "未登录或会话已过期");
         }
         try {
-            return new AdminMeRes(Long.parseLong(session.userId()), session.username());
+            return new AdminMeRes(Long.parseLong(session.userId()), session.username(), null, null, java.util.List.of());
         } catch (NumberFormatException e) {
             throw new ZoneBusinessException(BusinessError.UNAUTHORIZED, "会话载荷非法");
         }

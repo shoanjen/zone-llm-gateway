@@ -4,9 +4,12 @@ import com.zone.llmgateway.common.error.GatewayBizError;
 import com.zone.llmgateway.common.util.ApiKeyManager;
 import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.entity.App;
+import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.entity.Route;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.gateway.CredentialGateway;
+import com.zone.llmgateway.domain.valueobject.ActorContext;
+import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.domain.repository.*;
 import com.zone.llmgateway.service.converter.ApiKeyConverter;
 import com.zone.llmgateway.service.converter.AppConverter;
@@ -45,6 +48,7 @@ public class AppAdminServiceImpl implements AppAdminService {
     private final ApiKeyRepository apiKeyRepository;
     private final RouteRepository routeRepository;
     private final TeamRepository teamRepository;
+    private final MemberRepository memberRepository;
     private final CredentialGateway credentialGateway;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
@@ -86,6 +90,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         app.setMonthlyTokenQuota(req.getMonthlyTokenQuota());
         app.setRemark(req.getRemark());
         applyTeamBinding(app, req.getTeamId());
+        assertScope(app.getTeamId());
         if (appRepository.existsByAppCode(app.getAppCode())) {
             throw new ZoneBusinessException(BusinessError.DATA_CONFLICT, "app_code 已存在: " + app.getAppCode());
         }
@@ -104,6 +109,7 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private AppRes doUpdate(AppUpsertReq req) {
         App old = appRepository.requireById(req.getId());
+        assertScope(old.getTeamId());
         App patch = new App();
         patch.setId(req.getId());
         patch.setName(req.getName());
@@ -115,6 +121,7 @@ public class AppAdminServiceImpl implements AppAdminService {
         patch.setRemark(req.getRemark());
         if (req.getTeamId() != null) {
             requireTeam(req.getTeamId());
+            assertScope(req.getTeamId());
             patch.setTeamId(req.getTeamId());
         }
         patch.setAppCode(null); // app_code 不可改
@@ -130,6 +137,7 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private DeletedRes doDelete(IdReq req) {
         App old = appRepository.requireById(req.getId());
+        assertScope(old.getTeamId());
         List<ApiKey> keys = apiKeyRepository.findByApp(req.getId());
         transactionTemplate.executeWithoutResult(tx -> {
             appRepository.deleteById(req.getId());
@@ -171,10 +179,15 @@ public class AppAdminServiceImpl implements AppAdminService {
                 new ApiKeyRepository.KeyPageQuery(req.getAppId(), req.getPage(), req.getSize(), req.getKeyword(), req.getStatus()));
         Map<Long, Route> routeById = routeNameMap(
                 result.records().stream().map(ApiKey::getRouteId).toList());
+        Map<Long, Member> memberById = memberNameMap(
+                result.records().stream().map(ApiKey::getOwnerMemberId).toList());
         List<ApiKeyRes> records = new ArrayList<>();
         for (ApiKey k : result.records()) {
             Route boundRoute = k.getRouteId() == null ? null : routeById.get(k.getRouteId());
-            records.add(apiKeyConverter.toRes(k, boundRoute));
+            Member owner = k.getOwnerMemberId() == null ? null : memberById.get(k.getOwnerMemberId());
+            records.add(apiKeyConverter.toRes(k, boundRoute,
+                    owner == null ? null : owner.getName(),
+                    owner == null ? null : owner.getUsername()));
         }
         return new PageRes<>(records, result.total());
     }
@@ -187,6 +200,7 @@ public class AppAdminServiceImpl implements AppAdminService {
     }
 
     private KeyIssuedRes doIssueKey(KeyIssueReq req) {
+        assertAppScope(req.getAppId());
         appRepository.requireById(req.getAppId());
         String owner = req.getOwner();
         Long routeId = req.getRouteId();
@@ -207,7 +221,12 @@ public class AppAdminServiceImpl implements AppAdminService {
             requireEnabledRoute(routeId);
             key.setRouteId(routeId);
         }
-        key.setCreatedBy("admin");
+        ActorContext actor = ActorContextHolder.current();
+        key.setCreatedBy(actor == null ? "system" : actor.username());
+        if (actor != null) {
+            key.setOwnerMemberId(actor.memberId());
+            key.setIssuedByMemberId(actor.memberId());
+        }
         key.setCreatedAt(LocalDateTime.now());
         apiKeyRepository.save(key);
         return apiKeyConverter.issued(key, plaintext); // plaintext 仅本次返回
@@ -219,6 +238,7 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private ApiKeyRes doSetKeyRoute(KeyRouteReq req) {
         ApiKey key = apiKeyRepository.requireById(req.getKeyId());
+        assertAppScope(key.getAppId());
         if (req.getRouteId() != null) {
             requireEnabledRoute(req.getRouteId());
         }
@@ -227,23 +247,28 @@ public class AppAdminServiceImpl implements AppAdminService {
         invalidateConfig();
         return postState(key.getId());
     }
-    /** 补录密钥归属人：仅 owner 为空的密钥生效（防 Key 借用）。 */
+    /** 密钥移交：owner 入参=成员 id（FR-009；历史用量保留原归属，存量手填文本保留展示）。 */
     public ApiKeyRes setKeyOwner(KeyOwnerReq req) {
         return guard("setKeyOwner", () -> doSetKeyOwner(req));
     }
 
     private ApiKeyRes doSetKeyOwner(KeyOwnerReq req) {
-        String owner = req.getOwner();
         ApiKey key = apiKeyRepository.requireById(req.getKeyId());
-        if (key.hasOwner()) {
-            throw new ZoneBusinessException(BusinessError.DATA_CONFLICT,
-                    "归属人已设置，不可修改（轮换归属请签发新 Key 并禁用旧 Key）");
+        if (req.getOwner() == null || req.getOwner().isBlank()) {
+            throw new ZoneBusinessException(BusinessError.PARAM_INVALID, "owner（成员 id）必填");
         }
-        if (owner == null || owner.isBlank()) {
-            throw new ZoneBusinessException(BusinessError.PARAM_INVALID, "owner 必填");
+        long ownerId;
+        try {
+            ownerId = Long.parseLong(req.getOwner().trim());
+        } catch (NumberFormatException e) {
+            throw new ZoneBusinessException(BusinessError.PARAM_INVALID, "owner 须为成员 id（FR-009 升级为成员移交）");
         }
-        requireOwnerValid(owner.trim());
-        apiKeyRepository.backfillOwner(req.getKeyId(), owner.trim());
+        Member target = memberRepository.findById(ownerId);
+        if (target == null) {
+            throw new ZoneBusinessException(BusinessError.DATA_NOT_FOUND, "成员不存在: " + req.getOwner());
+        }
+        assertAppScope(key.getAppId());
+        apiKeyRepository.updateOwnerMember(req.getKeyId(), ownerId);
         invalidateCredential(key);
         invalidateConfig();
         return postState(key.getId());
@@ -255,6 +280,7 @@ public class AppAdminServiceImpl implements AppAdminService {
 
     private ApiKeyRes doSetKeyStatus(KeyStatusReq req) {
         ApiKey key = apiKeyRepository.requireById(req.getKeyId());
+        assertAppScope(key.getAppId());
         apiKeyRepository.setStatus(req.getKeyId(), req.getStatus() != null && req.getStatus() == 1 ? 1 : 0);
         invalidateCredential(key); // 禁用即时生效
         return postState(key.getId());
@@ -322,6 +348,41 @@ public class AppAdminServiceImpl implements AppAdminService {
         }
         Team defaultTeam = teamRepository.findByCode("default");
         app.setTeamId(defaultTeam == null ? null : defaultTeam.getId());
+    }
+
+    /** 团队范围守卫：系统路径（无 actor，如启动种子）旁路；团队管理员限管辖团队；其余越权 FORBIDDEN。 */
+    private void assertScope(Long teamId) {
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || actor.inScope(teamId)) {
+            return;
+        }
+        throw new ZoneBusinessException(BusinessError.FORBIDDEN, "无权限操作该团队资源");
+    }
+
+    /** 按应用 id 解析团队并校验范围（无 actor=系统路径放行；appId null=存量异常行防御放行）。 */
+    private void assertAppScope(Long appId) {
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || appId == null) {
+            return;
+        }
+        App app = appRepository.requireById(appId);
+        if (actor.inScope(app.getTeamId())) {
+            return;
+        }
+        throw new ZoneBusinessException(BusinessError.FORBIDDEN, "无权限操作该团队资源");
+    }
+
+    /** 页内成员批量解析（research D10）。 */
+    private Map<Long, Member> memberNameMap(List<Long> memberIds) {
+        List<Long> distinct = memberIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Member> map = new HashMap<>();
+        for (Member m : memberRepository.findByIds(distinct)) {
+            map.put(m.getId(), m);
+        }
+        return map;
     }
 
     private void requireTeam(Long teamId) {

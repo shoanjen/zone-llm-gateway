@@ -6,6 +6,8 @@ import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.TeamMember;
 import com.zone.llmgateway.domain.gateway.SessionTokenGateway;
+import com.zone.llmgateway.domain.valueobject.ActorContext;
+import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.LoginIdentityRepository;
 import com.zone.llmgateway.domain.repository.MemberRepository;
@@ -237,6 +239,9 @@ public class MemberAdminServiceImpl implements MemberAdminService {
                     memberships.add(tm);
                 }
             }
+            for (TeamMember tm : memberships) {
+                assertScope(tm.getTeamId());
+            }
             teamMemberRepository.replaceForMember(member.getId(), memberships);
             return toRes(memberRepository.findById(member.getId()), memberships, teamNameMap(),
                     apiKeyRepository.countByOwnerGrouped().getOrDefault(member.getId(), 0L));
@@ -336,6 +341,15 @@ public class MemberAdminServiceImpl implements MemberAdminService {
     }
 
     // ===== 内部 =====
+
+    /** 团队范围守卫：系统路径（同步/启动）旁路；团队管理员限管辖团队（US3）。 */
+    private void assertScope(Long teamId) {
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || actor.inScope(teamId)) {
+            return;
+        }
+        throw new ZoneBusinessException(BusinessError.FORBIDDEN, "无权限操作该团队资源");
+    }
 
     private Member requireMember(Long id) {
         if (id == null) {

@@ -1,6 +1,7 @@
 package com.zone.llmgateway.service.service;
 
 import com.zone.llmgateway.domain.valueobject.ActorContext;
+import com.zone.llmgateway.service.response.AdminMeRes;
 import com.zone.llmgateway.domain.valueobject.AdminSession;
 
 /**
@@ -18,4 +19,13 @@ public interface ActorQueryService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 会话缺失/载荷非法/账号不存在或已停用（UNAUTHORIZED/BIZ-4002）
      */
     ActorContext resolve(AdminSession session);
+
+    /**
+     * 当前会话画像（/auth/me）：成员姓名/全局角色/团队归属（存量 uid/username 原形保留）。
+     *
+     * @param session suite 会话主体
+     * @return 会话画像
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 会话缺失或成员不可用（UNAUTHORIZED/BIZ-4002）
+     */
+    AdminMeRes meProfile(AdminSession session);
 }

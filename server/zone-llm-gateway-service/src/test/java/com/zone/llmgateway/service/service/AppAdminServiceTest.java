@@ -34,8 +34,9 @@ class AppAdminServiceTest {
     private final RouteRepository routeRepository = mock(RouteRepository.class);
     private final CredentialGateway credentialGateway = mock(CredentialGateway.class);
     private final com.zone.llmgateway.domain.repository.TeamRepository teamRepository = mock(com.zone.llmgateway.domain.repository.TeamRepository.class);
+    private final com.zone.llmgateway.domain.repository.MemberRepository memberRepository = mock(com.zone.llmgateway.domain.repository.MemberRepository.class);
     private final AppAdminService svc = new AppAdminServiceImpl(appRepository, apiKeyRepository,
-            routeRepository, teamRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
+            routeRepository, teamRepository, memberRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
             TxTestSupport.passthrough(), new com.zone.llmgateway.service.converter.AppConverter(),
             new com.zone.llmgateway.service.converter.ApiKeyConverter());
 
@@ -234,19 +235,23 @@ class AppAdminServiceTest {
     }
 
     @Test
-    void setKeyOwner_alreadySet_shouldReject() {
-        ApiKey key = new ApiKey();
-        key.setId(7L);
-        key.setOwner("小王");
-        when(apiKeyRepository.requireById(7L)).thenReturn(key);
-        KeyOwnerReq ownerReq = new KeyOwnerReq();
-        ownerReq.setKeyId(7L);
-        ownerReq.setOwner("小李");
-        ZoneBusinessException ex = assertThrows(ZoneBusinessException.class,
-                () -> svc.setKeyOwner(ownerReq));
-        assertTrue(ex.getMessage().contains("不可修改"));
-        assertEquals("BIZ-4005", ex.getError().getCode());
-        verify(apiKeyRepository, never()).backfillOwner(anyLong(), any());
+    void setKeyOwner_transfersToExistingMember() {
+        var key = apiKey();
+        when(apiKeyRepository.requireById(5L)).thenReturn(key);
+        var member = new com.zone.llmgateway.domain.entity.Member();
+        member.setId(7L);
+        member.setUsername("alice");
+        when(memberRepository.findById(7L)).thenReturn(member);
+        svc.setKeyOwner(ownerReq("5", "7"));
+        org.mockito.Mockito.verify(apiKeyRepository).updateOwnerMember(5L, 7L);
+    }
+
+    @Test
+    void setKeyOwner_unknownMember_notFound() {
+        when(apiKeyRepository.requireById(5L)).thenReturn(apiKey());
+        when(memberRepository.findById(99L)).thenReturn(null);
+        var e = assertThrows(ZoneBusinessException.class, () -> svc.setKeyOwner(ownerReq("5", "99")));
+        assertEquals("BIZ-4004", e.getError().getCode());
     }
 
     @Test
@@ -262,5 +267,73 @@ class AppAdminServiceTest {
         svc.setKeyStatus(st);
         verify(apiKeyRepository).setStatus(7L, 0);
         verify(credentialGateway).invalidate("h"); // 禁用即时生效
+    }
+
+    @Test
+    void issueKey_systemPath_createsSystemAttribution() {
+        com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        when(appRepository.requireById(1L)).thenReturn(app);
+        var req = new com.zone.llmgateway.service.request.KeyIssueReq();
+        req.setAppId(1L);
+        req.setName("k1");
+        svc.issueKey(req);
+        org.mockito.ArgumentCaptor<ApiKey> cap = org.mockito.ArgumentCaptor.forClass(ApiKey.class);
+        org.mockito.Mockito.verify(apiKeyRepository).save(cap.capture());
+        assertEquals("system", cap.getValue().getCreatedBy());
+        org.junit.jupiter.api.Assertions.assertNull(cap.getValue().getOwnerMemberId());
+    }
+
+    @Test
+    void issueKey_asPlatformAdmin_attributesRealMember() {
+        com.zone.llmgateway.service.manager.ActorContextHolder.set(new com.zone.llmgateway.domain.valueobject.ActorContext(
+                7L, "alice", "PLATFORM_ADMIN", java.util.List.of()));
+        try {
+            when(appRepository.requireById(1L)).thenReturn(app);
+            var req = new com.zone.llmgateway.service.request.KeyIssueReq();
+            req.setAppId(1L);
+            req.setName("k2");
+            svc.issueKey(req);
+            org.mockito.ArgumentCaptor<ApiKey> cap = org.mockito.ArgumentCaptor.forClass(ApiKey.class);
+            org.mockito.Mockito.verify(apiKeyRepository, org.mockito.Mockito.atLeastOnce()).save(cap.capture());
+            assertEquals("alice", cap.getValue().getCreatedBy());
+            assertEquals(7L, cap.getValue().getOwnerMemberId());
+            assertEquals(7L, cap.getValue().getIssuedByMemberId());
+        } finally {
+            com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        }
+    }
+
+    @Test
+    void create_outOfTeamScope_teamAdminRejected() {
+        com.zone.llmgateway.service.manager.ActorContextHolder.set(new com.zone.llmgateway.domain.valueobject.ActorContext(
+                9L, "ta", "MEMBER", java.util.List.of(2L)));
+        try {
+            var req = new com.zone.llmgateway.service.request.AppUpsertReq();
+            req.setAppCode("ta-app");
+            req.setName("越权项目");
+            var e = assertThrows(ZoneBusinessException.class, () -> svc.create(req));
+            assertEquals("BIZ-4003", e.getError().getCode());
+        } finally {
+            com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        }
+    }
+
+    private ApiKey apiKey() {
+        ApiKey k = new ApiKey();
+        k.setId(5L);
+        k.setAppId(1L);
+        k.setName("k");
+        k.setKeyPrefix("p");
+        k.setSalt("s");
+        k.setKeyHash("h");
+        k.setStatus(1);
+        return k;
+    }
+
+    private com.zone.llmgateway.service.request.KeyOwnerReq ownerReq(String keyId, String owner) {
+        var req = new com.zone.llmgateway.service.request.KeyOwnerReq();
+        req.setKeyId(Long.parseLong(keyId));
+        req.setOwner(owner);
+        return req;
     }
 }

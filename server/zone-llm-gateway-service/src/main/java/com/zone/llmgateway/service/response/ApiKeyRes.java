@@ -18,5 +18,8 @@ public record ApiKeyRes(
             @Schema(description = "归属人") String owner,
             @Schema(description = "过期时间") java.time.LocalDateTime expireAt,
             @Schema(description = "最近使用时间") java.time.LocalDateTime lastUsedAt,
-            @Schema(description = "创建时间") java.time.LocalDateTime createdAt) {
+            @Schema(description = "创建时间") java.time.LocalDateTime createdAt,
+            @Schema(description = "归属成员 id（null=系统签发/存量手填）") Long ownerMemberId,
+            @Schema(description = "归属展示（成员名优先，否则存量手填文本）") String ownerDisplay,
+            @Schema(description = "签发人（操作成员 username）") String issuedBy) {
 }

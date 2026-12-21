@@ -9,6 +9,7 @@ import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.service.response.TeamRes;
 import com.zone.llmgateway.service.service.TeamAdminService;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN})
 @RequiredArgsConstructor
 public class TeamController {
 
@@ -46,6 +48,7 @@ public class TeamController {
      */
     @Operation(summary = "创建团队（编码唯一）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/create")
     public ZoneResult<TeamRes> create(@Valid @RequestBody TeamUpsertReq req) {
         return ZoneResult.ok(teamAdminService.create(req));
@@ -56,6 +59,7 @@ public class TeamController {
      */
     @Operation(summary = "更新团队（部分更新，编码不可变）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/update")
     public ZoneResult<TeamRes> update(@Valid @RequestBody TeamUpsertReq req) {
         return ZoneResult.ok(teamAdminService.update(req));
@@ -66,6 +70,7 @@ public class TeamController {
      */
     @Operation(summary = "删除团队（默认团队/有项目或成员拒绝）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/delete")
     public ZoneResult<DeletedRes> delete(@Valid @RequestBody IdReq req) {
         return ZoneResult.ok(teamAdminService.delete(req));

@@ -9,6 +9,7 @@ import com.zone.llmgateway.service.response.ProviderRes;
 import com.zone.llmgateway.service.service.ProviderAdminService;
 import com.zone.llmgateway.web.audit.Audited;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor
 public class ProviderController {
 
@@ -41,6 +43,7 @@ public class ProviderController {
 
     /** 创建厂商：登记名称/适配器/API Key（明文直写凭据文件，免重启换 key）。 */
     @Operation(summary = "创建厂商：登记名称/适配器/API Key（直写凭据文件）")
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/providers/create")
     @Audited(action = "create_provider", resourceType = "provider")
     public ZoneResult<ProviderRes> create(@Valid @RequestBody ProviderReq req) {
@@ -49,6 +52,7 @@ public class ProviderController {
 
     /** 更新厂商：修改名称/适配器/换绑 API Key（响应不含 apiKey）。 */
     @Operation(summary = "更新厂商：修改名称/适配器/换绑 API Key（不回显）")
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/providers/update")
     @Audited(action = "update_provider", resourceType = "provider")
     public ZoneResult<ProviderRes> update(@Valid @RequestBody ProviderReq req) {
@@ -57,9 +61,11 @@ public class ProviderController {
 
     /** 删除厂商：被渠道引用时不可删（先解除引用）。 */
     @Operation(summary = "删除厂商：被渠道引用时不可删")
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/providers/delete")
     @Audited(action = "delete_provider", resourceType = "provider")
     public ZoneResult<DeletedRes> delete(@Valid @RequestBody IdReq req) {
         return ZoneResult.ok(providerAdminService.delete(req));
     }
 }
+

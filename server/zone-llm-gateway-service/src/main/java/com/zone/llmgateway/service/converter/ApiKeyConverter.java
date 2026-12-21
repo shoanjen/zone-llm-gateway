@@ -13,10 +13,18 @@ import org.springframework.stereotype.Component;
 public class ApiKeyConverter {
 
     public ApiKeyRes toRes(ApiKey k, Route boundRoute) {
+        return toRes(k, boundRoute, null, null);
+    }
+
+    /** 归属富化形态：ownerDisplay（成员名优先）+ issuedBy（操作成员）。 */
+    public ApiKeyRes toRes(ApiKey k, Route boundRoute, String ownerDisplay, String issuedBy) {
         return new ApiKeyRes(k.getId(), k.getAppId(), k.getName(), display(k), k.getStatus(), k.getRouteId(),
                 boundRoute == null ? null : boundRoute.getAlias(),
                 boundRoute == null ? null : boundRoute.getName(),
-                k.getOwner(), k.getExpireAt(), k.getLastUsedAt(), k.getCreatedAt());
+                k.getOwner(), k.getExpireAt(), k.getLastUsedAt(), k.getCreatedAt(),
+                k.getOwnerMemberId(),
+                k.getOwnerMemberId() != null ? ownerDisplay : (k.getOwner() == null || k.getOwner().isBlank() ? null : k.getOwner()),
+                issuedBy);
     }
 
     public KeyIssuedRes issued(ApiKey k, String plaintext) {

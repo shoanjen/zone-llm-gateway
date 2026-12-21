@@ -36,8 +36,9 @@ class RoleCheckInterceptorTest {
 
     private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final TeamMemberRepository teamMemberRepository = mock(TeamMemberRepository.class);
+    private final com.zone.llmgateway.domain.repository.TeamRepository teamRepository = mock(com.zone.llmgateway.domain.repository.TeamRepository.class);
     private final RoleCheckInterceptor interceptor = new RoleCheckInterceptor(
-            new com.zone.llmgateway.service.service.impl.ActorQueryServiceImpl(memberRepository, teamMemberRepository));
+            new com.zone.llmgateway.service.service.impl.ActorQueryServiceImpl(memberRepository, teamMemberRepository, teamRepository));
 
     static class Demo {
         @RequireRole({RequireRole.PLATFORM_ADMIN})

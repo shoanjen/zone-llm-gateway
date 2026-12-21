@@ -4,6 +4,8 @@ import com.zone.llmgateway.domain.GatewayException;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.TeamMember;
 import com.zone.llmgateway.domain.repository.AppRepository;
+import com.zone.llmgateway.domain.valueobject.ActorContext;
+import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.PageQuery;
 import com.zone.llmgateway.domain.repository.PageResult;
@@ -130,6 +132,7 @@ public class TeamAdminServiceImpl implements TeamAdminService {
     public TeamRes setMemberRole(TeamMemberRoleReq req) {
         return guard("setMemberRole", () -> {
             Team team = requireTeam(req.getTeamId());
+            assertScope(team.getId());
             TeamMember membership = new TeamMember();
             membership.setTeamId(team.getId());
             membership.setMemberId(req.getMemberId());
@@ -139,6 +142,15 @@ public class TeamAdminServiceImpl implements TeamAdminService {
                     teamMemberRepository.countByTeamGrouped().getOrDefault(team.getId(), 0L),
                     appRepository.countByTeamGrouped().getOrDefault(team.getId(), 0L));
         });
+    }
+
+    /** 团队范围守卫：系统路径旁路；团队管理员限管辖团队（US3）。 */
+    private void assertScope(Long teamId) {
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || actor.inScope(teamId)) {
+            return;
+        }
+        throw new ZoneBusinessException(BusinessError.FORBIDDEN, "无权限操作该团队资源");
     }
 
     private Team requireTeam(Long id) {

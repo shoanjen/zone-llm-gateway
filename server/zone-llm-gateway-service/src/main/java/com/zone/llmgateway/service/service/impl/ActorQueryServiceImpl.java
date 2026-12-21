@@ -5,7 +5,9 @@ import com.zone.llmgateway.domain.entity.TeamMember;
 import com.zone.llmgateway.domain.valueobject.ActorContext;
 import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.domain.repository.MemberRepository;
+import com.zone.llmgateway.domain.repository.TeamRepository;
 import com.zone.llmgateway.domain.repository.TeamMemberRepository;
+import com.zone.llmgateway.service.response.AdminMeRes;
 import com.zone.llmgateway.service.service.ActorQueryService;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -23,10 +25,13 @@ public class ActorQueryServiceImpl implements ActorQueryService {
 
     private final MemberRepository memberRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final TeamRepository teamRepository;
 
-    public ActorQueryServiceImpl(MemberRepository memberRepository, TeamMemberRepository teamMemberRepository) {
+    public ActorQueryServiceImpl(MemberRepository memberRepository, TeamMemberRepository teamMemberRepository,
+                                 TeamRepository teamRepository) {
         this.memberRepository = memberRepository;
         this.teamMemberRepository = teamMemberRepository;
+        this.teamRepository = teamRepository;
     }
 
     @Override
@@ -55,5 +60,21 @@ public class ActorQueryServiceImpl implements ActorQueryService {
             }
         }
         return new ActorContext(memberId, member.getUsername(), globalRole, List.copyOf(managedTeams));
+    }
+
+    @Override
+    public AdminMeRes meProfile(AdminSession session) {
+        ActorContext actor = resolve(session);
+        java.util.Map<Long, String> names = new java.util.HashMap<>();
+        for (com.zone.llmgateway.domain.entity.Team t : teamRepository.findAll()) {
+            names.put(t.getId(), t.getName());
+        }
+        List<AdminMeRes.TeamRef> teams = teamMemberRepository.listByMember(actor.memberId()).stream()
+                .map(tm -> new AdminMeRes.TeamRef(tm.getTeamId(),
+                        names.getOrDefault(tm.getTeamId(), null), tm.getTeamRole()))
+                .toList();
+        Member member = memberRepository.findById(actor.memberId());
+        return new AdminMeRes(actor.memberId(), actor.username(),
+                member == null ? null : member.getName(), actor.globalRole(), teams);
     }
 }

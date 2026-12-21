@@ -3,6 +3,7 @@ package com.zone.llmgateway.web.controller;
 import com.zone.llmgateway.service.request.PlaygroundChatReq;
 import com.zone.llmgateway.service.service.PlaygroundAppService;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
 @RequiredArgsConstructor
 public class PlaygroundController {
 

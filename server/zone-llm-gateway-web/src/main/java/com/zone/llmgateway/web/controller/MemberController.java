@@ -21,6 +21,7 @@ import com.zone.llmgateway.service.service.MemberAdminService;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import com.zone.middleware.security.context.ZoneSecurityContext;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN})
 @RequiredArgsConstructor
 public class MemberController {
 
@@ -70,6 +72,7 @@ public class MemberController {
      */
     @Operation(summary = "创建成员（本地账号）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/create")
     public ZoneResult<MemberRes> create(@Valid @RequestBody MemberUpsertReq req) {
         return ZoneResult.ok(memberAdminService.create(req));
@@ -80,6 +83,7 @@ public class MemberController {
      */
     @Operation(summary = "更新成员（部分更新）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/update")
     public ZoneResult<MemberRes> update(@Valid @RequestBody MemberUpsertReq req) {
         return ZoneResult.ok(memberAdminService.update(req));
@@ -90,6 +94,7 @@ public class MemberController {
      */
     @Operation(summary = "启停成员（停用级联）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/status")
     public ZoneResult<MemberRes> status(@Valid @RequestBody MemberStatusReq req) {
         return ZoneResult.ok(memberAdminService.status(req));
@@ -100,6 +105,7 @@ public class MemberController {
      */
     @Operation(summary = "重设成员团队归属")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN})
     @PostMapping("/members/teams")
     public ZoneResult<MemberRes> teams(@Valid @RequestBody MemberTeamsReq req) {
         return ZoneResult.ok(memberAdminService.teams(req));
@@ -110,6 +116,7 @@ public class MemberController {
      */
     @Operation(summary = "密钥移交")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/transfer-keys")
     public ZoneResult<TransferKeysRes> transferKeys(@Valid @RequestBody TransferKeysReq req) {
         return ZoneResult.ok(memberAdminService.transferKeys(req));
@@ -120,6 +127,7 @@ public class MemberController {
      */
     @Operation(summary = "重置密码（可生成随机口令）")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/reset-password")
     public ZoneResult<ResetPasswordRes> resetPassword(@Valid @RequestBody ResetPasswordReq req) {
         return ZoneResult.ok(memberAdminService.resetPassword(req));
@@ -140,6 +148,7 @@ public class MemberController {
      */
     @Operation(summary = "绑定登录身份")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/identities/bind")
     public ZoneResult<MemberRes> bindIdentity(@Valid @RequestBody BindIdentityReq req) {
         return ZoneResult.ok(memberAdminService.bindIdentity(req.getMemberId(), req.getSource(),
@@ -151,6 +160,7 @@ public class MemberController {
      */
     @Operation(summary = "解绑登录身份")
     @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/identities/unbind")
     public ZoneResult<MemberRes> unbindIdentity(@Valid @RequestBody UnbindIdentityReq req) {
         return ZoneResult.ok(memberAdminService.unbindIdentity(req.getMemberId(), req.getIdentityId()));

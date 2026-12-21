@@ -9,6 +9,7 @@ import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.service.service.AppAdminService;
 import com.zone.llmgateway.web.audit.Audited;
 import com.zone.middleware.common.result.ZoneResult;
+import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
+@RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN})
 @RequiredArgsConstructor
 public class AppController {
 
@@ -33,6 +35,7 @@ public class AppController {
 
     /** 应用分页：按关键字/状态检索应用列表。 */
     @Operation(summary = "应用分页：按关键字/状态检索应用列表")
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
     @PostMapping("/apps/page")
     public ZoneResult<PageRes<AppRes>> page(@Valid @RequestBody AppPageReq req) {
         var result = appAdminService.page(req);
@@ -73,6 +76,7 @@ public class AppController {
 
     /** 密钥分页：按应用检索密钥列表（含掩码展示与归属人）。 */
     @Operation(summary = "密钥分页：按应用检索密钥列表（掩码展示）")
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
     @PostMapping("/apps/keys/page")
     public ZoneResult<PageRes<ApiKeyRes>> keys(@Valid @RequestBody KeyPageReq req) {
         var result = appAdminService.keys(req);

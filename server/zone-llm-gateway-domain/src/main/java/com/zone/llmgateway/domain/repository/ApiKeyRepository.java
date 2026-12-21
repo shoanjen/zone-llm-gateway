@@ -133,4 +133,12 @@ public interface ApiKeyRepository {
      * @return memberId → 密钥数
      */
     java.util.Map<Long, Long> countByOwnerGrouped();
+
+    /**
+     * 移交单把密钥归属到成员（owner 文本保留，展示优先成员名；FR-009/FR-003）。
+     *
+     * @param keyId   密钥 id
+     * @param memberId 目标成员 id
+     */
+    void updateOwnerMember(long keyId, long memberId);
 }

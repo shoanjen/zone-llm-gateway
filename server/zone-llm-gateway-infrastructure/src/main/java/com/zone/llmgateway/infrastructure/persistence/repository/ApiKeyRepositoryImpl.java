@@ -136,4 +136,12 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
                 .collect(java.util.stream.Collectors.groupingBy(
                         GwApiKeyDO::getOwnerMemberId, java.util.stream.Collectors.counting()));
     }
+
+    @Override
+    public void updateOwnerMember(long keyId, long memberId) {
+        GwApiKeyDO patch = new GwApiKeyDO();
+        patch.setId(keyId);
+        patch.setOwnerMemberId(memberId);
+        mapper.updateById(patch);
+    }
 }
