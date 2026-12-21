@@ -167,4 +167,10 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
         Page<GwApiKeyDO> p = mapper.selectPage(new Page<>(q.page(), Math.min(q.size(), TeamRepositoryImpl.PAGE_SIZE_CLAMP)), qw);
         return new PageResult<>(p.getRecords().stream().map(GwApiKeyTranslator::toEntity).toList(), p.getTotal());
     }
+
+    @Override
+    public long countByOwner(long memberId) {
+        return mapper.selectCount(new LambdaQueryWrapper<GwApiKeyDO>()
+                .eq(GwApiKeyDO::getOwnerMemberId, memberId));
+    }
 }

@@ -155,4 +155,12 @@ public interface ApiKeyRepository {
      * @return 分页结果
      */
     PageResult<ApiKey> pageForPortal(PortalQuery q);
+
+    /**
+     * 某成员名下密钥数（离职停用报告计数）。
+     *
+     * @param memberId 成员 id
+     * @return 密钥数
+     */
+    long countByOwner(long memberId);
 }

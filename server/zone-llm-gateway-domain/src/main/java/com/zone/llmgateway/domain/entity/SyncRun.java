@@ -27,12 +27,12 @@ public class SyncRun {
     private String sourceType;
     private String triggerType;
     private String status;
-    private Integer deptAdded;
-    private Integer deptDisabled;
-    private Integer memberAdded;
-    private Integer memberUpdated;
-    private Integer memberDisabled;
-    private Integer keysDisabled;
+    private Integer deptAdded = 0;
+    private Integer deptDisabled = 0;
+    private Integer memberAdded = 0;
+    private Integer memberUpdated = 0;
+    private Integer memberDisabled = 0;
+    private Integer keysDisabled = 0;
     private String message;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;

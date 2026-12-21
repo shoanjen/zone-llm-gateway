@@ -30,4 +30,12 @@ public interface IdentitySourceRepository {
      * @param source 身份源实体（凭据密文已就绪）
      */
     void save(IdentitySource source);
+
+    /**
+     * 更新最近同步时间（同步完成回写）。
+     *
+     * @param type 身份源类型
+     * @param at   时间
+     */
+    void updateLastSyncAt(String type, java.time.LocalDateTime at);
 }

@@ -75,4 +75,18 @@ public class TeamRepositoryImpl implements TeamRepository {
     public void delete(long id) {
         mapper.deleteById(id);
     }
+
+    @Override
+    public Team allBySourceAndExternalId(String source, String externalId) {
+        return GwTeamTranslator.toEntity(mapper.selectOne(new LambdaQueryWrapper<GwTeamDO>()
+                .eq(GwTeamDO::getSource, source)
+                .eq(GwTeamDO::getExternalId, externalId)));
+    }
+
+    @Override
+    public List<Team> listBySource(String source) {
+        return mapper.selectList(new LambdaQueryWrapper<GwTeamDO>()
+                .eq(GwTeamDO::getSource, source).orderByAsc(GwTeamDO::getId))
+                .stream().map(GwTeamTranslator::toEntity).toList();
+    }
 }

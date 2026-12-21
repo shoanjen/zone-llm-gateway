@@ -30,6 +30,7 @@ import java.util.List;
 public class IdentitySourceController {
 
     private final IdentitySourceAdminService identitySourceAdminService;
+    private final com.zone.llmgateway.service.service.DirectorySyncService directorySyncService;
 
     /**
      * 全部身份源配置（凭据只出掩码）。
@@ -62,6 +63,30 @@ public class IdentitySourceController {
     @PostMapping("/identity-sources/status")
     public ZoneResult<IdentitySourceRes> status(@Valid @RequestBody IdentitySourceStatusReq req) {
         return ZoneResult.ok(identitySourceAdminService.status(req));
+    }
+
+    /**
+     * 手动触发全量同步（FR-030），完成返回报告。
+     */
+    @Operation(summary = "手动同步")
+    @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
+    @PostMapping("/identity-sources/sync")
+    public ZoneResult<com.zone.llmgateway.service.response.SyncRunRes> sync(
+            @org.springframework.web.bind.annotation.RequestBody @jakarta.validation.Valid com.zone.llmgateway.service.request.IdentitySourceTestReq req) {
+        return ZoneResult.ok(directorySyncService.sync(req.getType(), true));
+    }
+
+    /**
+     * 同步历史分页（自动同步的报告入口）。
+     */
+    @Operation(summary = "同步历史分页")
+    @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN})
+    @PostMapping("/identity-sources/sync-runs/page")
+    public ZoneResult<com.zone.llmgateway.service.response.PageRes<com.zone.llmgateway.service.response.SyncRunRes>> syncRuns(
+            @org.springframework.web.bind.annotation.RequestBody @jakarta.validation.Valid com.zone.llmgateway.service.request.SyncRunsPageReq req) {
+        return ZoneResult.ok(directorySyncService.syncRunsPage(req.getSourceType(), req.getPage(), req.getSize()));
     }
 
     /**

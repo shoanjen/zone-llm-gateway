@@ -44,4 +44,14 @@ public class IdentitySourceRepositoryImpl implements IdentitySourceRepository {
             source.setId(existing.getId());
         }
     }
+
+    @Override
+    public void updateLastSyncAt(String type, java.time.LocalDateTime at) {
+        GwIdentitySourceDO patch = new GwIdentitySourceDO();
+        patch.setId(findByType(type) == null ? null : findByType(type).getId());
+        patch.setLastSyncAt(at);
+        if (patch.getId() != null) {
+            mapper.updateById(patch);
+        }
+    }
 }

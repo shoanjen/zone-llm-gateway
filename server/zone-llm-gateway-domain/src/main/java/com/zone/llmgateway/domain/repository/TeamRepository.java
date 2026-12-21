@@ -68,4 +68,21 @@ public interface TeamRepository {
      * @param id 团队 id
      */
     void delete(long id);
+
+    /**
+     * 按来源+外部部门 id 查同步团队（幂等锚点，US6）。
+     *
+     * @param source     来源常量
+     * @param externalId 外部部门 id
+     * @return 团队或 null
+     */
+    Team allBySourceAndExternalId(String source, String externalId);
+
+    /**
+     * 某来源的全部团队（离职比对基准）。
+     *
+     * @param source 来源常量
+     * @return 团队列表
+     */
+    List<Team> listBySource(String source);
 }
