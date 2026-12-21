@@ -5,7 +5,10 @@ import com.zone.llmgateway.service.request.SetupIdentitySourceReq;
 import com.zone.llmgateway.service.response.IdentitySourceRes;
 import com.zone.llmgateway.service.response.LoginRes;
 import com.zone.llmgateway.service.response.SetupStatusRes;
+import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.service.service.SetupAppService;
+import com.zone.middleware.security.token.ZoneTokenService;
+import com.zone.middleware.security.web.ZoneAuthTokenResolver;
 import com.zone.middleware.common.result.ZoneResult;
 import com.zone.middleware.security.annotation.ZoneSignCheck;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SetupController {
 
     private final SetupAppService setupAppService;
+    private final ZoneTokenService tokenService;
 
     /**
      * 初始化状态：前端首屏判定是否进向导。
@@ -54,7 +58,11 @@ public class SetupController {
      */
     @Operation(summary = "向导配身份源（可选）")
     @PostMapping("/setup/identity-source")
-    public ZoneResult<IdentitySourceRes> identitySource(@Valid @RequestBody SetupIdentitySourceReq req) {
-        return ZoneResult.ok(setupAppService.identitySource(req));
+    public ZoneResult<IdentitySourceRes> identitySource(@Valid @RequestBody SetupIdentitySourceReq req,
+                                                        jakarta.servlet.http.HttpServletRequest request) {
+        // 第二步窗口：第一步返回的 token 天然携带（平台管理员）——web 侧解析（落位表：parse 侧归 web）
+        String token = ZoneAuthTokenResolver.resolve(request);
+        AdminSession operator = token == null ? null : tokenService.parseToken(token, AdminSession.class);
+        return ZoneResult.ok(setupAppService.identitySource(req, operator));
     }
 }

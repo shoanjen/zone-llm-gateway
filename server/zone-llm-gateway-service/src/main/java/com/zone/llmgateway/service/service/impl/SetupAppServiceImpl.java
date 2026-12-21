@@ -5,6 +5,7 @@ import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.TeamMember;
 import com.zone.llmgateway.domain.gateway.SessionTokenGateway;
+import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.domain.repository.IdentitySourceRepository;
 import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.TeamMemberRepository;
@@ -99,9 +100,9 @@ public class SetupAppServiceImpl implements SetupAppService {
     }
 
     @Override
-    public IdentitySourceRes identitySource(SetupIdentitySourceReq req) {
+    public IdentitySourceRes identitySource(SetupIdentitySourceReq req, AdminSession operator) {
         return guard("identitySource", () -> {
-            assertWindowOpen();
+            assertIdentitySourceWindow(operator);
             IdentitySourceSaveReq save = new IdentitySourceSaveReq();
             save.setType(req.getType());
             save.setCredential(req.getCredential());
@@ -114,6 +115,19 @@ public class SetupAppServiceImpl implements SetupAppService {
 
     private void assertWindowOpen() {
         if (memberRepository.count() > 0) {
+            throw new ZoneBusinessException(GatewayBizError.SETUP_NOT_AVAILABLE, "系统已初始化，设置向导不可用");
+        }
+    }
+
+    /** 第二步窗口：零成员，或调用者为启用中的平台管理员（第一步 token 天然携带——向导两步流语义）。 */
+    private void assertIdentitySourceWindow(AdminSession operator) {
+        if (memberRepository.count() == 0) {
+            return;
+        }
+        boolean platformAdminSession = operator != null
+                && operator.userId() != null
+                && Member.ROLE_PLATFORM_ADMIN.equals(operator.globalRole());
+        if (!platformAdminSession) {
             throw new ZoneBusinessException(GatewayBizError.SETUP_NOT_AVAILABLE, "系统已初始化，设置向导不可用");
         }
     }

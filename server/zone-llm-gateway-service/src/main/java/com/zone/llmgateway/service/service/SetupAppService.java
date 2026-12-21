@@ -1,5 +1,6 @@
 package com.zone.llmgateway.service.service;
 
+import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.service.request.SetupAdminReq;
 import com.zone.llmgateway.service.request.SetupIdentitySourceReq;
 import com.zone.llmgateway.service.response.IdentitySourceRes;
@@ -29,11 +30,13 @@ public interface SetupAppService {
     LoginRes admin(SetupAdminReq req);
 
     /**
-     * 向导第二步（可选）：配置并启用一个外部身份源。
+     * 向导第二步（可选）：配置并启用一个外部身份源。窗口 = 零成员 或 持启用中平台管理员会话
+     * （第一步已建号并签发 token——第二步天然携带，research D11 守卫粒度依向导两步流修正）。
      *
-     * @param req 身份源配置
+     * @param req      身份源配置
+     * @param operator 操作者会话（web 层自 Zone-Auth-Token 解析；可空=纯零成员窗口）
      * @return 保存后的配置
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 窗口已关闭（BIZ-7007）或连通失败（BIZ-7004）
      */
-    IdentitySourceRes identitySource(SetupIdentitySourceReq req);
+    IdentitySourceRes identitySource(SetupIdentitySourceReq req, AdminSession operator);
 }

@@ -118,10 +118,30 @@ class SetupAndIdentitySourceTest {
     }
 
     @Test
-    void identitySource_whenMembersExist_setupUnavailable() {
+    void identitySource_whenMembersExist_noOperator_unavailable() {
         when(memberRepository.count()).thenReturn(2L);
         ZoneBusinessException ex = assertThrows(ZoneBusinessException.class,
-                () -> setupService().identitySource(wizardReq()));
+                () -> setupService().identitySource(wizardReq(), null));
+        assertEquals("BIZ-7007", ex.getError().getCode());
+        verify(memberRepository, never()).save(any());
+    }
+
+    @Test
+    void identitySource_whenMembersExist_platformAdminSession_allowed() {
+        // 向导两步流：第一步建号签发 token，第二步携带平台管理员会话 → 放行（research D11 粒度修正）
+        inMemorySourceRepo();
+        when(memberRepository.count()).thenReturn(1L);
+        var res = setupService().identitySource(wizardReq(),
+                new com.zone.llmgateway.domain.valueobject.AdminSession("1", "wizadmin", "PLATFORM_ADMIN"));
+        assertTrue(res.enabled());
+    }
+
+    @Test
+    void identitySource_whenMembersExist_memberSession_unavailable() {
+        when(memberRepository.count()).thenReturn(1L);
+        ZoneBusinessException ex = assertThrows(ZoneBusinessException.class,
+                () -> setupService().identitySource(wizardReq(),
+                        new com.zone.llmgateway.domain.valueobject.AdminSession("9", "bob", "MEMBER")));
         assertEquals("BIZ-7007", ex.getError().getCode());
     }
 
@@ -129,7 +149,7 @@ class SetupAndIdentitySourceTest {
     void identitySource_saveThenStatus_flow() {
         inMemorySourceRepo();
         when(memberRepository.count()).thenReturn(0L);
-        var res = setupService().identitySource(wizardReq());
+        var res = setupService().identitySource(wizardReq(), null);
         assertTrue(res.enabled());
         assertEquals("FEISHU", res.type());
     }
