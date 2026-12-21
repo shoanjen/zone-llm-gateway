@@ -145,6 +145,9 @@ public class IdentitySourceAdminServiceImpl implements IdentitySourceAdminServic
                 .toList());
     }
 
+    /**
+     * 已启用身份源公开清单（含后端拼装授权页 URL，不含凭据）。
+     */
     @Override
     public List<com.zone.llmgateway.service.response.PublicSourceRes> enabledSources() {
         return guard("enabledSources", () -> {

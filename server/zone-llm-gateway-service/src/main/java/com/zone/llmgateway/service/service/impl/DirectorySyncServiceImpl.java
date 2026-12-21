@@ -86,6 +86,9 @@ public class DirectorySyncServiceImpl implements DirectorySyncService {
         return guard("sync", () -> doSync(sourceType, manual));
     }
 
+    /**
+     * 周期调度入口：逐启用身份源判到期触发同步，单源失败留痕不中断。
+     */
     @Override
     public List<SyncRunRes> syncDueSources() {
         List<SyncRunRes> executed = new ArrayList<>();
@@ -307,6 +310,9 @@ public class DirectorySyncServiceImpl implements DirectorySyncService {
         }
     }
 
+    /**
+     * 同步历史分页（sourceType 可空查全部）。
+     */
     @Override
     public PageRes<SyncRunRes> syncRunsPage(String sourceType, long page, long size) {
         return guard("syncRunsPage", () -> {

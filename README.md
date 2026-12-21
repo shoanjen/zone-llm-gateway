@@ -19,11 +19,11 @@
 git clone https://github.com/shoanjen/zone-llm-gateway.git
 cd zone-llm-gateway
 cp .env.example .env
-# 编辑 .env：必填 MYSQL_ROOT_PASSWORD / LLM_GW_MASTER_KEY / LLM_GW_ADMIN_PASSWORD / ZONE_SIGN_SECRET
+# 编辑 .env：必填 MYSQL_ROOT_PASSWORD / LLM_GW_MASTER_KEY / ZONE_SIGN_SECRET（管理员账号走初始化向导，可选）
 docker compose up -d
 ```
 
-打开 `http://localhost:8215`：用 `LLM_GW_ADMIN_USERNAME/LLM_GW_ADMIN_PASSWORD` 登录控制台。
+打开 `http://localhost:8215`：全新安装会自动进入**初始化向导**——浏览器里创建第一个超级管理员（再可选配置飞书/企微/钉钉身份源），全程无需编辑配置文件。无人值守部署也可在 `.env` 预置 `LLM_GW_ADMIN_USERNAME/PASSWORD` 静默建号后直接登录。
 
 首次体验：把 `.env` 里 `LLM_GW_DEMO_SEED=true`（或登录后调 `POST /api/admin/v1/demo/import`）导入演示数据，到 Playground 选 `demo-chat` 即可对话——演示渠道走内置 mock 上游，**不需要任何厂商 API Key**。真实接入：控制台建厂商/渠道/模型 → 配路由别名 → 给应用签发 `sk-llm-*` 密钥。
 
@@ -56,7 +56,7 @@ java -jar server/zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.
 | `DB_URL` | 数据库连接串（整串覆盖，容器内网免 TLS） | 由 `DB_HOST/DB_PORT/DB_NAME` 拼接 |
 | `REDIS_HOST/PORT/PASSWORD/DB` | Redis 连接 | localhost:6379，db4 |
 | `LLM_GW_MASTER_KEY` | 主密钥（加密渠道凭据；**首次设置后不可更换**） | dev 回退开发值，prod 缺失拒绝启动 |
-| `LLM_GW_ADMIN_USERNAME/PASSWORD` | 首管理员初始化（管理员表为空时生效） | admin / 不创建 |
+| `LLM_GW_ADMIN_USERNAME/PASSWORD` | 首管理员静默初始化（可选；留空则首次进入初始化向导建号，管理员表为空时生效） | 空（走向导） |
 | `LLM_GW_DEMO_SEED` | 启动导入演示数据（幂等） | false |
 | `ZONE_SIGN_SECRET` | 管理面接口签名密钥 | prod 缺失签名链拒绝 |
 | `LLM_GW_PLATFORM_ENABLED`* | 夜间聚合纠偏（接日志平台时） | false |
