@@ -23,7 +23,7 @@ if [ -n "$ROOT_ENV" ]; then
   # shellcheck disable=SC1090
   source "$ROOT_ENV"
   set +a
-  echo "✅ 已加载凭据文件 $ROOT_ENV（上游厂商 Key 等环境变量可见）"
+  echo "✅ 已加载凭据文件 ${ROOT_ENV} （上游厂商 Key 等环境变量可见）"
 else
   echo "⚠️ 未找到凭据文件（ENV_FILE / 项目根 .env / 上级目录 .env），上游凭据将不可用，渠道标记待配置"
 fi

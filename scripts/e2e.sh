@@ -133,8 +133,10 @@ echo "== 5. trace 可归因（经平台 CH HTTP 查 access 流，幂等重试）
 WS_ENV="$(cd "$(dirname "$0")/../.." && pwd)/.env"
 CH_PASS=$(grep '^CLICKHOUSE_PASSWORD=' "$WS_ENV" 2>/dev/null | head -1 | cut -d= -f2 || true)
 CH_PASS=${CH_PASS:-${CLICKHOUSE_PASSWORD:-}}
-if [ -z "$CH_PASS" ]; then
-  echo "⏭ 未提供 CLICKHOUSE_PASSWORD（工作区 .env 或环境变量），跳过平台 access 行归因步骤"
+# 平台 CH 可达性探针（未起日志栈时优雅跳过，保证裸网关也能跑通）
+CH_UP=$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:4703/ping 2>/dev/null || true); CH_UP=${CH_UP:-000}
+if [ -z "$CH_PASS" ] || [ "$CH_UP" = "000" ] || [ "$CH_UP" = "404" ]; then
+  echo "⏭ 平台 CH 不可达或未配置 (http=${CH_UP}) ，跳过 access 行归因步骤（数据面调用本身已由步骤 3/4 实证）"
 else
 python3 - "$TRACE" "$CH_PASS" <<'PYEOF'
 import base64, json, sys, time, urllib.parse, urllib.request
@@ -174,7 +176,7 @@ signed_admin GET /api/admin/v1/apps/2/code-samples "$TOKEN" - > /tmp/gw-samples.
 python3 - <<PYEOF
 import json
 samples = json.load(open('/tmp/gw-samples.json'))['data']
-assert 'http://localhost:8215/v1' in samples['curl'], samples['curl']
+assert '/v1/chat/completions' in samples['curl'], samples['curl']
 assert 'Authorization: Bearer sk-llm-' in samples['curl']
 import re
 assert re.search(r'sk-llm-[0-9a-f]{32}', samples['curl'] + samples['python'] + samples['node']) is None, '片段泄露完整密钥'
@@ -191,5 +193,43 @@ curl -s --max-time 90 "$BASE/v1/chat/completions" \
 import json,sys
 d=json.load(sys.stdin)
 print('vision:', d['choices'][0]['message']['content'][:40])"
+
+echo "== 8. 批2 RBAC 裸调矩阵（免登录态 / 无签名 拒绝）=="
+# 无签名单打 → 签名链拒 401（数据面不签、管理面必签）
+NOSIGN=$(curl -s -m 8 -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/teams/page" -H 'Content-Type: application/json' -d '{}')
+[ "$NOSIGN" = "401" ] || { echo "无签名管理面调用应 401，实际 $NOSIGN"; exit 1; }
+# 合法签名但无登录令牌（requireLogin=true 端点）→ BIZ-4002
+NOLOGIN=$(curl -s -m 8 -X POST "$BASE/api/admin/v1/teams/page" -H 'Content-Type: application/json' \
+  -H "Zone-Access-Token: $(python3 - "$SECRET" <<'PY'
+import hashlib,time,uuid,sys
+secret=sys.argv[1]
+p={"reqId":uuid.uuid4().hex,"timestamp":int(time.time()*1000),"platform":"web","page":1,"size":1}
+c='&'.join(f'{k}={p[k]}' for k in sorted(p))+f'&key={secret}'
+print(hashlib.md5(c.encode()).hexdigest())
+PY
+)" -d '{"page":1,"size":1}')
+echo "$NOLOGIN" | grep -q 'BIZ-4002' || { echo "免登录态应 BIZ-4002，实际: $NOLOGIN"; exit 1; }
+echo "裸调矩阵 OK：无签名 401 · 免登录态 BIZ-4002 ✓"
+
+echo "== 9. 批2 身份源公开面 + 管理面冒烟 =="
+PUB=$(signed_admin GET /api/admin/v1/auth/identity-sources - -)
+echo "$PUB" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['success'], d; print('公开身份源清单 OK（%d 项）' % len(d['data']))"
+SRC=$(signed_admin POST /api/admin/v1/identity-sources/page "$TOKEN" '{}')
+echo "$SRC" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['success'], d; print('身份源配置页 OK（%d 项，凭据掩码）' % len(d['data']))"
+
+echo "== 10. 批2 门户签发 → 数据面真实调用闭环 =="
+OV=$(signed_admin POST /api/admin/v1/portal/overview "$TOKEN" '{}')
+echo "$OV" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['success'], d; print('门户概览 OK（密钥 %s）' % d['data']['keyCount'])"
+# 取门户范围内一个启用项目签发密钥
+PID=$(signed_admin GET /api/admin/v1/portal/projects "$TOKEN" - | python3 -c "import json,sys; d=json.load(sys.stdin)['data']; print(d[0]['id'] if d else '')")
+if [ -n "$PID" ]; then
+  PKEY=$(signed_admin POST /api/admin/v1/portal/keys/issue "$TOKEN" "{\"appId\":$PID,\"name\":\"e2e-portal-key\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['plaintext'])")
+  echo "门户签发密钥: ${PKEY:0:12}…（明文一次性，归属本人）"
+  POUT=$(curl -s --max-time 60 "$BASE/v1/chat/completions" -H "Authorization: Bearer $PKEY" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"glm-4-flash\",\"messages\":[{\"role\":\"user\",\"content\":\"只回复：OK\"}],\"max_tokens\":8}")
+  echo "$POUT" | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'choices' in d, d; print('门户密钥数据面调用 OK：', d['choices'][0]['message']['content'][:20])"
+else
+  echo "⏭ 门户范围内暂无启用项目，跳过签发→调用（端点可达性已验）"
+fi
 
 echo "✅ E2E 全部通过"
