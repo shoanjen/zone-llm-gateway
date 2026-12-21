@@ -26,6 +26,18 @@ public class WecomDirectoryClient extends AbstractDirectoryClient {
     }
 
     @Override
+    public String authorizeUrl(String state) {
+        Map<String, String> conf = config();
+        String corpId = configOr(conf, "corpId").isBlank() ? configOr(conf, "appKey") : configOr(conf, "corpId");
+        String redir = configOr(conf, "redirectUri");
+        if (corpId.isBlank() || redir.isBlank()) {
+            return null;
+        }
+        return "https://login.work.weixin.qq.com/wwlogin/sso/login?login_type=CorpApp&appid=" + enc(corpId)
+                + "&agentid=" + enc(configOr(conf, "agentId")) + "&redirect_uri=" + enc(redir) + "&state=" + enc(state);
+    }
+
+    @Override
     public ExternalIdentity exchangeIdentity(String code, String redirectUri) {
         Map<String, String> conf = config();
         String token = accessToken();

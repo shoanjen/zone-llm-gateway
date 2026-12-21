@@ -47,15 +47,23 @@ public class AuthController {
     }
 
     /**
-     * 已启用身份源清单（免登录态；登录页渲染外部登录按钮）。
+     * 已启用身份源清单（免登录态；登录页渲染外部登录按钮，含后端拼装的授权页 URL）。
      */
     @Operation(summary = "已启用身份源清单（免登录态）")
     @GetMapping("/auth/identity-sources")
-    public ZoneResult<java.util.List<java.util.Map<String, Object>>> identitySources() {
-        java.util.List<java.util.Map<String, Object>> rows = identitySourceAdminService.enabledTypes().stream()
-                .map(t -> java.util.Map.<String, Object>of("type", (Object) t, "enabled", true, "authorizeUrl", ""))
-                .toList();
-        return ZoneResult.ok(rows);
+    public ZoneResult<java.util.List<com.zone.llmgateway.service.response.PublicSourceRes>> identitySources() {
+        return ZoneResult.ok(identitySourceAdminService.enabledSources());
+    }
+
+    /**
+     * 外部身份登录（免登录态，仅验签名）：授权码换身份 → 账号合并三链（命中/唯一绑定/零命中建档/多命中拒绝）。
+     */
+    @Operation(summary = "外部身份登录：授权码换身份（免登录态，仅验签名）")
+    @PostMapping("/auth/oauth/login")
+    public ZoneResult<LoginRes> oauthLogin(@Valid @RequestBody com.zone.llmgateway.service.request.OAuthLoginReq req,
+                                           HttpServletRequest request) {
+        return ZoneResult.ok(authAppService.oauthLogin(new com.zone.llmgateway.service.request.OAuthLoginCmd(
+                req.getSource(), req.getCode(), req.getRedirectUri(), clientIp(request))));
     }
 
     /**

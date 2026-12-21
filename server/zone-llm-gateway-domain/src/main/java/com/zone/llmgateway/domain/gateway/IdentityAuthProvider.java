@@ -23,6 +23,17 @@ public interface IdentityAuthProvider {
     /** 指定部门成员全量（deptExternalId=null 时常表示根/全量语义，由适配器定义）。 */
     List<DirectoryUser> listUsers(String deptExternalId);
 
+    /**
+     * 拼装授权页 URL（research D2：登录页按钮跳转，redirect_uri 为前端 /login/callback）。
+     * 缺省无授权页（适配器未提供时登录页不渲染该源按钮）。
+     *
+     * @param state OAuth 防伪 state（一次性随机串）
+     * @return 授权页 URL，或 null 表示未配置
+     */
+    default String authorizeUrl(String state) {
+        return null;
+    }
+
     /** 外部登录身份（合并识别键 phone/email；union_id 仅冗余）。 */
     record ExternalIdentity(String externalId, String unionId, String phone, String email, String displayName) {
     }

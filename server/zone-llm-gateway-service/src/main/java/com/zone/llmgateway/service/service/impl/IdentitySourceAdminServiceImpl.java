@@ -145,6 +145,34 @@ public class IdentitySourceAdminServiceImpl implements IdentitySourceAdminServic
                 .toList());
     }
 
+    @Override
+    public List<com.zone.llmgateway.service.response.PublicSourceRes> enabledSources() {
+        return guard("enabledSources", () -> {
+            List<com.zone.llmgateway.service.response.PublicSourceRes> out = new java.util.ArrayList<>();
+            for (IdentitySource s : identitySourceRepository.findAll()) {
+                if (!s.isEnabled() || s.getCredentialCipher() == null) {
+                    continue;
+                }
+                String url = "";
+                IdentityAuthProvider provider = providersBySource.get(s.getType());
+                if (provider != null) {
+                    try {
+                        // 一次性 state（防伪），URL 服务端拼装、明文不出层（仅授权页 query）
+                        byte[] st = new byte[8];
+                        random.nextBytes(st);
+                        String a = provider.authorizeUrl(HexFormat.of().formatHex(st));
+                        url = a == null ? "" : a;
+                    } catch (RuntimeException e) {
+                        ZoneLog.warn("IdentitySourceAdminService", "enabledSources", "授权页拼装失败 {}: {}",
+                                s.getType(), e.getMessage());
+                    }
+                }
+                out.add(new com.zone.llmgateway.service.response.PublicSourceRes(s.getType(), true, url));
+            }
+            return out;
+        });
+    }
+
     private IdentitySource requireSource(String type) {
         IdentitySource source = identitySourceRepository.findByType(type);
         if (source == null) {

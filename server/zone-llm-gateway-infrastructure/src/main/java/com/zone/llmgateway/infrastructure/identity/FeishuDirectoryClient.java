@@ -26,6 +26,18 @@ public class FeishuDirectoryClient extends AbstractDirectoryClient {
     }
 
     @Override
+    public String authorizeUrl(String state) {
+        Map<String, String> conf = config();
+        String appKey = configOr(conf, "appKey");
+        String redir = configOr(conf, "redirectUri");
+        if (appKey.isBlank() || redir.isBlank()) {
+            return null;
+        }
+        return "https://open.feishu.cn/open-apis/authen/v1/authorize?app_id=" + enc(appKey)
+                + "&redirect_uri=" + enc(redir) + "&state=" + enc(state);
+    }
+
+    @Override
     public ExternalIdentity exchangeIdentity(String code, String redirectUri) {
         Map<String, String> conf = config();
         JSONObject tokenResp = DirectoryRestClient.post(

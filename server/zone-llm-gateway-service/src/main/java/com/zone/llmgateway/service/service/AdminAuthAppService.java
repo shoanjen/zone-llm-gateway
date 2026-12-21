@@ -2,6 +2,7 @@ package com.zone.llmgateway.service.service;
 
 import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.service.request.LoginCmd;
+import com.zone.llmgateway.service.request.OAuthLoginCmd;
 import com.zone.llmgateway.service.response.AdminMeRes;
 import com.zone.llmgateway.service.response.LogoutRes;
 import com.zone.llmgateway.service.response.LoginRes;
@@ -19,6 +20,16 @@ public interface AdminAuthAppService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 连续失败触发 IP 锁（FORBIDDEN/BIZ-4003）或凭据错误（UNAUTHORIZED/BIZ-4002）
      */
     LoginRes login(LoginCmd cmd);
+
+    /**
+     * 外部身份登录（US7 账号合并）：授权码换身份 → 登录身份命中即登录；未命中按手机号/邮箱
+     * 唯一命中自动绑定、零命中建档、多命中拒绝静默合并（IP 锁复用）。
+     *
+     * @param cmd OAuth 登录命令（来源/授权码/回跳/客户端 IP）
+     * @return 会话令牌与用户名
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 身份源不可用（BIZ-7004）/合并冲突（BIZ-7006）/IP 锁（BIZ-4003）/成员停用（BIZ-4002）
+     */
+    LoginRes oauthLogin(OAuthLoginCmd cmd);
 
     /**
      * 登出：吊销当前会话令牌（Redis 可吊销会话即时失效）。

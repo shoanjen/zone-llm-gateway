@@ -28,6 +28,11 @@ public abstract class AbstractDirectoryClient implements IdentityAuthProvider {
         return v == null ? "" : v;
     }
 
+    /** URL 编码（授权页 query 值）。 */
+    protected static String enc(String v) {
+        return v == null ? "" : java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     /** 缓存 token（各家 TTL 保守 60 分钟）。 */
     protected String cachedToken(String cacheKey, java.util.function.Supplier<String> loader) {
         CachedToken cached = tokens.get(cacheKey);

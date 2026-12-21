@@ -4,6 +4,7 @@ import com.zone.llmgateway.service.request.IdentitySourceSaveReq;
 import com.zone.llmgateway.service.request.IdentitySourceStatusReq;
 import com.zone.llmgateway.service.response.IdentitySourceRes;
 import com.zone.llmgateway.service.response.IdentitySourceTestRes;
+import com.zone.llmgateway.service.response.PublicSourceRes;
 
 import java.util.List;
 
@@ -51,4 +52,11 @@ public interface IdentitySourceAdminService {
      * @return 类型常量列表
      */
     List<String> enabledTypes();
+
+    /**
+     * 已启用身份源公开清单（US7/T061：含后端拼装的授权页 URL；配置不全时 authorizeUrl 空串）。
+     *
+     * @return 类型 + 授权页 URL 列表
+     */
+    List<PublicSourceRes> enabledSources();
 }

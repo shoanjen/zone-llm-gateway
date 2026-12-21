@@ -26,6 +26,19 @@ public class DingtalkDirectoryClient extends AbstractDirectoryClient {
     }
 
     @Override
+    public String authorizeUrl(String state) {
+        Map<String, String> conf = config();
+        String appKey = configOr(conf, "appKey");
+        String redir = configOr(conf, "redirectUri");
+        if (appKey.isBlank() || redir.isBlank()) {
+            return null;
+        }
+        return "https://login.dingtalk.com/oauth2/auth?redirect_uri=" + enc(redir)
+                + "&response_type=code&client_id=" + enc(appKey) + "&scope=openid&state=" + enc(state)
+                + "&prompt=consent";
+    }
+
+    @Override
     public ExternalIdentity exchangeIdentity(String code, String redirectUri) {
         Map<String, String> conf = config();
         JSONObject tokenResp = DirectoryRestClient.post(
