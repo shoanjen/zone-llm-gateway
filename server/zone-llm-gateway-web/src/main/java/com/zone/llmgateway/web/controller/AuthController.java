@@ -31,6 +31,7 @@ public class AuthController {
 
     private final AdminAuthAppService authAppService;
     private final com.zone.llmgateway.service.service.ActorQueryService actorQueryService;
+    private final com.zone.llmgateway.service.service.IdentitySourceAdminService identitySourceAdminService;
 
     private static String clientIp(HttpServletRequest request) {
         return ZoneIpUtils.getClientIp(request);
@@ -43,6 +44,18 @@ public class AuthController {
     @PostMapping("/auth/login")
     public ZoneResult<LoginRes> login(@Valid @RequestBody LoginReq req, HttpServletRequest request) {
         return ZoneResult.ok(authAppService.login(new LoginCmd(req.getUsername(), req.getPassword(), clientIp(request))));
+    }
+
+    /**
+     * 已启用身份源清单（免登录态；登录页渲染外部登录按钮）。
+     */
+    @Operation(summary = "已启用身份源清单（免登录态）")
+    @GetMapping("/auth/identity-sources")
+    public ZoneResult<java.util.List<java.util.Map<String, Object>>> identitySources() {
+        java.util.List<java.util.Map<String, Object>> rows = identitySourceAdminService.enabledTypes().stream()
+                .map(t -> java.util.Map.<String, Object>of("type", (Object) t, "enabled", true, "authorizeUrl", ""))
+                .toList();
+        return ZoneResult.ok(rows);
     }
 
     /**
