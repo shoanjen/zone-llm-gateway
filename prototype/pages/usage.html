@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用量治理与成本分摊 · Zone LLM Gateway</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6，与 routes.html/members.html 同源） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+
+/* ===== 布局（内容区复刻；侧边栏详见 Shell） ===== */
+.main{margin-left:220px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.card-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border)}
+.card-title{font-size:13px;font-weight:600}
+.page-head{display:flex;justify-content:space-between;align-items:center}
+.h1{font-size:18px;font-weight:600}
+.sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn{cursor:pointer;border-radius:var(--radius-control);font-size:13px;padding:8px 14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-secondary)}
+.btn.primary{background:rgba(79,70,229,.15);border-color:rgba(79,70,229,.4);color:var(--brand)}
+.btn.primary:hover{background:rgba(79,70,229,.25)}
+.btn.danger{background:rgba(225,29,72,.08);border-color:rgba(225,29,72,.35);color:var(--rose)}
+.btn.icon{padding:6px 9px;font-size:12px}
+.scroller{overflow-x:auto}
+
+/* Tabs */
+.tabs{display:flex;gap:6px}
+.tab{padding:7px 16px;border-radius:8px;font-size:13px;color:var(--text-secondary);cursor:pointer;border:1px solid transparent}
+.tab.active{background:rgba(79,70,229,.1);color:var(--brand);border-color:rgba(79,70,229,.3);font-weight:500}
+/* Segmented */
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--bg-surface)}
+.seg span{padding:5px 14px;font-size:12px;color:var(--text-secondary);cursor:pointer}
+.seg span.on{background:rgba(79,70,229,.12);color:var(--brand);font-weight:500}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11px;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:var(--bg-surface)}
+tr.total td{background:var(--bg-deep);font-weight:600;border-top:2px solid var(--border-strong);border-bottom:none}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:1px}
+.dot.on{background:var(--emerald);box-shadow:0 0 0 3px rgba(5,150,105,.15)}
+.dot.off{background:var(--text-muted);box-shadow:0 0 0 3px rgba(100,116,139,.15)}
+.pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:10.5px;color:var(--text-secondary);margin-right:4px}
+.pill.brand{border-color:rgba(79,70,229,.4);color:var(--brand)}
+.pill.cyan{border-color:rgba(8,145,178,.4);color:var(--cyan)}
+.pill.warn{border-color:rgba(217,119,6,.4);color:var(--amber)}
+.pill.bad{border-color:rgba(225,29,72,.4);color:var(--rose)}
+.pill.ok{border-color:rgba(5,150,105,.4);color:var(--emerald)}
+.pill.dim{border-color:var(--border-strong);color:var(--text-muted)}
+/* 预算状态灯（三态） */
+.lamp{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500}
+.lamp i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.lamp.n{color:var(--emerald)} .lamp.n i{background:var(--emerald);box-shadow:0 0 0 3px rgba(5,150,105,.14)}
+.lamp.w{color:var(--amber)}  .lamp.w i{background:var(--amber);box-shadow:0 0 0 3px rgba(217,119,6,.16)}
+.lamp.o{color:var(--rose)}   .lamp.o i{background:var(--rose);box-shadow:0 0 0 3px rgba(225,29,72,.16)}
+/* 进度条 */
+.bar{height:5px;border-radius:4px;background:var(--bg-surface);overflow:hidden;min-width:90px}
+.bar>b{display:block;height:100%;border-radius:4px;background:var(--brand)}
+.bar>b.w{background:var(--amber)} .bar>b.o{background:var(--rose)}
+.barcell{display:flex;align-items:center;gap:8px}
+.barcell .amt{font-family:var(--mono);font-size:11px;color:var(--text-secondary);white-space:nowrap}
+.ratio{display:flex;align-items:center;gap:8px}
+.ratio .bar{min-width:64px;flex:0 0 64px}
+.ratio .pc{font-family:var(--mono);font-size:11px;color:var(--text-secondary);width:44px}
+/* 密表宽度纪律：密钥签收紧 padding 防整表溢出容器 */
+#key-table th,#key-table td{padding:9px 9px}
+
+/* 弹层 */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;place-items:center;z-index:100}
+.overlay.show{display:grid}
+.modal{width:520px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-pop);padding:22px 24px}
+.field{margin-bottom:12px}
+.field label{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text-secondary);margin-bottom:5px}
+.field label .en{font-size:10px;color:var(--text-muted);font-family:var(--mono)}
+.field input,.field select{width:100%;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;outline:none}
+.field input:focus,.field select:focus{border-color:rgba(79,70,229,.6)}
+.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+.warn-strip{background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px}
+.info-strip{background:rgba(8,145,178,.06);border:1px solid rgba(8,145,178,.3);color:var(--cyan);border-radius:8px;padding:8px 12px;font-size:11.5px;margin:10px 14px}
+.row-end{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.switch{position:relative;display:inline-block;width:34px;height:19px;vertical-align:-4px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:var(--border-strong);border-radius:999px;transition:.15s;cursor:pointer}
+.slider:before{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked+.slider{background:var(--brand)}
+.switch input:checked+.slider:before{transform:translateX(15px)}
+.drill-crumb{font-size:12px;color:var(--text-muted);display:flex;gap:6px;align-items:center}
+.drill-crumb b{color:var(--text-primary)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 18px}
+.kv{background:var(--bg-surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+.kv .k{font-size:11px;color:var(--text-muted)} .kv .v{font-family:var(--mono);font-size:16px;font-weight:600;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="content">
+
+    <div class="page-head fade-up">
+      <div>
+        <div class="h1">用量治理与成本分摊</div>
+        <div class="sub">每次调用归因到密钥→成员→项目→团队；历史无法追溯的行落「未归因」桶，合计不缺账</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <select class="btn" style="padding:7px 10px"><option>近 7 天</option><option>近 30 天</option><option selected>本月</option></select>
+        <button class="btn" title="导出当前分摊口径 CSV（含未归因与合计行）" onclick="show('m-export')"><i class="fa-solid fa-download" style="margin-right:6px"></i>导出分摊</button>
+      </div>
+    </div>
+
+    <div class="tabs fade-up" style="align-self:flex-start">
+      <div class="tab" id="tab-team">团队</div>
+      <div class="tab" id="tab-member">成员</div>
+      <div class="tab" id="tab-key">密钥</div>
+      <div class="tab active" id="tab-alloc">成本分摊</div>
+      <div class="tab" id="tab-budget">预算</div>
+    </div>
+
+    <!-- 团队签 -->
+    <div class="card fade-up" id="panel-team" style="display:none">
+      <div class="card-head"><span class="card-title">按团队汇总</span><span class="hint" style="margin:0">行点击可下钻至该团队的项目/成员</span></div>
+      <div class="scroller"><table style="min-width:900px">
+        <thead><tr><th>团队</th><th>项目数</th><th>调用</th><th>成功率</th><th>tokens</th><th>成本</th><th style="width:150px">占比</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td><i class="fa-solid fa-people-group" style="color:var(--brand);margin-right:7px"></i>平台组 <span class="pill dim mono">t1</span></td><td class="mono">3</td><td class="mono">41,208</td><td class="mono" style="color:var(--emerald)">99.3%</td><td class="mono">8.92M</td><td class="mono">¥216.40</td><td><div class="ratio"><div class="bar"><b style="width:61%"></b></div><span class="pc">61.3%</span></div></td><td><button class="btn icon" title="下钻 · 项目/成员"><i class="fa-solid fa-arrow-down-long"></i></button></td></tr>
+          <tr><td><i class="fa-solid fa-people-group" style="color:var(--brand);margin-right:7px"></i>数据组 <span class="pill dim mono">t2</span></td><td class="mono">1</td><td class="mono">18,775</td><td class="mono" style="color:var(--amber)">96.1%</td><td class="mono">3.10M</td><td class="mono">¥121.08</td><td><div class="ratio"><div class="bar"><b style="width:34%"></b></div><span class="pc">34.3%</span></div></td><td><button class="btn icon" title="下钻"><i class="fa-solid fa-arrow-down-long"></i></button></td></tr>
+          <tr><td><span class="dot off"></span>未归因（升级前历史）</td><td class="mono">—</td><td class="mono">6,041</td><td class="mono">97.8%</td><td class="mono">0.44M</td><td class="mono">¥15.02</td><td><div class="ratio"><div class="bar"><b style="width:4%;background:var(--text-muted)"></b></div><span class="pc">4.4%</span></div></td><td><span class="pill dim">仅平台管理员见明细</span></td></tr>
+        </tbody>
+      </table></div>
+      <div class="info-strip"><i class="fa-solid fa-circle-info" style="margin-right:6px"></i>团队维度 = 项目现归属（调整团队归属后历史分摊随动，「当前谁负责」口径）；成员视图仅见本人/本团队。</div>
+    </div>
+
+    <!-- 成员签 -->
+    <div class="card fade-up" id="panel-member" style="display:none">
+      <div class="card-head"><span class="card-title">按成员汇总</span><span class="hint" style="margin:0">跨团队按密钥归属单链计账，无重复；点击行查看成员用量汇总</span></div>
+      <div class="scroller"><table style="min-width:900px">
+        <thead><tr><th>成员</th><th>账号</th><th>团队</th><th>密钥</th><th>调用</th><th>tokens</th><th>成本</th><th style="width:150px">占比</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td><span class="dot on"></span>爱丽丝</td><td class="mono">alice</td><td><span class="pill">平台组</span><span class="pill">数据组</span></td><td class="mono">3</td><td class="mono">22,140</td><td class="mono">4.35M</td><td class="mono">¥128.90</td><td><div class="ratio"><div class="bar"><b style="width:36%"></b></div><span class="pc">36.5%</span></div></td><td><button class="btn icon" title="用量汇总（本人密钥逐条）" onclick="show('m-member')"><i class="fa-solid fa-layer-group"></i></button></td></tr>
+          <tr><td><span class="dot on"></span>鲍勃</td><td class="mono">bob</td><td><span class="pill">平台组</span></td><td class="mono">1</td><td class="mono">9,860</td><td class="mono">2.10M</td><td class="mono">¥74.20</td><td><div class="ratio"><div class="bar"><b style="width:21%"></b></div><span class="pc">21.0%</span></div></td><td><button class="btn icon" title="用量汇总" onclick="show('m-member')"><i class="fa-solid fa-layer-group"></i></button></td></tr>
+          <tr><td><span class="dot off"></span>查理 <span class="pill dim">已停用</span></td><td class="mono">charlie</td><td><span class="pill">数据组</span></td><td class="mono">2</td><td class="mono">6,208</td><td class="mono">0.98M</td><td class="mono">¥34.38</td><td><div class="ratio"><div class="bar"><b style="width:10%"></b></div><span class="pc">9.7%</span></div></td><td><button class="btn icon" title="历史用量保留原归属（停用不抹账）" onclick="show('m-member')"><i class="fa-solid fa-layer-group"></i></button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 密钥签 -->
+    <div class="card fade-up" id="panel-key" style="display:none">
+      <div class="card-head"><span class="card-title">按密钥明细</span><span class="hint" style="margin:0">限额列点击编辑；「不设限」密钥仅受项目级约束（升级零感知）</span></div>
+      <div class="scroller"><table style="min-width:940px" id="key-table">
+        <thead><tr><th>密钥</th><th>掩码</th><th>归属成员</th><th>项目</th><th>调用</th><th>成功率</th><th>tokens</th><th>成本</th><th>限额 QPM/并发/日tok</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>ci-bot <span class="dot on"></span></td><td class="mono">sk-llm-3fA9…</td><td>爱丽丝</td><td>demo-app</td><td class="mono">12,904</td><td class="mono" style="color:var(--amber)">91.2% <span class="pill warn">近 429</span></td><td class="mono">2.44M</td><td class="mono">¥63.11</td>
+            <td><span class="pill brand mono">10/2/500k</span><span class="pill warn mono" title="今日 498,120（99.6%）">日 99.6%</span></td>
+            <td><button class="btn icon" title="编辑限额" onclick="show('m-limit')"><i class="fa-solid fa-sliders"></i></button></td>
+          </tr>
+          <tr>
+            <td>prod-key <span class="dot on"></span></td><td class="mono">sk-llm-8cQ2…</td><td>鲍勃</td><td>demo-app</td><td class="mono">9,860</td><td class="mono" style="color:var(--emerald)">99.9%</td><td class="mono">2.10M</td><td class="mono">¥74.20</td>
+            <td><span class="pill dim">不设限（仅项目级约束）</span></td>
+            <td><button class="btn icon" title="编辑限额" onclick="show('m-limit')"><i class="fa-solid fa-sliders"></i></button></td>
+          </tr>
+          <tr>
+            <td><span class="dot off"></span>已删除密钥 #12</td><td class="mono">sk-llm-1dZ7…</td><td>—（快照缺失）</td><td>playground</td><td class="mono">412</td><td class="mono">98.1%</td><td class="mono">0.05M</td><td class="mono">¥1.84</td>
+            <td><span class="pill dim">历史归属快照保留（移交/删除不改旧账）</span></td>
+            <td><button class="btn icon" title="已删除密钥无编辑动作" disabled style="opacity:.4"><i class="fa-solid fa-sliders"></i></button></td>
+          </tr>
+        </tbody>
+      </table></div>
+      <div class="info-strip"><i class="fa-solid fa-shield-halved" style="margin-right:6px"></i>未知别名调用已归并：<b class="mono">_unknown（未知别名合并）</b> · 1,000 次失败 · ¥0.00 <a href="javascript:void(0)" style="color:var(--cyan)">展开查看</a> —— 随机模型名不再增殖统计行；平台访问行保留原别名可按 trace 追查。</div>
+    </div>
+
+    <!-- 成本分摊签（默认） -->
+    <div class="card fade-up" id="panel-alloc">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="card-title">成本分摊 · 本月</span>
+          <div class="seg"><span class="on">按团队</span><span>按项目</span><span>按成员</span></div>
+        </div>
+        <span class="hint" style="margin:0">行合计 = 平台总账（±四舍五入） · 与导出 CSV 同口径</span>
+      </div>
+      <div class="scroller"><table style="min-width:960px">
+        <thead><tr><th>分摊对象</th><th>上级</th><th>调用</th><th>成功</th><th>tokens</th><th>成本</th><th style="width:170px">占比</th></tr></thead>
+        <tbody>
+          <tr><td>平台组</td><td>—</td><td class="mono">41,208</td><td class="mono">40,920</td><td class="mono">8.92M</td><td class="mono">¥216.40</td><td><div class="ratio"><div class="bar"><b style="width:61%"></b></div><span class="pc">61.3%</span></div></td></tr>
+          <tr><td>数据组</td><td>—</td><td class="mono">18,775</td><td class="mono">18,043</td><td class="mono">3.10M</td><td class="mono">¥121.08</td><td><div class="ratio"><div class="bar"><b style="width:34%"></b></div><span class="pc">34.3%</span></div></td></tr>
+          <tr><td>未归因（升级前历史）</td><td><span class="pill dim">key_id=0 桶</span></td><td class="mono">6,041</td><td class="mono">5,908</td><td class="mono">0.44M</td><td class="mono">¥15.02</td><td><div class="ratio"><div class="bar"><b style="width:4%;background:var(--text-muted)"></b></div><span class="pc">4.4%</span></div></td></tr>
+          <tr class="total"><td>合计</td><td></td><td class="mono">66,024</td><td class="mono">64,871</td><td class="mono">12.46M</td><td class="mono">¥352.50</td><td><div class="ratio"><div class="bar"><b style="width:100%"></b></div><span class="pc">100%</span></div></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 预算签 -->
+    <div class="card fade-up" id="panel-budget" style="display:none">
+      <div class="card-head">
+        <span class="card-title">预算管控 · 自然月（金额口径，与分摊同源）</span>
+        <span><span class="lamp w" style="margin-right:12px"><i></i>1 触阈</span><span class="lamp o"><i></i>1 超支</span></span>
+      </div>
+      <div class="scroller"><table style="min-width:960px">
+        <thead><tr><th>对象</th><th>类型</th><th>月预算</th><th style="min-width:230px">本月已用</th><th>阈值</th><th>状态</th><th>超预算硬停</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>数据组</td><td><span class="pill cyan">团队</span></td><td class="mono">¥100.00</td>
+            <td><div class="barcell"><div class="bar"><b class="o" style="width:100%"></b></div><span class="amt">¥118.60 / 118.6%</span></div></td>
+            <td class="mono">80%</td><td><span class="lamp o"><i></i>超支</span></td>
+            <td><label class="switch"><input type="checkbox" checked><span class="slider"></span></label></td>
+            <td><button class="btn icon" title="编辑预算" onclick="show('m-budget')"><i class="fa-solid fa-pen"></i></button></td>
+          </tr>
+          <tr>
+            <td>demo-app</td><td><span class="pill brand">项目</span></td><td class="mono">¥260.00</td>
+            <td><div class="barcell"><div class="bar"><b class="w" style="width:83%"></b></div><span class="amt">¥216.40 / 83.2%</span></div></td>
+            <td class="mono">80%</td><td><span class="lamp w"><i></i>触阈</span></td>
+            <td><label class="switch"><input type="checkbox"><span class="slider"></span></label></td>
+            <td><button class="btn icon" title="编辑预算" onclick="show('m-budget')"><i class="fa-solid fa-pen"></i></button></td>
+          </tr>
+          <tr>
+            <td>playground</td><td><span class="pill brand">项目</span></td><td class="mono dim">未设</td>
+            <td><div class="barcell"><div class="bar"><b style="width:2%;background:var(--text-muted)"></b></div><span class="amt">¥5.02</span></div></td>
+            <td class="mono dim">—</td><td><span class="lamp n"><i></i>正常</span></td>
+            <td><span class="pill dim">—</span></td>
+            <td><button class="btn icon" title="设置预算" onclick="show('m-budget')"><i class="fa-solid fa-plus"></i></button></td>
+          </tr>
+        </tbody>
+      </table></div>
+      <div class="info-strip"><i class="fa-solid fa-circle-info" style="margin-right:6px"></i>默认超预算<b>只亮灯不拦截</b>；开启硬停后该对象新调用返回 403 <span class="mono">budget_exceeded</span>（在途流不掐断）。预算（钱）与 token 配额（量）两道闸独立、告警语义互不串扰。判定滞后 ≤1 分钟（日账微批 + 60s 缓存）。</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 预算编辑 -->
+<div class="overlay" id="m-budget">
+  <div class="modal" style="width:480px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h3 style="font-weight:500">编辑预算 · 数据组</h3><button class="btn icon" onclick="hide('m-budget')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="field"><label><span style="color:var(--rose)">*</span><span>月度预算</span><span class="en">budget_limit · 元</span></label><input value="100.00"><p class="hint">留空或填 -1 = 解除预算（历史日账不动，对象移出预算视图）</p></div>
+    <div class="field"><label><span>预警阈值</span><span class="en">alert_pct</span></label><input value="80"><p class="hint">达到即转「触阈」黄灯；1 ≤ x ≤ 100，越界拒绝（BIZ-7008）</p></div>
+    <div class="field"><label><span>超预算硬停</span><span class="en">hard_stop</span></label>
+      <div style="display:flex;align-items:center;gap:8px"><label class="switch"><input type="checkbox" checked><span class="slider"></span></label><span style="font-size:12px;color:var(--text-secondary)">开启（须已设置预算）</span></div>
+    </div>
+    <div class="warn-strip"><i class="fa-solid fa-triangle-exclamation" style="margin-right:6px"></i>开启硬停后，该对象<b>本月成本越过预算</b>时新调用将被拒绝（403 budget_exceeded，错误信息点名团队/项目层级）；提高预算或关闭硬停后 ≤1 分钟恢复，无需重启。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-budget')">取消</button><button class="btn primary">保存</button></div>
+  </div>
+</div>
+
+<!-- 密钥限额 -->
+<div class="overlay" id="m-limit">
+  <div class="modal" style="width:480px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h3 style="font-weight:500">密钥限额 · ci-bot</h3><button class="btn icon" onclick="hide('m-limit')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="ok-strip" style="display:block;background:rgba(79,70,229,.06);border-color:rgba(79,70,229,.35);color:var(--brand)">已按项目现值自动带出建议值（demo-app QPM 60 ÷ 在用密钥 6 把），可直接保存或调整；清空 = 不设限。</div>
+    <div class="field"><label><span>每分钟调用上限</span><span class="en">qpm_limit</span></label><input value="10"></div>
+    <div class="field"><label><span>并发上限</span><span class="en">concurrency_limit</span></label><input value="2"></div>
+    <div class="field"><label><span>每日 token 上限</span><span class="en">daily_token_quota</span></label><input value="500000"><p class="hint">今日已用 <b class="mono">498,120</b>（99.6%）——越界后 ≤1 分钟开始拒绝，次日 00:00 重置</p></div>
+    <div class="row-end"><button class="btn" onclick="hide('m-limit')">取消</button><button class="btn primary">保存</button></div>
+  </div>
+</div>
+
+<!-- 成员用量汇总 -->
+<div class="overlay" id="m-member">
+  <div class="modal" style="width:640px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div class="drill-crumb"><b>用量汇总 · 爱丽丝（alice）</b><span>·</span><span class="pill">平台组</span><span class="pill">数据组</span></div>
+      <button class="btn icon" onclick="hide('m-member')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="grid2" style="padding:0 0 4px">
+      <div class="kv"><div class="k">本月成本（跨其全部密钥合计）</div><div class="v">¥128.90</div></div>
+      <div class="kv"><div class="k">本月 tokens / 调用</div><div class="v">4.35M <span style="font-size:11px;color:var(--text-muted)">/ 22,140 次</span></div></div>
+    </div>
+    <div class="scroller"><table style="min-width:560px">
+      <thead><tr><th>密钥</th><th>项目</th><th>今日 tokens</th><th>限额状态</th><th>本月成本</th></tr></thead>
+      <tbody>
+        <tr><td>ci-bot <span class="dot on"></span></td><td class="mono">demo-app</td><td class="mono">498,120 <span class="pill warn">日 token 近限</span></td><td class="mono">QPM 10 · 并发 2 · 日 500k</td><td class="mono">¥63.11</td></tr>
+        <tr><td>research <span class="dot on"></span></td><td class="mono">demo-app</td><td class="mono">12,408</td><td><span class="pill dim">不设限</span></td><td class="mono">¥52.03</td></tr>
+        <tr><td>batch-etl <span class="dot off"></span></td><td class="mono">etl-ops</td><td class="mono">0</td><td class="mono">QPM 30</td><td class="mono">¥13.76</td></tr>
+        <tr class="total"><td>合计（3 把）</td><td></td><td class="mono">510,528</td><td></td><td class="mono">¥128.90</td></tr>
+      </tbody>
+    </table></div>
+    <div class="info-strip" style="margin:10px 0 0"><i class="fa-solid fa-circle-info" style="margin-right:6px"></i>成员级不另设强制总闸（owner 裁决）：密钥限额独立判定，此处为跨密钥<b>汇总视图</b>；管理员可在成员名册查看任意成员同款。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-member')">关闭</button></div>
+  </div>
+</div>
+
+<!-- 导出确认 -->
+<div class="overlay" id="m-export">
+  <div class="modal" style="width:420px">
+    <h3 style="font-weight:500;margin-bottom:10px">导出分摊 CSV · 本月 · 按团队</h3>
+    <div class="ok-strip" style="display:block"><i class="fa-solid fa-circle-check" style="margin-right:6px"></i>行集与页面所见完全一致：3 分摊行 + 未归因 + 合计；口径 = 成本按事件时刻单价快照。</div>
+    <p class="hint">团队管理员/成员导出仅含其可见范围（合计并入未归因不出明细行）。</p>
+    <div class="row-end"><button class="btn" onclick="hide('m-export')">取消</button><button class="btn primary"><i class="fa-solid fa-download" style="margin-right:6px"></i>下载</button></div>
+  </div>
+</div>
+
+<script>
+function show(id){document.getElementById(id).classList.add('show')}
+function hide(id){document.getElementById(id).classList.remove('show')}
+const tabs=['team','member','key','alloc','budget'];
+tabs.forEach(t=>{document.getElementById('tab-'+t).onclick=()=>{
+  tabs.forEach(x=>{
+    document.getElementById('panel-'+x).style.display=x===t?'':'none';
+    document.getElementById('tab-'+x).classList.toggle('active',x===t);
+  });
+}});
+</script>
+</body>
+</html>
