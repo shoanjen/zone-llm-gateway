@@ -14,6 +14,9 @@ public class UsageStatDay {
     /** 未归因桶的归因列取值（升级前历史/无密钥路径） */
     public static final long UNATTRIBUTED = 0L;
 
+    /** 保留桶：未知模型别名（model_not_found）统计行归一，防随机别名增殖明细（批 3a US5/D7） */
+    public static final String UNKNOWN_ALIAS = "_unknown";
+
     private Long id;
 
     private LocalDate statDate;

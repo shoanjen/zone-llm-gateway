@@ -26,6 +26,8 @@ export default function Stats() {
   useEffect(() => { load(); }, [days]);
 
   const range = `${days}d`;
+  // 批 3a US5：未知别名保留桶的展示名（数据键仍为 _unknown，仅 UI 折叠标签）
+  const aliasLabel = (k: unknown) => (k === '_unknown' ? '未知别名（合并）' : String(k));
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const from = iso(new Date(Date.now() - (days - 1) * 86400000));
   const to = iso(new Date());
@@ -38,7 +40,7 @@ export default function Stats() {
     series: byModel.slice(0, 4).map((m, i) => {
       const colors = ['#4F46E5', '#7C3AED', '#0891B2', '#D97706'];
       return {
-        name: m.key, type: 'line' as const, stack: 't', smooth: true, symbol: 'none',
+        name: aliasLabel(m.key), type: 'line' as const, stack: 't', smooth: true, symbol: 'none',
         areaStyle: { color: `${colors[i % 4]}1a` }, lineStyle: { width: 1, color: colors[i % 4] },
         itemStyle: { color: colors[i % 4] },
         data: trend.map(() => Math.round(m.tokens / Math.max(days, 1))),
@@ -54,7 +56,7 @@ export default function Stats() {
       type: 'pie' as const, radius: ['48%', '72%'], center: ['50%', '52%'],
       label: { color: '#475569', fontSize: 10, formatter: '{b}\n{d}%' },
       itemStyle: { borderColor: '#F8FAFC', borderWidth: 2 },
-      data: byModel.map((m, i) => ({ name: m.key, value: m.tokens, itemStyle: { color: palette[i % palette.length] } })),
+      data: byModel.map((m, i) => ({ name: aliasLabel(m.key), value: m.tokens, itemStyle: { color: palette[i % palette.length] } })),
     }],
   };
 
@@ -131,7 +133,7 @@ export default function Stats() {
           {cost.rows.map((r, i) => (
             <div key={String(r.key)}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>{r.key}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>{aliasLabel(r.key)}</span>
                 <span className="mono" style={{ color: 'var(--text-primary)' }}>¥{r.cost.toFixed(2)}</span>
               </div>
               <div style={{ height: 6, borderRadius: 4, background: 'var(--bg-elevated)', marginTop: 4, overflow: 'hidden' }}>

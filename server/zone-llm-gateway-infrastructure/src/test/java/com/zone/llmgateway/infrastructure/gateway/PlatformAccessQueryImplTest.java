@@ -65,6 +65,15 @@ class PlatformAccessQueryImplTest {
     }
 
     @Test
+    void dailyAggregation_shouldFoldUnknownAliasToReservedBucket() {
+        // 与实时 upsert 同规则（D7）：gwCode=model_not_found 的行别名折叠 _unknown，重算覆盖不打回原形
+        query.dailyAggregation(LocalDate.of(2026, 12, 12));
+        String sql = capturedSql.get();
+        assertTrue(sql.contains("if(JSONExtractString(attrs, 'gwCode') = 'model_not_found', '_unknown'"),
+                "重算 SQL 应含保留桶折叠: " + sql);
+    }
+
+    @Test
     void dailyAggregation_shouldGroupByKeyIdDimension() {
         // 批 3a D1：重算按 appKeyId 分组（CH attrs 已带 appKeyId），缺省归 0=未归因
         List<PlatformAccessQuery.AccessDailyRow> rows = query.dailyAggregation(LocalDate.of(2026, 12, 12));

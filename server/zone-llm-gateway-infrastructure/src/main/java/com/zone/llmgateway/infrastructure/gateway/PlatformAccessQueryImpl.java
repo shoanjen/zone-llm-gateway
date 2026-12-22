@@ -56,7 +56,9 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                        round(avg(latencyMs)) AS latencyAvgMs
                 FROM (
                     SELECT JSONExtractInt(attrs, 'appId') AS appId,
-                           JSONExtractString(attrs, 'alias') AS alias,
+                           -- 批 3a US5/D7 与实时 upsert 同规则：未知别名折叠保留桶（否则重算覆盖打回原形）
+                           if(JSONExtractString(attrs, 'gwCode') = 'model_not_found', '_unknown',
+                              JSONExtractString(attrs, 'alias')) AS alias,
                            JSONExtractInt(attrs, 'appKeyId') AS keyId,
                            JSONExtractInt(attrs, 'channelId') AS channelId,
                            toInt64OrNull(code) < 400 AS ok,

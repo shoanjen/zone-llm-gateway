@@ -1,0 +1,58 @@
+package com.zone.llmgateway.infrastructure.meter;
+
+import com.zone.llmgateway.common.config.GatewayProperties;
+import com.zone.llmgateway.domain.entity.UsageStatDay;
+import com.zone.llmgateway.domain.event.UsageRecorded;
+import com.zone.llmgateway.domain.service.MeterWindow;
+import com.zone.llmgateway.infrastructure.log.StructuredLogEmitter;
+import com.zone.llmgateway.infrastructure.persistence.dataobject.GwUsageStatDayDO;
+import com.zone.llmgateway.infrastructure.persistence.mapper.GwUsageStatDayMapper;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 批 3a US5（批 0 遗留②）：model_not_found 失败行别名归一保留桶 _unknown（统计行零增殖），
+ * 访问行原别名不受影响（平台侧可查由 emitAccess 保障，本测断统计侧）。
+ */
+class UnknownAliasBucketTest {
+
+    private UsageRecorded ev(String gwCode, String alias) {
+        return UsageRecorded.builder()
+                .traceId("01T").path("/v1/chat/completions").appId(1L).apiKeyId(9L).ownerMemberId(7L)
+                .alias(alias).httpStatus(404).gwCode(gwCode)
+                .promptTokens(0).completionTokens(0).totalTokens(0).latencyMs(5).retried(0)
+                .attemptsJson("[]").callMode("sync").cost(BigDecimal.ZERO).createdAt(LocalDateTime.now())
+                .build();
+    }
+
+    private String statAliasOf(UsageRecorded event) {
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        when(statMapper.selectOne(any())).thenReturn(null);
+        MeterCollector collector = new MeterCollector(mock(StructuredLogEmitter.class), statMapper,
+                new GatewayProperties(), new MeterWindow());
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(collector, "flush", List.of(event));
+        ArgumentCaptor<GwUsageStatDayDO> cap = ArgumentCaptor.forClass(GwUsageStatDayDO.class);
+        verify(statMapper).insert(cap.capture());
+        return cap.getValue().getAlias();
+    }
+
+    @Test
+    void modelNotFound_shouldNormalizeToReservedBucket() {
+        assertEquals(UsageStatDay.UNKNOWN_ALIAS, statAliasOf(ev("model_not_found", "zzz-" + System.nanoTime())));
+    }
+
+    @Test
+    void otherFailure_keepsOriginalAlias() {
+        assertEquals("glm-4.1", statAliasOf(ev("quota_exceeded", "glm-4.1")));
+    }
+}
