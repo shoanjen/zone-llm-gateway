@@ -1,5 +1,6 @@
 package com.zone.llmgateway.domain.entity;
 
+import com.zone.llmgateway.domain.valueobject.BudgetRules;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -41,6 +42,26 @@ public class App {
     /** 硬停开关是否开启（预算未设时恒 false）。 */
     public boolean isBudgetHardStop() {
         return budgetHardStop != null && budgetHardStop == 1;
+    }
+
+    /**
+     * 预算状态灯（自然月已用成本对照预算；账期口径=日账成本快照，滞后≤1 分钟）。
+     *
+     * @param usedThisMonth 本月已用成本（元）
+     * @return NONE/NORMAL/WATCH/OVER
+     */
+    public com.zone.llmgateway.domain.valueobject.BudgetState budgetStateOf(java.math.BigDecimal usedThisMonth) {
+        return BudgetRules.stateOf(budgetLimit, budgetAlertPct, usedThisMonth);
+    }
+
+    /**
+     * 硬停判定：已设预算 + 开关开启 + 本月成本越过预算才拦。
+     *
+     * @param usedThisMonth 本月已用成本（元）
+     * @return true=应拒绝新调用
+     */
+    public boolean budgetBlocking(java.math.BigDecimal usedThisMonth) {
+        return BudgetRules.blocking(budgetLimit, budgetHardStop, usedThisMonth);
     }
 
     // ===== 业务规则（自 AppController 提炼） =====
