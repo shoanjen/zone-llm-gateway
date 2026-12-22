@@ -232,4 +232,92 @@ else
   echo "⏭ 门户范围内暂无启用项目，跳过签发→调用（端点可达性已验）"
 fi
 
-echo "✅ E2E 全部通过"
+echo "== 11. 批3a 用量治理四段（预算硬停 403 / 密钥 QPM 429 / 随机别名统计零增殖 / 分摊导出与页面同口径）=="
+MYSQL_Q() { mysql -uroot -prootroot -N -B zone_llm_gateway -e "$1" 2>/dev/null; }
+
+# 11.1 预算硬停：demo-app(id 2) 造一笔日账成本 + 预算 0.01 元开启硬停 → 403 budget_exceeded（确定性不依赖历史成本）
+MYSQL_Q "INSERT INTO gw_usage_stat_day (stat_date, app_id, alias, channel_id, key_id, owner_member_id, request_count, success_count, prompt_tokens, completion_tokens, total_tokens, cost, latency_avg_ms) VALUES (CURDATE(), 2, 'e2e-budget', 0, 0, 0, 1, 1, 0, 0, 0, 5.00, 10)"
+MYSQL_Q "UPDATE gw_app SET budget_limit=0.01, budget_alert_pct=80, budget_hard_stop=1 WHERE id=2"
+sleep 6
+BCODE=$(curl -s -o /tmp/gw-e2e-budget.txt -w '%{http_code}' --max-time 15 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":8}')
+if [ "$BCODE" != "403" ]; then
+  echo "预算硬停应 403，实际 $BCODE"; cat /tmp/gw-e2e-budget.txt
+  MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE alias='e2e-budget'; UPDATE gw_app SET budget_limit=NULL, budget_hard_stop=0 WHERE id=2"
+  exit 1
+fi
+python3 - <<'PYBUDGET'
+import json
+e = json.load(open('/tmp/gw-e2e-budget.txt'))['error']
+assert e['code'] == 'budget_exceeded' and 'monthly budget exceeded' in e['message'], e
+print('预算硬停 403 budget_exceeded ✓（message 点名层级与金额）')
+PYBUDGET
+MYSQL_Q "UPDATE gw_app SET budget_limit=NULL, budget_hard_stop=0 WHERE id=2"
+sleep 6
+RCODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":8}')
+[ "$RCODE" = "200" ] || { echo "关停硬停后应恢复 200，实际 $RCODE"; exit 1; }
+echo "关停恢复 200 ✓"
+
+# 11.2 密钥级 QPM：签发 qpmLimit=1 密钥 → 同分钟第 2 次 429（点名密钥）
+EKEY=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e-limit","qpmLimit":1}' | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['plaintext'])")
+sleep 2
+curl -s -o /dev/null --max-time 30 "$BASE/v1/chat/completions" -H "Authorization: Bearer $EKEY" -H 'Content-Type: application/json' -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":4}'
+K429=$(curl -s -o /tmp/gw-e2e-kqpm.txt -w '%{http_code}' --max-time 15 "$BASE/v1/chat/completions" -H "Authorization: Bearer $EKEY" -H 'Content-Type: application/json' -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":4}')
+[ "$K429" = "429" ] || { echo "密钥 QPM 超限应 429，实际 $K429"; cat /tmp/gw-e2e-kqpm.txt; exit 1; }
+python3 - <<'PYKQPM'
+import json
+e = json.load(open('/tmp/gw-e2e-kqpm.txt'))['error']
+assert e['code'] == 'rate_limit_exceeded' and 'key "e2e-limit"' in e['message'], e
+print('密钥级 QPM 429（message 点名密钥）✓')
+PYKQPM
+
+# 11.3 随机别名零增殖：未知模型连打 30 次 → 该密钥非保留桶别名行不增（_unknown 折叠）
+sleep 12
+KID=$(MYSQL_Q "SELECT id FROM gw_api_key WHERE name='e2e-limit' LIMIT 1")
+BEFORE=$(MYSQL_Q "SELECT COUNT(*) FROM gw_usage_stat_day WHERE key_id=$KID AND alias<>'_unknown'")
+for i in $(seq 1 30); do
+  curl -s -o /dev/null --max-time 8 "$BASE/v1/chat/completions" -H "Authorization: Bearer $EKEY" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"zzz-$RANDOM-$RANDOM\",\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}"
+  sleep 1.5
+done
+sleep 4
+AFTER=$(MYSQL_Q "SELECT COUNT(*) FROM gw_usage_stat_day WHERE key_id=$KID AND alias<>'_unknown'")
+[ "$BEFORE" = "$AFTER" ] || { echo "随机别名后统计明细行增殖 $BEFORE→$AFTER"; exit 1; }
+BUCKET=$(MYSQL_Q "SELECT IFNULL(MAX(request_count),0) FROM gw_usage_stat_day WHERE key_id=$KID AND alias='_unknown'")
+echo "随机别名 30 次：明细行 $BEFORE→$AFTER 零增殖 ✓（_unknown 保留桶累计 $BUCKET）"
+MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE key_id=$KID; DELETE FROM gw_usage_stat_day WHERE alias='e2e-budget'"
+
+# 11.4 分摊导出与页面同口径（签名 GET CSV vs POST 页面视图）
+FROM_D=$(date +%Y-%m-01); TO_D=$(date +%Y-%m-%d)
+signed_admin POST /api/admin/v1/stats/allocation "$TOKEN" "{\"from\":\"$FROM_D\",\"to\":\"$TO_D\",\"groupBy\":\"TEAM\"}" > /tmp/gw-e2e-alloc.json
+CSVSIGN=$(python3 - "$SECRET" "$FROM_D" "$TO_D" <<'PYSIGN'
+import hashlib, time, uuid, sys
+secret, frm, to = sys.argv[1:4]
+p = {"reqId": uuid.uuid4().hex, "timestamp": int(time.time()*1000), "platform": "web",
+     "from": frm, "to": to, "groupBy": "TEAM"}
+c = '&'.join(f'{k}={p[k]}' for k in sorted(p)) + f'&key={secret}'
+print(hashlib.md5(c.encode()).hexdigest())
+PYSIGN
+)
+curl -s --max-time 15 -H "Zone-Auth-Token: $TOKEN" -H "Zone-Access-Token: $CSVSIGN" \
+  "$BASE/api/admin/v1/stats/allocation/export.csv?from=$FROM_D&to=$TO_D&groupBy=TEAM" > /tmp/gw-e2e-alloc.csv
+python3 - <<'PYALLOC'
+import json, csv
+d = json.load(open('/tmp/gw-e2e-alloc.json'))
+assert d['success'], d
+rows = d['data']['rows']; bucket = d['data']['unattributed']; total = d['data']['total']
+csv_rows = list(csv.reader(open('/tmp/gw-e2e-alloc.csv', encoding='utf-8-sig')))
+names = [r[1] for r in csv_rows[1:]]
+expect = [r['targetName'] for r in rows] + ([bucket['targetName']] if bucket else []) + ['合计']
+assert names == expect, (names, expect)
+csv_total = [r for r in csv_rows[1:] if r[1] == '合计'][-1]
+assert abs(float(csv_total[6]) - float(total['cost'])) < 0.01, (csv_total, total)
+rsum = sum(float(r['cost']) for r in rows) + (float(bucket['cost']) if bucket else 0.0)
+assert abs(rsum - float(total['cost'])) < 0.01, '行合计≠总账（SC-002）'
+print('分摊 CSV 与页面行集/金额一致 ✓（行+未归因=合计，容差 0.01）')
+PYALLOC
+
+echo "✅ E2E 全部通过（11 段）"
