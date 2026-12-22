@@ -307,7 +307,7 @@ import json, csv
 d = json.load(open('/tmp/gw-e2e-alloc.json'))
 assert d['success'], d
 rows = d['data']['rows']; bucket = d['data']['unattributed']; total = d['data']['total']
-csv_rows = list(csv.reader(open('/tmp/gw-e2e-alloc.csv', encoding='utf-8-sig')))
+csv_rows = [r for r in csv.reader(open('/tmp/gw-e2e-alloc.csv', encoding='utf-8-sig')) if r]
 names = [r[1] for r in csv_rows[1:]]
 expect = [r['targetName'] for r in rows] + ([bucket['targetName']] if bucket else []) + ['合计']
 assert names == expect, (names, expect)
