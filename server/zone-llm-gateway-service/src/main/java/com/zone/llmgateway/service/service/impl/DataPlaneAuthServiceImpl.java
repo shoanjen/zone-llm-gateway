@@ -61,6 +61,7 @@ public class DataPlaneAuthServiceImpl implements DataPlaneAuthService {
                 .app(credential.app())
                 .apiKeyId(credential.apiKey().getId())
                 .apiKeyRouteId(credential.apiKey().getRouteId())
+                .ownerMemberId(credential.apiKey().getOwnerMemberId())
                 .clientIp(cmd.clientIp())
                 .alias(cmd.alias())
                 .path(cmd.path())

@@ -214,6 +214,35 @@ class DataPlanePipelineServiceTest {
         verify(quotaRepository, never()).record(anyLong(), anyLong());
     }
 
+    // ===== 批 3a 归因快照：事件携带密钥归属成员（移交/停用不改历史） =====
+
+    @Test
+    void recordFailure_shouldCarryOwnerMemberSnapshotFromContext() {
+        App app = new App();
+        app.setId(1L);
+        app.setAppCode("it");
+        app.setStatus(1);
+        PipelineContext c = PipelineContext.builder().traceId("01T").app(app).alias("test-alias")
+                .apiKeyId(9L).ownerMemberId(7L).startTimeMs(System.currentTimeMillis()).build();
+        GatewayException failure = new GatewayException(GatewayErrorCode.RATE_LIMITED, "x");
+        pipeline.recordFailure(new DataPlaneFailureCmd(c, "/v1/chat/completions", "10.0.0.1",
+                "test-alias", failure, false, null, 5));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        assertEquals(7L, cap.getValue().getOwnerMemberId());
+        assertEquals(9L, cap.getValue().getApiKeyId());
+    }
+
+    @Test
+    void recordFailure_authFailure_shouldDefaultOwnerMemberZero() {
+        GatewayException failure = new GatewayException(GatewayErrorCode.INVALID_API_KEY, "no key", "01AUTH2");
+        pipeline.recordFailure(new DataPlaneFailureCmd(null, "/v1/chat/completions", "10.0.0.9",
+                "m", failure, false, null, 0));
+        org.mockito.ArgumentCaptor<UsageRecorded> cap = org.mockito.ArgumentCaptor.forClass(UsageRecorded.class);
+        verify(events).publishEvent(cap.capture());
+        assertEquals(0L, cap.getValue().getOwnerMemberId());
+    }
+
     // ===== 失败访问行：零 token / 零成本 / 不累加配额，逐跳尝试随行 =====
 
     @Test

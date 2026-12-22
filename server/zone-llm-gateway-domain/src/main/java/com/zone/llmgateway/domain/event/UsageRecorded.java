@@ -18,6 +18,8 @@ public class UsageRecorded {
     private String path;
     private Long appId;
     private Long apiKeyId;
+    /** 批 3a 归因：事件时刻密钥归属成员快照（0/空=未归因桶） */
+    private Long ownerMemberId;
     private String clientIp;
     private String alias;
     private Long routeId;

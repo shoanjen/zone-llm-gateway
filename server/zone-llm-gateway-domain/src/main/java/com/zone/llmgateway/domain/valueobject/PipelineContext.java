@@ -18,6 +18,8 @@ public class PipelineContext {
     Long apiKeyId;
     /** API Key 绑定的路由覆盖（NULL=跟随应用默认），认证时带入 */
     Long apiKeyRouteId;
+    /** 批 3a 归因：事件时刻密钥归属成员快照（认证时从密钥实体带入；内部调用为空） */
+    Long ownerMemberId;
     String clientIp;
     /** 对外模型别名 */
     String alias;

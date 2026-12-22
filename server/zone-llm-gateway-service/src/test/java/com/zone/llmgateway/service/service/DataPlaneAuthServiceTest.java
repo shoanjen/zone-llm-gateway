@@ -57,6 +57,16 @@ class DataPlaneAuthServiceTest {
     }
 
     @Test
+    void authenticatedContextCarriesOwnerMemberSnapshot() {
+        String plaintext = ApiKeyManager.generate();
+        CredentialGateway.CredentialView cv = credential(plaintext, 1, null, 1);
+        cv.apiKey().setOwnerMemberId(7L);
+        when(credentialGateway.lookup(any())).thenReturn(Optional.of(cv));
+        PipelineContext ctx = chain.authenticate(new DataPlaneAuthCmd(plaintext, "127.0.0.1", "alias", "/v1/chat/completions"));
+        assertEquals(7L, ctx.getOwnerMemberId());
+    }
+
+    @Test
     void invalidMissingOrDisabled_shouldThrow401WithTrace() {
         String trace = assert401(null);
         assertNotNull(trace);
