@@ -52,7 +52,40 @@ class UnknownAliasBucketTest {
     }
 
     @Test
-    void otherFailure_keepsOriginalAlias() {
+    void governanceRejection_withKnownAlias_keepsOriginalAlias() {
+        // quota_exceeded 是路由/治理拒绝（无渠道），但别名在公开别名集内 → 保留自身行（治理可见性）
+        assertEquals("glm-4.1", statAliasOfWith("quota_exceeded", "glm-4.1", true));
+    }
+
+    @Test
+    void governanceRejection_withUnknownAlias_foldsToBucket() {
+        // FR-016：429/403 治理拒绝同样可被随机别名刷行——别名不在公开集内必须折叠
+        assertEquals(UsageStatDay.UNKNOWN_ALIAS, statAliasOfWith("rate_limit_exceeded", "zzz-random", true));
+    }
+
+    @Test
+    void snapshotUnavailable_foldsOnlyModelNotFound() {
+        // 保守降级：配置快照缺席时治理拒绝行保留原别名（不打误折叠）
         assertEquals("glm-4.1", statAliasOf(ev("quota_exceeded", "glm-4.1")));
+    }
+
+    private String statAliasOfWith(String gwCode, String alias, boolean withConfig) {
+        GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
+        when(statMapper.selectOne(any())).thenReturn(null);
+        MeterCollector collector = new MeterCollector(mock(StructuredLogEmitter.class), statMapper,
+                new GatewayProperties(), new MeterWindow());
+        if (withConfig) {
+            com.zone.llmgateway.domain.repository.GatewayConfigRepository cfg =
+                    mock(com.zone.llmgateway.domain.repository.GatewayConfigRepository.class);
+            when(cfg.snapshot()).thenReturn(new com.zone.llmgateway.domain.valueobject.ConfigSnapshot(
+                    java.util.Map.of(), java.util.Map.of(), java.util.Map.of("glm-4.1", mock(com.zone.llmgateway.domain.valueobject.RouteView.class)),
+                    java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of()));
+            org.springframework.test.util.ReflectionTestUtils.setField(collector, "configRepository", cfg);
+        }
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(collector, "flush",
+                java.util.List.of(ev(gwCode, alias)));
+        ArgumentCaptor<GwUsageStatDayDO> cap = ArgumentCaptor.forClass(GwUsageStatDayDO.class);
+        verify(statMapper).insert(cap.capture());
+        return cap.getValue().getAlias();
     }
 }

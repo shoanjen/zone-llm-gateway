@@ -37,6 +37,9 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
 
     private final GatewayProperties props;
     private final HttpClient http;
+    /** 批 3a US5：公开别名集（与实时 upsert 同规则）；null=保守仅折 model_not_found/空别名 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.zone.llmgateway.domain.repository.GatewayConfigRepository configRepository;
 
     public PlatformAccessQueryImpl(GatewayProperties props) {
         this.props = props;
@@ -56,9 +59,8 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                        round(avg(latencyMs)) AS latencyAvgMs
                 FROM (
                     SELECT JSONExtractInt(attrs, 'appId') AS appId,
-                           -- 批 3a US5/D7 与实时 upsert 同规则：未知别名折叠保留桶（否则重算覆盖打回原形）
-                           if(JSONExtractString(attrs, 'gwCode') = 'model_not_found', '_unknown',
-                              JSONExtractString(attrs, 'alias')) AS alias,
+                           -- 批 3a US5/D7 与实时 upsert 同规则：未知/空别名折叠保留桶（否则重算覆盖打回原形）
+                           %3$s AS alias,
                            JSONExtractInt(attrs, 'appKeyId') AS keyId,
                            JSONExtractInt(attrs, 'channelId') AS channelId,
                            toInt64OrNull(code) < 400 AS ok,
@@ -69,17 +71,48 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                            JSONExtractInt(attrs, 'ttftMs') AS ttftMs,
                            JSONExtractInt(attrs, 'latencyMs') AS latencyMs
                     FROM zlog.common_log
-                    WHERE toDate(time) = '%s' AND appName = '%s' AND path = '/v1/chat/completions'
+                    WHERE toDate(time) = '%1$s' AND appName = '%2$s' AND path = '/v1/chat/completions'
                       AND JSONExtractInt(attrs, 'appId') > 0
                     ORDER BY time ASC
                     LIMIT 1 BY traceId
                 )
                 GROUP BY appId, alias, channelId, keyId
                 FORMAT JSON
-                """.formatted(date, APP_NAME);
+                """.formatted(date, APP_NAME, aliasFoldExpr());
 
         String body = execute(sql);
         return parseRows(body);
+    }
+
+    /** 折叠表达式：model_not_found/空别名恒折；失败行（gwCode 非空非 ok）别名不在公开集内亦折（FR-016）。 */
+    private String aliasFoldExpr() {
+        String base = "JSONExtractString(attrs, 'alias')";
+        String inner = base;
+        java.util.Collection<String> aliases = knownAliases();
+        if (aliases != null) {
+            String in = aliases.stream()
+                    .filter(a -> a != null && a.matches("[A-Za-z0-9._:\\-]{1,64}"))
+                    .map(a -> "'" + a + "'")
+                    .sorted()
+                    .collect(java.util.stream.Collectors.joining(","));
+            String unknownSet = in.isEmpty() ? "1 = 1" : base + " NOT IN (" + in + ")";
+            inner = "if(JSONExtractString(attrs, 'gwCode') NOT IN ('', 'ok') AND " + unknownSet
+                    + ", '_unknown', " + base + ")";
+        }
+        return "if(JSONExtractString(attrs, 'gwCode') = 'model_not_found', '_unknown', "
+                + "if(" + base + " = '', '_unknown', " + inner + "))";
+    }
+
+    private java.util.Collection<String> knownAliases() {
+        if (configRepository == null) {
+            return null;
+        }
+        try {
+            var snap = configRepository.snapshot();
+            return snap == null ? null : java.util.Set.copyOf(snap.routesByAlias().keySet());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private String execute(String sql) {

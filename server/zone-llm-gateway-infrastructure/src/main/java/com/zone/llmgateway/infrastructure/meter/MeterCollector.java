@@ -54,6 +54,10 @@ public class MeterCollector implements MeteringRepository {
     private final GwUsageStatDayMapper statMapper;
     private final GatewayProperties props;
     private final MeterWindow meterWindow;
+    /** 批 3a US5：公开别名集（快照 5s 缓存读）；缺省 null=保守折叠仅 model_not_found */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.zone.llmgateway.domain.repository.GatewayConfigRepository configRepository;
+    private volatile java.util.Collection<String> knownAliases;
     private final LongSupplier clockMillis;
 
     private final BlockingQueue<UsageRecorded> queue = new ArrayBlockingQueue<>(BILLABLE_QUEUE_CAPACITY);
@@ -154,6 +158,7 @@ public class MeterCollector implements MeteringRepository {
     }
 
     private void flush(List<UsageRecorded> events) {
+        refreshKnownAliases();
         for (UsageRecorded ev : events) {
             emitter.emitAccess(ev);
             upsertStat(ev);
@@ -164,6 +169,7 @@ public class MeterCollector implements MeteringRepository {
      * 失败访问行：受每秒上限约束；发射访问行，有应用的才累加统计。
      */
     private void flushFailures(List<UsageRecorded> events) {
+        refreshKnownAliases();
         for (UsageRecorded ev : events) {
             if (!tryAcquireFailurePermit()) {
                 suppressedFailureCount.incrementAndGet();
@@ -177,6 +183,21 @@ public class MeterCollector implements MeteringRepository {
     /**
      * 失败行每秒许可：固定窗口，不跨秒累积；只在计量线程调用。
      */
+    /** 每微批刷一次公开别名集（配置快照缓存，异常保留旧值）。 */
+    private void refreshKnownAliases() {
+        if (configRepository == null) {
+            return;
+        }
+        try {
+            var snap = configRepository.snapshot();
+            if (snap != null) {
+                knownAliases = java.util.Set.copyOf(snap.routesByAlias().keySet());
+            }
+        } catch (Exception ignore) {
+            // 观测失败保留旧集
+        }
+    }
+
     private boolean tryAcquireFailurePermit() {
         long sec = clockMillis.getAsLong() / 1000;
         if (sec != permitWindowSec) {
@@ -202,7 +223,7 @@ public class MeterCollector implements MeteringRepository {
         // 批 3a 归因（D1）：无密钥/无归属事件归一未归因桶 0；查重键面含 key_id（同应用同别名不同密钥不互并）
         long keyId = ev.getApiKeyId() == null ? UsageStatDay.UNATTRIBUTED : ev.getApiKeyId();
         // 批 3a US5/D7：未知模型别名归一保留桶（访问行保留原别名，仅统计侧折叠）
-        String statAlias = "model_not_found".equals(ev.getGwCode()) ? UsageStatDay.UNKNOWN_ALIAS : ev.getAlias();
+        String statAlias = UsageStatDay.foldAlias(ev.getGwCode(), ev.getAlias(), knownAliases);
         long ownerMemberId = ev.getOwnerMemberId() == null ? UsageStatDay.UNATTRIBUTED : ev.getOwnerMemberId();
         LocalDate today = LocalDate.now();
         BigDecimal cost = ev.getCost() == null ? BigDecimal.ZERO : ev.getCost();
