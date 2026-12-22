@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.service.request.AllocationReq;
 import com.zone.llmgateway.service.request.KeyStatsPageReq;
 import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.llmgateway.service.request.RangeReq;
@@ -93,6 +94,26 @@ public class StatsController {
     @PostMapping("/stats/by-key")
     public ZoneResult<PageRes<KeyUsageRowRes>> byKey(@Valid @RequestBody KeyStatsPageReq req) {
         return ZoneResult.ok(statsService.byKey(req));
+    }
+
+    /** 成本分摊：团队/项目/成员维度分摊行 + 未归因桶 + 合计（角色可见性在服务层裁决）。 */
+    @Operation(summary = "成本分摊：维度行+未归因+合计（批 3a）")
+    @PostMapping("/stats/allocation")
+    public ZoneResult<AllocationRes> allocation(@Valid @RequestBody AllocationReq req) {
+        return ZoneResult.ok(statsService.allocation(req));
+    }
+
+    /**
+     * 分摊 CSV 导出（GET 白名单 +1）：行集/金额与页面一致（批 3a US2 场景 2）；from/to/groupBy POJO 绑定。
+     */
+    @Operation(summary = "分摊 CSV 导出（GET 白名单）：与页面同口径")
+    @GetMapping("/stats/allocation/export.csv")
+    public ResponseEntity<byte[]> exportAllocation(@ParameterObject AllocationReq allocationReq) {
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+        headers.set("Content-Disposition", "attachment; filename=allocation.csv");
+        return new ResponseEntity<>(statsService.exportAllocationCsv(allocationReq).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                headers, org.springframework.http.HttpStatus.OK);
     }
 
     /** 成本核算：按渠道×日期明细的成本分组（单价取事件时刻快照）。 */

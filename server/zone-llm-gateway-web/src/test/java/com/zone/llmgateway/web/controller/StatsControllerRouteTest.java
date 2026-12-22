@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +42,33 @@ class StatsControllerRouteTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("200"))
                 .andExpect(jsonPath("$.data[0].key").value("数据组"));
+    }
+
+    @Test
+    void allocation_postBindsGroupBy() throws Exception {
+        when(statsService.allocation(any())).thenReturn(new com.zone.llmgateway.service.response.AllocationRes(
+                List.of(), null,
+                new com.zone.llmgateway.service.response.AllocationRowRes(null, "合计", null, 0, 0, 0, BigDecimal.ZERO, BigDecimal.ONE)));
+        mvc.perform(post("/api/admin/stats/allocation").contentType("application/json").content("{\"groupBy\":\"TEAM\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total.targetName").value("合计"));
+        ArgumentCaptor<com.zone.llmgateway.service.request.AllocationReq> cap =
+                ArgumentCaptor.forClass(com.zone.llmgateway.service.request.AllocationReq.class);
+        verify(statsService).allocation(cap.capture());
+        assertEquals("TEAM", cap.getValue().getGroupBy());
+    }
+
+    @Test
+    void allocationCsv_getBindsQueryParams() throws Exception {
+        when(statsService.exportAllocationCsv(any())).thenReturn("a,b\n");
+        mvc.perform(get("/api/admin/stats/allocation/export.csv")
+                        .param("groupBy", "MEMBER").param("from", "2026-12-01").param("to", "2026-12-22"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<com.zone.llmgateway.service.request.AllocationReq> cap =
+                ArgumentCaptor.forClass(com.zone.llmgateway.service.request.AllocationReq.class);
+        verify(statsService).exportAllocationCsv(cap.capture());
+        assertEquals("MEMBER", cap.getValue().getGroupBy());
+        assertEquals("2026-12-01", cap.getValue().getFrom());
     }
 
     @Test
