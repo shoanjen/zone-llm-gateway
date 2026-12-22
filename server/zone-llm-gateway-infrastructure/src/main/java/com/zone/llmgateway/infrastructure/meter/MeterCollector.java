@@ -1,6 +1,7 @@
 package com.zone.llmgateway.infrastructure.meter;
 
 import com.zone.llmgateway.common.config.GatewayProperties;
+import com.zone.llmgateway.domain.entity.UsageStatDay;
 import com.zone.llmgateway.domain.event.UsageRecorded;
 import com.zone.llmgateway.domain.repository.MeteringRepository;
 import com.zone.llmgateway.domain.service.MeterWindow;
@@ -198,19 +199,25 @@ public class MeterCollector implements MeteringRepository {
             return;
         }
         long channelId = ev.getChannelId() == null ? NO_CHANNEL_ID : ev.getChannelId();
+        // 批 3a 归因（D1）：无密钥/无归属事件归一未归因桶 0；查重键面含 key_id（同应用同别名不同密钥不互并）
+        long keyId = ev.getApiKeyId() == null ? UsageStatDay.UNATTRIBUTED : ev.getApiKeyId();
+        long ownerMemberId = ev.getOwnerMemberId() == null ? UsageStatDay.UNATTRIBUTED : ev.getOwnerMemberId();
         LocalDate today = LocalDate.now();
         BigDecimal cost = ev.getCost() == null ? BigDecimal.ZERO : ev.getCost();
         GwUsageStatDayDO existing = statMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GwUsageStatDayDO>()
                 .eq(GwUsageStatDayDO::getStatDate, today)
                 .eq(GwUsageStatDayDO::getAppId, ev.getAppId())
                 .eq(GwUsageStatDayDO::getAlias, ev.getAlias())
-                .eq(GwUsageStatDayDO::getChannelId, channelId));
+                .eq(GwUsageStatDayDO::getChannelId, channelId)
+                .eq(GwUsageStatDayDO::getKeyId, keyId));
         if (existing == null) {
             GwUsageStatDayDO row = new GwUsageStatDayDO();
             row.setStatDate(today);
             row.setAppId(ev.getAppId());
             row.setAlias(ev.getAlias());
             row.setChannelId(channelId);
+            row.setKeyId(keyId);
+            row.setOwnerMemberId(ownerMemberId);
             row.setRequestCount(1);
             row.setSuccessCount(ev.getHttpStatus() < 400 ? 1 : 0);
             row.setPromptTokens((long) ev.getPromptTokens());
@@ -222,19 +229,20 @@ public class MeterCollector implements MeteringRepository {
             try {
                 statMapper.insert(row);
             } catch (Exception dup) {
-                updateExisting(ev, cost, channelId); // 并发首插唯一键冲突 → 转更新
+                updateExisting(ev, cost, channelId, keyId); // 并发首插唯一键冲突 → 转更新
             }
         } else {
             updateExistingRow(existing, ev, cost);
         }
     }
 
-    private void updateExisting(UsageRecorded ev, BigDecimal cost, long channelId) {
+    private void updateExisting(UsageRecorded ev, BigDecimal cost, long channelId, long keyId) {
         GwUsageStatDayDO existing = statMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GwUsageStatDayDO>()
                 .eq(GwUsageStatDayDO::getStatDate, LocalDate.now())
                 .eq(GwUsageStatDayDO::getAppId, ev.getAppId())
                 .eq(GwUsageStatDayDO::getAlias, ev.getAlias())
-                .eq(GwUsageStatDayDO::getChannelId, channelId));
+                .eq(GwUsageStatDayDO::getChannelId, channelId)
+                .eq(GwUsageStatDayDO::getKeyId, keyId));
         if (existing != null) {
             updateExistingRow(existing, ev, cost);
         }
