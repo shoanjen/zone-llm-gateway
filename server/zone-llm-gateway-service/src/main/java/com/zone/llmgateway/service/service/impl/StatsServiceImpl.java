@@ -1,10 +1,21 @@
 package com.zone.llmgateway.service.service.impl;
 
+import com.zone.llmgateway.common.util.ApiKeyManager;
+import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.entity.App;
+import com.zone.llmgateway.domain.entity.Member;
+import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.UsageStatDay;
+import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.AppRepository;
+import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.QuotaUsageRepository;
+import com.zone.llmgateway.domain.repository.TeamRepository;
 import com.zone.llmgateway.domain.repository.UsageStatRepository;
+import com.zone.llmgateway.domain.valueobject.ActorContext;
+import com.zone.llmgateway.service.manager.ActorContextHolder;
+import com.zone.llmgateway.service.request.KeyStatsPageReq;
+import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.llmgateway.domain.GatewayException;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -21,8 +32,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -32,9 +45,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StatsServiceImpl implements StatsService {
 
+    /** 未归因桶在团队维度视图的标签（行内 appId 缺失防御时出现；正常日账 appId 恒有值） */
+    public static final String UNATTRIBUTED_LABEL = "未归因";
+
     private final UsageStatRepository usageStatRepository;
     private final QuotaUsageRepository quotaUsageRepository;
     private final AppRepository appRepository;
+    private final TeamRepository teamRepository;
+    private final MemberRepository memberRepository;
+    private final ApiKeyRepository apiKeyRepository;
 
     private static LocalDateTime rangeStart(String from) {
         return (from == null ? LocalDate.now().minusDays(6) : parseDate(from, "from")).atStartOfDay();
@@ -214,6 +233,180 @@ public class StatsServiceImpl implements StatsService {
         } catch (Exception e) {
             throw new ZoneBusinessException(BusinessError.PARAM_INVALID, field + " 须为 yyyy-MM-dd: " + value);
         }
+    }
+
+    /**
+     * 按团队分组统计（批 3a US1）。
+     */
+    public List<GroupRowRes> byTeam(RangeReq req) {
+        return guard("byTeam", () -> doByTeam(req));
+    }
+
+    private List<GroupRowRes> doByTeam(RangeReq req) {
+        LocalDate[] range = rangeDates(req.getFrom(), req.getTo());
+        List<UsageStatDay> rows = scopedRows(range[0], range[1]);
+        Map<Long, Long> appTeam = new HashMap<>();
+        for (App a : appRepository.findAll()) {
+            appTeam.put(a.getId(), a.getTeamId());
+        }
+        Map<Long, String> teamNames = new HashMap<>();
+        for (Team t : teamRepository.findAll()) {
+            teamNames.put(t.getId(), t.getName());
+        }
+        Map<Object, List<UsageStatDay>> grouped = rows.stream()
+                .collect(Collectors.groupingBy(r -> appTeam.getOrDefault(r.getAppId(), null)));
+        List<GroupRowRes> out = new ArrayList<>();
+        for (var e : grouped.entrySet()) {
+            Object key = e.getKey() == null ? UNATTRIBUTED_LABEL : teamNames.getOrDefault((Long) e.getKey(), "未知团队");
+            out.add(sumRow(key, e.getValue()));
+        }
+        out.sort((a, b) -> b.cost().compareTo(a.cost()));
+        return out;
+    }
+
+    /**
+     * 按成员分组统计（批 3a US1）：owner 快照聚合；未归因（0）不出行。
+     */
+    public List<MemberUsageRowRes> byMember(MemberStatsReq req) {
+        return guard("byMember", () -> doByMember(req));
+    }
+
+    private List<MemberUsageRowRes> doByMember(MemberStatsReq req) {
+        LocalDate[] range = rangeDates(req.getFrom(), req.getTo());
+        Map<Long, Long> appTeam = new HashMap<>();
+        for (App a : appRepository.findAll()) {
+            appTeam.put(a.getId(), a.getTeamId());
+        }
+        List<UsageStatDay> rows = scopedRows(range[0], range[1]).stream()
+                .filter(r -> r.getOwnerMemberId() != null && r.getOwnerMemberId() > 0)
+                .filter(r -> req.getTeamId() == null || req.getTeamId().equals(appTeam.get(r.getAppId())))
+                .toList();
+        Map<Long, List<UsageStatDay>> grouped = rows.stream()
+                .collect(Collectors.groupingBy(UsageStatDay::getOwnerMemberId));
+        Map<Long, String> names = memberRepository.findByIds(new ArrayList<>(grouped.keySet())).stream()
+                .collect(Collectors.toMap(Member::getId, Member::getName, (a, b) -> a));
+        BigDecimal total = rows.stream().map(r -> r.getCost() == null ? BigDecimal.ZERO : r.getCost())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<MemberUsageRowRes> out = new ArrayList<>();
+        for (var e : grouped.entrySet()) {
+            GroupRowRes g = sumRow(e.getKey(), e.getValue());
+            out.add(new MemberUsageRowRes(e.getKey(),
+                    names.getOrDefault(e.getKey(), "成员#" + e.getKey()),
+                    g.requests(), g.success(), g.tokens(), g.cost(),
+                    ratio(g.cost(), total)));
+        }
+        out.sort((a, b) -> b.cost().compareTo(a.cost()));
+        return out;
+    }
+
+    /**
+     * 按密钥明细分页（批 3a US1/US4）。
+     */
+    public PageRes<KeyUsageRowRes> byKey(KeyStatsPageReq req) {
+        return guard("byKey", () -> doByKey(req));
+    }
+
+    private PageRes<KeyUsageRowRes> doByKey(KeyStatsPageReq req) {
+        LocalDate[] range = rangeDates(req.getFrom(), req.getTo());
+        Map<Long, String> appNames = new HashMap<>();
+        for (App a : appRepository.findAll()) {
+            appNames.put(a.getId(), a.getName());
+        }
+        List<UsageStatDay> rows = scopedRows(range[0], range[1]).stream()
+                .filter(r -> r.getKeyId() != null && r.getKeyId() > 0)
+                .filter(r -> req.getAppId() == null || req.getAppId().equals(r.getAppId()))
+                .filter(r -> req.getMemberId() == null || req.getMemberId().equals(r.getOwnerMemberId()))
+                .toList();
+        Map<Long, List<UsageStatDay>> grouped = rows.stream()
+                .collect(Collectors.groupingBy(UsageStatDay::getKeyId));
+        List<Long> ordered = grouped.keySet().stream()
+                .sorted((a, b) -> sumCost(grouped.get(b)).compareTo(sumCost(grouped.get(a))))
+                .toList();
+        long page = Math.max(req.getPage(), 1);
+        long size = Math.min(Math.max(req.getSize(), 1), 200);
+        List<Long> window = ordered.stream().skip((page - 1) * size).limit(size).toList();
+        Map<Long, ApiKey> keyEntities = apiKeyRepository.findByIds(window).stream()
+                .collect(Collectors.toMap(ApiKey::getId, k -> k, (a, b) -> a));
+        Map<Long, String> memberNames = memberRepository.findByIds(window.stream()
+                        .map(id -> firstOwner(grouped.get(id)))
+                        .filter(java.util.Objects::nonNull).distinct().toList()).stream()
+                .collect(Collectors.toMap(Member::getId, Member::getName, (a, b) -> a));
+        List<KeyUsageRowRes> records = new ArrayList<>();
+        for (Long keyId : window) {
+            List<UsageStatDay> g = grouped.get(keyId);
+            GroupRowRes agg = sumRow(keyId, g);
+            ApiKey k = keyEntities.get(keyId);
+            Long owner = firstOwner(g);
+            long todayTokens = g.stream()
+                    .filter(r -> LocalDate.now().equals(r.getStatDate()))
+                    .mapToLong(r -> r.getTotalTokens() == null ? 0 : r.getTotalTokens()).sum();
+            records.add(new KeyUsageRowRes(keyId,
+                    k == null ? "已删除密钥 #" + keyId : k.getName(),
+                    k == null || k.getKeyPrefix() == null || k.getKeyPrefix().length() < 13 ? null
+                            : ApiKeyManager.displayOf(k.getKeyPrefix()),
+                    owner, owner == null ? null : memberNames.get(owner),
+                    g.get(0).getAppId(), appNames.get(g.get(0).getAppId()),
+                    agg.requests(), agg.success(), agg.tokens(), agg.cost(),
+                    k == null ? null : k.getQpmLimit(),
+                    k == null ? null : k.getConcurrencyLimit(),
+                    k == null ? null : k.getDailyTokenQuota(),
+                    todayTokens,
+                    k == null ? null : k.getStatus()));
+        }
+        return new PageRes<>(records, ordered.size());
+    }
+
+    /** 区间日期解析（缺省近 7 天，与既有趋势口径一致）。 */
+    private LocalDate[] rangeDates(String from, String to) {
+        return new LocalDate[]{
+                (from == null ? LocalDate.now().minusDays(6) : parseDate(from, "from")),
+                (to == null ? LocalDate.now() : parseDate(to, "to"))};
+    }
+
+    /** RBAC 范围过滤行集：平台管理员/只读全量；团队管理员限管辖团队应用；无 actor（系统路径）全量。 */
+    private List<UsageStatDay> scopedRows(LocalDate start, LocalDate end) {
+        List<UsageStatDay> rows = usageStatRepository.listByDateRange(start, end);
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || actor.isPlatformAdmin()
+                || ActorContext.MemberRoles.READ_ONLY.equals(actor.globalRole())) {
+            return rows;
+        }
+        Set<Long> teamIds = new HashSet<>(actor.managedTeamIds() == null ? List.of() : actor.managedTeamIds());
+        Set<Long> visibleApps = appRepository.findAll().stream()
+                .filter(a -> a.getTeamId() != null && teamIds.contains(a.getTeamId()))
+                .map(App::getId).collect(Collectors.toSet());
+        return rows.stream().filter(r -> visibleApps.contains(r.getAppId())).toList();
+    }
+
+    /** 分组行汇总（与 groupStats 同字段口径）。 */
+    private GroupRowRes sumRow(Object key, List<UsageStatDay> g) {
+        return new GroupRowRes(key,
+                g.stream().mapToInt(r -> nvl(r.getRequestCount())).sum(),
+                g.stream().mapToInt(r -> nvl(r.getSuccessCount())).sum(),
+                g.stream().mapToLong(r -> nvlL(r.getPromptTokens())).sum(),
+                g.stream().mapToLong(r -> nvlL(r.getCompletionTokens())).sum(),
+                g.stream().mapToLong(r -> nvlL(r.getTotalTokens())).sum(),
+                g.stream().map(r -> r.getCost() == null ? BigDecimal.ZERO : r.getCost())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                g.stream().filter(r -> r.getLatencyAvgMs() != null)
+                        .mapToInt(UsageStatDay::getLatencyAvgMs).average().orElse(0));
+    }
+
+    private static BigDecimal sumCost(List<UsageStatDay> g) {
+        return g.stream().map(r -> r.getCost() == null ? BigDecimal.ZERO : r.getCost())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static Long firstOwner(List<UsageStatDay> g) {
+        return g.stream().map(UsageStatDay::getOwnerMemberId)
+                .filter(o -> o != null && o > 0).findFirst().orElse(null);
+    }
+
+    private static BigDecimal ratio(BigDecimal part, BigDecimal total) {
+        if (total == null || total.compareTo(BigDecimal.ZERO) <= 0 || part == null) {
+            return BigDecimal.ZERO;
+        }
+        return part.divide(total, 4, java.math.RoundingMode.HALF_UP);
     }
 
     /** 未预期异常兜底：定码异常透传，其余留痕重抛（全局 advice SYS-9999 兜底；禁吞破坏状态一致性）。 */

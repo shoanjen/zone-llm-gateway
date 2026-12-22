@@ -1,5 +1,7 @@
 package com.zone.llmgateway.service.service;
 
+import com.zone.llmgateway.service.request.KeyStatsPageReq;
+import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.llmgateway.service.request.RangeReq;
 import com.zone.llmgateway.service.request.TrendReq;
 import com.zone.llmgateway.service.response.*;
@@ -60,6 +62,36 @@ public interface StatsService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
      */
     List<GroupRowRes> byChannel(RangeReq req);
+
+    /**
+     * 按团队分组统计（批 3a US1）：日账行按 应用→团队 现归属聚合；
+     * 平台管理员/只读全量，团队管理员限管辖团队（D9）。
+     *
+     * @param req 统计区间
+     * @return 团队分组行（key=团队名，成本降序）
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
+     */
+    List<GroupRowRes> byTeam(RangeReq req);
+
+    /**
+     * 按成员分组统计（批 3a US1）：以事件时刻归属成员快照聚合（移交不改历史）；
+     * 未归因（快照 0）不出行（并入分摊合计口径）。
+     *
+     * @param req 区间 + 可选团队过滤
+     * @return 成员用量行（成本降序，含占比）
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
+     */
+    List<MemberUsageRowRes> byMember(MemberStatsReq req);
+
+    /**
+     * 按密钥明细统计（批 3a US1/US4）：服务端分页、成本降序；
+     * 携带三限额与今日 tokens（日账口径）；已删除密钥按归属快照回退「已删除密钥 #id」。
+     *
+     * @param req 区间 + 可选成员/应用过滤 + 分页
+     * @return 密钥明细分页
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
+     */
+    PageRes<KeyUsageRowRes> byKey(KeyStatsPageReq req);
 
     /**
      * 成本核算：按渠道×日期的成本分组（单价取计量事件时刻快照，调价不追溯）。

@@ -4,7 +4,10 @@ import com.zone.llmgateway.service.service.impl.CodeGenServiceImpl;
 import com.zone.llmgateway.service.service.impl.StatsServiceImpl;
 import com.zone.llmgateway.service.request.CodeSamplesQuery;
 import com.zone.llmgateway.service.request.RangeReq;
+import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.AppRepository;
+import com.zone.llmgateway.domain.repository.MemberRepository;
+import com.zone.llmgateway.domain.repository.TeamRepository;
 import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.QuotaUsageRepository;
 import com.zone.llmgateway.domain.repository.UsageStatRepository;
@@ -41,7 +44,7 @@ class ParseBoundaryAndGuardTest {
     @Test
     void stats_fromNotISODate_shouldBeBIZ4001() {
         StatsServiceImpl svc = new StatsServiceImpl(mock(UsageStatRepository.class),
-                mock(QuotaUsageRepository.class), appRepository);
+                mock(QuotaUsageRepository.class), appRepository, mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class));
         RangeReq req = new RangeReq();
         req.setFrom("2026/11/01");
         ZoneBusinessException ex = assertThrows(ZoneBusinessException.class, () -> svc.byApp(req));
@@ -54,7 +57,7 @@ class ParseBoundaryAndGuardTest {
         // 未预期异常经 guard 留痕重抛：类型与消息不变（advice 仍按原异常 SYS-9999 兜底）
         when(appRepository.findAll()).thenThrow(new IllegalStateException("db down"));
         StatsServiceImpl svc = new StatsServiceImpl(mock(UsageStatRepository.class),
-                mock(QuotaUsageRepository.class), appRepository);
+                mock(QuotaUsageRepository.class), appRepository, mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class));
         RangeReq req = new RangeReq();
         req.setFrom("2026-11-01");
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> svc.byApp(req));
@@ -67,7 +70,7 @@ class ParseBoundaryAndGuardTest {
         when(usageStatRepository.listByDateRange(any(), any())).thenReturn(java.util.List.of());
         when(appRepository.findAll()).thenReturn(java.util.List.of());
         StatsServiceImpl svc = new StatsServiceImpl(usageStatRepository,
-                mock(QuotaUsageRepository.class), appRepository);
+                mock(QuotaUsageRepository.class), appRepository, mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class));
         RangeReq req = new RangeReq();
         req.setFrom("2026-11-01");
         req.setTo("2026-11-28");
