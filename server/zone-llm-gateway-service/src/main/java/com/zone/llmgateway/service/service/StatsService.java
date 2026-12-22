@@ -1,5 +1,6 @@
 package com.zone.llmgateway.service.service;
 
+import com.zone.llmgateway.service.request.AllocationReq;
 import com.zone.llmgateway.service.request.KeyStatsPageReq;
 import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.llmgateway.service.request.RangeReq;
@@ -92,6 +93,26 @@ public interface StatsService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
      */
     PageRes<KeyUsageRowRes> byKey(KeyStatsPageReq req);
+
+    /**
+     * 成本分摊视图（批 3a US2 FR-004）：按 TEAM/APP/MEMBER 维度聚合，
+     * 未归因桶=归属成员快照缺失行（仅平台管理员/只读出明细行，团队管理员并入合计，D9）；
+     * 合计=行+未归因，行合计与平台总账在四舍五入容差内一致（SC-002）。
+     *
+     * @param req 区间 + 分组维度
+     * @return 分摊行、未归因桶（可空）与合计
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
+     */
+    AllocationRes allocation(AllocationReq req);
+
+    /**
+     * 分摊 CSV 导出（批 3a US2）：行集/金额与页面完全一致，含未归因（按角色）与合计行。
+     *
+     * @param req 区间 + 分组维度（POJO 绑定自查询串）
+     * @return CSV 文本（BOM 前缀）
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 日期格式非法（PARAM_INVALID/BIZ-4001）
+     */
+    String exportAllocationCsv(AllocationReq req);
 
     /**
      * 成本核算：按渠道×日期的成本分组（单价取计量事件时刻快照，调价不追溯）。

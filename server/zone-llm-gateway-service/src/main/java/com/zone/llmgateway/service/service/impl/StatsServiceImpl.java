@@ -14,6 +14,7 @@ import com.zone.llmgateway.domain.repository.TeamRepository;
 import com.zone.llmgateway.domain.repository.UsageStatRepository;
 import com.zone.llmgateway.domain.valueobject.ActorContext;
 import com.zone.llmgateway.service.manager.ActorContextHolder;
+import com.zone.llmgateway.service.request.AllocationReq;
 import com.zone.llmgateway.service.request.KeyStatsPageReq;
 import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.middleware.common.error.BusinessError;
@@ -233,6 +234,129 @@ public class StatsServiceImpl implements StatsService {
         } catch (Exception e) {
             throw new ZoneBusinessException(BusinessError.PARAM_INVALID, field + " 须为 yyyy-MM-dd: " + value);
         }
+    }
+
+    /**
+     * 成本分摊视图（批 3a US2）。
+     */
+    public AllocationRes allocation(AllocationReq req) {
+        return guard("allocation", () -> doAllocation(req));
+    }
+
+    private AllocationRes doAllocation(AllocationReq req) {
+        LocalDate[] range = rangeDates(req.getFrom(), req.getTo());
+        List<UsageStatDay> rows = scopedRows(range[0], range[1]);
+        boolean bucketVisible = platformView();
+        List<UsageStatDay> attributed = rows.stream()
+                .filter(r -> r.getOwnerMemberId() != null && r.getOwnerMemberId() > 0).toList();
+        List<UsageStatDay> unattr = rows.stream()
+                .filter(r -> r.getOwnerMemberId() == null || r.getOwnerMemberId() <= 0).toList();
+        BigDecimal total = rows.stream().map(StatsServiceImpl::rowCost).reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<AllocationRowRes> out = new ArrayList<>(groupedRows(req.getGroupBy(), attributed, total));
+        out.sort((a, b) -> b.cost().compareTo(a.cost()));
+        AllocationRowRes bucket = bucketVisible && !unattr.isEmpty()
+                ? new AllocationRowRes(null, UNATTRIBUTED_LABEL, null,
+                        countOf(unattr), successOf(unattr), tokensOf(unattr), sumCostOf(unattr), ratio(sumCostOf(unattr), total))
+                : null;
+        AllocationRowRes totalRow = new AllocationRowRes(null, "合计", null,
+                countOf(rows), successOf(rows), tokensOf(rows), total,
+                total.compareTo(BigDecimal.ZERO) > 0 ? BigDecimal.ONE : BigDecimal.ZERO);
+        return new AllocationRes(out, bucket, totalRow);
+    }
+
+    /**
+     * 分摊 CSV 导出（批 3a US2）：行集与页面完全一致（US2 场景 2）。
+     */
+    public String exportAllocationCsv(AllocationReq req) {
+        return guard("exportAllocationCsv", () -> doExportAllocationCsv(req));
+    }
+
+    private String doExportAllocationCsv(AllocationReq req) {
+        AllocationRes view = doAllocation(req);
+        StringBuilder csv = new StringBuilder();
+        csv.append('\ufeff');
+        csv.append("target_id,target_name,parent_name,requests,success,total_tokens,cost,ratio\n");
+        java.util.function.Consumer<AllocationRowRes> line = r -> csv.append(String.format("%s,%s,%s,%s,%s,%s,%s,%s\n",
+                r.targetId() == null ? "" : r.targetId(), r.targetName(),
+                r.parentName() == null ? "" : r.parentName(),
+                r.requestCount(), r.successCount(), r.totalTokens(),
+                r.cost().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), r.ratio()));
+        view.rows().forEach(line);
+        if (view.unattributed() != null) {
+            line.accept(view.unattributed());
+        }
+        line.accept(view.total());
+        return csv.toString();
+    }
+
+    /** 按分组维度聚合归属行（TEAM=应用现属团队 / APP=项目 / MEMBER=归属快照）。 */
+    private List<AllocationRowRes> groupedRows(String groupBy, List<UsageStatDay> rows, BigDecimal total) {
+        Map<Long, Long> appTeam = new HashMap<>();
+        Map<Long, App> appById = new HashMap<>();
+        for (App a : appRepository.findAll()) {
+            appTeam.put(a.getId(), a.getTeamId());
+            appById.put(a.getId(), a);
+        }
+        Map<Long, String> teamNames = new HashMap<>();
+        for (Team t : teamRepository.findAll()) {
+            teamNames.put(t.getId(), t.getName());
+        }
+        Map<Long, String> memberNames = new HashMap<>();
+        List<Long> ownerIds = rows.stream().map(UsageStatDay::getOwnerMemberId).distinct().toList();
+        for (Member m : memberRepository.findByIds(ownerIds)) {
+            memberNames.put(m.getId(), m.getName());
+        }
+        Map<Object, List<UsageStatDay>> grouped = switch (groupBy) {
+            case "APP" -> rows.stream().collect(Collectors.groupingBy(UsageStatDay::getAppId));
+            case "MEMBER" -> rows.stream().collect(Collectors.groupingBy(UsageStatDay::getOwnerMemberId));
+            default -> rows.stream().collect(Collectors.groupingBy(r -> appTeam.getOrDefault(r.getAppId(), 0L)));
+        };
+        List<AllocationRowRes> out = new ArrayList<>();
+        for (var e : grouped.entrySet()) {
+            Long id = ((Number) e.getKey()).longValue();
+            String name;
+            String parent = null;
+            switch (groupBy) {
+                case "APP" -> {
+                    App a = appById.get(id);
+                    name = a == null ? "已删除项目 #" + id : a.getName();
+                    parent = a == null || a.getTeamId() == null ? null : teamNames.get(a.getTeamId());
+                }
+                case "MEMBER" -> name = memberNames.getOrDefault(id, "成员#" + id);
+                default -> name = id == 0L ? "未分团队" : teamNames.getOrDefault(id, "未知团队 #" + id);
+            }
+            List<UsageStatDay> g = e.getValue();
+            out.add(new AllocationRowRes("TEAM".equals(groupBy) || "APP".equals(groupBy) ? id : id,
+                    name, parent, countOf(g), successOf(g), tokensOf(g), sumCostOf(g), ratio(sumCostOf(g), total)));
+        }
+        return out;
+    }
+
+    /** 平台视角（未归因明细行可见）：无 actor（系统路径）/平台管理员/只读。 */
+    private boolean platformView() {
+        ActorContext actor = ActorContextHolder.current();
+        return actor == null || actor.isPlatformAdmin()
+                || ActorContext.MemberRoles.READ_ONLY.equals(actor.globalRole());
+    }
+
+    private static BigDecimal rowCost(UsageStatDay r) {
+        return r.getCost() == null ? BigDecimal.ZERO : r.getCost();
+    }
+
+    private static long countOf(List<UsageStatDay> g) {
+        return g.stream().mapToLong(r -> nvl(r.getRequestCount())).sum();
+    }
+
+    private static long successOf(List<UsageStatDay> g) {
+        return g.stream().mapToLong(r -> nvl(r.getSuccessCount())).sum();
+    }
+
+    private static long tokensOf(List<UsageStatDay> g) {
+        return g.stream().mapToLong(r -> nvlL(r.getTotalTokens())).sum();
+    }
+
+    private static BigDecimal sumCostOf(List<UsageStatDay> g) {
+        return g.stream().map(StatsServiceImpl::rowCost).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**
