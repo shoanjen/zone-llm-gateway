@@ -7,6 +7,8 @@ import com.zone.llmgateway.domain.GatewayErrorCode;
 import com.zone.llmgateway.domain.GatewayException;
 import com.zone.llmgateway.domain.entity.App;
 import com.zone.llmgateway.domain.entity.Model;
+import com.zone.llmgateway.domain.gateway.BudgetGuard;
+import com.zone.llmgateway.domain.valueobject.BudgetDecision;
 import com.zone.llmgateway.domain.event.UsageRecorded;
 import com.zone.llmgateway.domain.repository.GatewayConfigRepository;
 import com.zone.llmgateway.domain.repository.QuotaUsageRepository;
@@ -55,6 +57,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
     private final ApplicationEventPublisher events;
     private final MeterWindow meterWindow;
     private final GatewayProperties props;
+    private final BudgetGuard budgetGuard;
 
     /**
      * 治理前置（QPM/并发/配额预检），Playground 与数据面一致；返回 null=通过，异常=治理拒绝。
@@ -80,10 +83,26 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
         }
         try {
             precheckQuota(app);
+            precheckBudget(app);
         } catch (GatewayException e) {
             concurrencyLimiter.release(LimitSubject.app(app.getId()));
             throw e;
         }
+    }
+
+    /** 批 3a D5：预算硬停（项目层→团队层由 BudgetGuard 判定，未设预算热路径零新增查询）。 */
+    private void precheckBudget(App app) {
+        BudgetDecision decision = budgetGuard.blockingFor(app);
+        if (decision == null) {
+            return;
+        }
+        String used = decision.used().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+        String limit = decision.limit().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+        String message = BudgetDecision.LAYER_APP.equals(decision.layer())
+                ? String.format("app \"%s\" monthly budget exceeded: ¥%s/¥%s", app.getAppCode(), used, limit)
+                : String.format("team \"%s\" monthly budget exceeded: ¥%s/¥%s (via app \"%s\")",
+                        decision.targetName(), used, limit, app.getAppCode());
+        throw new GatewayException(GatewayErrorCode.BUDGET_EXCEEDED, message);
     }
 
     /**

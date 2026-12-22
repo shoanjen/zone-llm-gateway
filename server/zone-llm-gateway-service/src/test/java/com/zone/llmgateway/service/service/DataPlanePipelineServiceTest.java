@@ -48,9 +48,10 @@ class DataPlanePipelineServiceTest {
     private final FailoverEngine engine = mock(FailoverEngine.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GatewayProperties props = new GatewayProperties();
+    private final com.zone.llmgateway.domain.gateway.BudgetGuard budgetGuard = mock(com.zone.llmgateway.domain.gateway.BudgetGuard.class);
     private final DataPlanePipelineService pipeline = new DataPlanePipelineServiceImpl(
             rateLimiter, concurrency, quotaRepository, engine,
-            mock(GatewayConfigRepository.class), events, new MeterWindow(), props);
+            mock(GatewayConfigRepository.class), events, new MeterWindow(), props, budgetGuard);
 
     private static ChannelView channelInfo() {
         Channel ch = new Channel();
@@ -215,7 +216,42 @@ class DataPlanePipelineServiceTest {
         verify(quotaRepository, never()).record(anyLong(), anyLong());
     }
 
-    // ===== 批 3a 归因快照：事件携带密钥归属成员（移交/停用不改历史） =====
+    // ===== 批 3a D5：预算硬停闸 =====
+
+    @Test
+    void budgetHardStop_appLayer_shouldRejectWithBudgetCode() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(budgetGuard.blockingFor(any(App.class))).thenReturn(new com.zone.llmgateway.domain.valueobject.BudgetDecision(
+                "APP", "it", new BigDecimal("120"), new BigDecimal("100")));
+        GatewayException e = assertThrows(GatewayException.class, () -> pipeline.checkGovernance(ctx()));
+        assertEquals("budget_exceeded", e.getErrorCode().code());
+        assertEquals(403, e.getErrorCode().httpStatus());
+        assertTrue(e.getMessage().contains("app \"it\" monthly budget exceeded: ¥120.00/¥100.00"), e.getMessage());
+        verify(concurrency).release(LimitSubject.app(1L));
+    }
+
+    @Test
+    void budgetHardStop_teamLayer_messageNamesLayerViaApp() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(budgetGuard.blockingFor(any(App.class))).thenReturn(new com.zone.llmgateway.domain.valueobject.BudgetDecision(
+                "TEAM", "infra", new BigDecimal("980"), new BigDecimal("900")));
+        GatewayException e = assertThrows(GatewayException.class, () -> pipeline.checkGovernance(ctx()));
+        assertTrue(e.getMessage().contains("team \"infra\"") && e.getMessage().contains("(via app \"it\")"), e.getMessage());
+    }
+
+    @Test
+    void budgetNotSet_shouldPassThroughWithSingleGuardCall() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(budgetGuard.blockingFor(any(App.class))).thenReturn(null);
+        pipeline.checkGovernance(ctx());
+        verify(budgetGuard, Mockito.times(1)).blockingFor(any(App.class));
+        verify(concurrency, never()).release(any(LimitSubject.class));
+    }
+
+        // ===== 批 3a 归因快照：事件携带密钥归属成员（移交/停用不改历史） =====
 
     @Test
     void recordFailure_shouldCarryOwnerMemberSnapshotFromContext() {
