@@ -39,7 +39,7 @@ class PlaygroundAppServiceTest {
 
     private final DataPlanePipelineService pipeline = mock(DataPlanePipelineService.class);
     private final GatewayConfigRepository config = mock(GatewayConfigRepository.class);
-    private final PlaygroundAppService playground = new PlaygroundAppServiceImpl(pipeline, config);
+    private final PlaygroundAppService playground = new PlaygroundAppServiceImpl(pipeline, config, mock(com.zone.llmgateway.domain.gateway.UsageSnapshotQuery.class));
 
     @BeforeEach
     void seedPlaygroundApp() {

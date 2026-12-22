@@ -35,6 +35,20 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequiredArgsConstructor
 public class PlaygroundAppServiceImpl implements PlaygroundAppService {
 
+    /** 批 3a 契约项：meta 附项目预算三态（未设预算不带键，管理面展示用；数据面零变化）。 */
+    private void enrichBudget(Map<String, Object> meta, com.zone.llmgateway.domain.valueobject.PipelineContext ctx) {
+        try {
+            var app = ctx.getApp();
+            if (app == null || app.getBudgetLimit() == null) {
+                return;
+            }
+            var used = usageSnapshot.monthCost(com.zone.llmgateway.domain.gateway.UsageSnapshotQuery.TARGET_APP, app.getId());
+            meta.put("budgetStatus", app.budgetStateOf(used).name());
+        } catch (Exception ignore) {
+            // meta 观测增强失败不影响对话结果
+        }
+    }
+
     /**
      * 流式 meta 回填等待窗口（慢模型兜底，超时降级 error 提示）。
      */
@@ -42,6 +56,7 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
 
     private final DataPlanePipelineService pipeline;
     private final GatewayConfigRepository configRepository;
+    private final com.zone.llmgateway.domain.gateway.UsageSnapshotQuery usageSnapshot;
 
     /**
      * Playground 非流式对话（治理+容灾+计量全链路；失败释放并发额度）。
@@ -63,6 +78,7 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
             meta.put("ttftMs", null);
             meta.put("tokens", null);
             meta.put("traceId", ctx.getTraceId());
+            enrichBudget(meta, ctx);
             return new PlayChatRes(result.body(), meta);
         } finally {
             // 全路径释放（并发限制器无 TTL，泄漏即永久占用——usage-governance spec）
@@ -132,7 +148,9 @@ public class PlaygroundAppServiceImpl implements PlaygroundAppService {
                                 } catch (Exception te) {
                                     meta = Map.of("error", "meta unavailable");
                                 }
-                                sink.onEvent(new PlaygroundStreamSink.SinkEvent("meta", JsonUtil.toJson(meta)));
+                                Map<String, Object> mutable = new LinkedHashMap<>(meta);
+                                enrichBudget(mutable, ctx);
+                                sink.onEvent(new PlaygroundStreamSink.SinkEvent("meta", JsonUtil.toJson(mutable)));
                                 sink.onFrame("[DONE]");
                                 sink.onComplete();
                             } catch (Exception ignore) {
