@@ -285,9 +285,9 @@ for i in $(seq 1 30); do
 done
 sleep 4
 AFTER=$(MYSQL_Q "SELECT COUNT(*) FROM gw_usage_stat_day WHERE key_id=$KID AND alias<>'_unknown'")
-[ "$BEFORE" = "$AFTER" ] || { echo "随机别名后统计明细行增殖 $BEFORE→$AFTER"; exit 1; }
+[ "$BEFORE" = "$AFTER" ] || { echo "随机别名后统计明细行增殖 ${BEFORE}→${AFTER}"; exit 1; }
 BUCKET=$(MYSQL_Q "SELECT IFNULL(MAX(request_count),0) FROM gw_usage_stat_day WHERE key_id=$KID AND alias='_unknown'")
-echo "随机别名 30 次：明细行 $BEFORE→$AFTER 零增殖 ✓（_unknown 保留桶累计 $BUCKET）"
+echo "随机别名 30 次：明细行 ${BEFORE}→${AFTER} 零增殖 ✓（_unknown 保留桶累计 ${BUCKET}）"
 MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE key_id=$KID; DELETE FROM gw_usage_stat_day WHERE alias='e2e-budget'"
 
 # 11.4 分摊导出与页面同口径（签名 GET CSV vs POST 页面视图）
