@@ -260,6 +260,10 @@ public class StatsServiceImpl implements StatsService {
     }
 
     private AllocationRes doAllocation(AllocationReq req) {
+        // 边界定码：GET 导出等 @Valid 不覆盖路径同样拒绝（禁 switch null NPE 落 SYS-9999）
+        if (req.getGroupBy() == null || !req.getGroupBy().matches("TEAM|APP|MEMBER")) {
+            throw new ZoneBusinessException(BusinessError.PARAM_INVALID, "groupBy 须为 TEAM/APP/MEMBER: " + req.getGroupBy());
+        }
         LocalDate[] range = rangeDates(req.getFrom(), req.getTo());
         List<UsageStatDay> rows = scopedRows(range[0], range[1]);
         boolean bucketVisible = platformView();

@@ -24,6 +24,9 @@ from urllib.parse import urlparse, parse_qsl, urlencode
 
 base, method, path, token, body, secret = sys.argv[1:7]
 params = json.loads(body) if body != '-' else {}
+if method.upper() != 'POST':
+    # GET：path 上已有 query 参数同样是签名对象（前端 sign.ts 同款口径）
+    params.update({k: v for k, v in parse_qsl(urlparse(path).query)})
 params.update({"reqId": uuid.uuid4().hex, "timestamp": int(time.time() * 1000), "platform": "web"})
 
 def cv(v):
@@ -40,7 +43,7 @@ if method.upper() == 'POST':
     req = urllib.request.Request(base + path, data=json.dumps(params).encode('utf-8'), method='POST')
 else:
     u = urlparse(base + path)
-    q = urlencode([(k, v) for k, v in params.items()])
+    q = urlencode([(k, v) for k, v in sorted(params.items())])
     full = f'{u.scheme}://{u.netloc}{u.path}?{q}'
     req = urllib.request.Request(full, method='GET')
 req.add_header('Content-Type', 'application/json')

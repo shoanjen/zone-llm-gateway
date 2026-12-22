@@ -149,6 +149,14 @@ class AllocationContractTest {
     }
 
     @Test
+    void allocation_nullGroupBy_isParamRejectedNotNpe() {
+        AllocationReq req = new AllocationReq();   // GET 直传缺 groupBy
+        com.zone.middleware.common.exception.ZoneBusinessException e = org.junit.jupiter.api.Assertions.assertThrows(
+                com.zone.middleware.common.exception.ZoneBusinessException.class, () -> svc.exportAllocationCsv(req));
+        assertEquals("BIZ-4001", e.getError().getCode());
+    }
+
+    @Test
     void allocationCsv_shouldMatchPageRowsAndIncludeTotals() {
         AllocationReq req = new AllocationReq();
         req.setGroupBy("TEAM");
