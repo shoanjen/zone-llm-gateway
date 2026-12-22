@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.LongSupplier;
 
 /**
  * 预算硬停判定实现（批 3a D5）：项目层优先、团队层次之；
@@ -30,11 +29,6 @@ public class BudgetGuardImpl implements BudgetGuard {
     /** id→设了硬停+预算的团队；null=未刷新 */
     private volatile Map<Long, Team> hardStopTeams;
     private final AtomicLong lastLoadMs = new AtomicLong(0);
-    private LongSupplier clock = System::currentTimeMillis;
-
-    void setClock(LongSupplier clock) {
-        this.clock = clock;
-    }
 
     @Override
     public BudgetDecision blockingFor(App app) {
@@ -60,7 +54,7 @@ public class BudgetGuardImpl implements BudgetGuard {
     }
 
     private Map<Long, Team> hardStopTeams() {
-        long now = clock.getAsLong();
+        long now = System.currentTimeMillis();
         Map<Long, Team> snapshot = hardStopTeams;
         if (snapshot != null && now - lastLoadMs.get() < TEAM_CACHE_TTL_MS) {
             return snapshot;
