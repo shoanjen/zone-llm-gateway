@@ -49,6 +49,20 @@ class UsageStatSumTest {
     }
 
     @Test
+    void listByOwner_shouldFilterByOwnerSnapshotColumn() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                com.zone.llmgateway.infrastructure.persistence.dataobject.GwUsageStatDayDO.class);
+        when(mapper.selectList(any())).thenReturn(List.of());
+        repo.listByOwner(7L, LocalDate.now(), LocalDate.now());
+        var cap = org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        org.mockito.Mockito.verify(mapper).selectList(cap.capture());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                cap.getValue().getSqlSegment().contains("owner_member_id ="),
+                "行集须按归属快照过滤: " + cap.getValue().getSqlSegment());
+    }
+
+    @Test
     void sumTotalTokensByKey_nullAndValue() {
         when(mapper.sumTotalTokensByKey(anyLong(), any())).thenReturn(null, 999L);
         assertEquals(0L, repo.sumTotalTokensByKey(7L, LocalDate.now()));

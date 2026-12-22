@@ -91,6 +91,14 @@ public class AppController {
         return ZoneResult.ok(appAdminService.issueKey(req));
     }
 
+    /** 保存密钥公平使用限额（批 3a US4；null=清除该限额）。 */
+    @Operation(summary = "保存密钥限额：QPM/并发/日 token（批 3a）")
+    @PostMapping("/keys/limit")
+    @Audited(action = "update_key_limit", resourceType = "api_key")
+    public ZoneResult<ApiKeyRes> setKeyLimit(@Valid @RequestBody KeyLimitReq req) {
+        return ZoneResult.ok(appAdminService.setKeyLimit(req));
+    }
+
     /** 启停密钥：停用后数据面调用即 401（防枚举统一归 invalid_api_key）。 */
     @Operation(summary = "启停密钥：停用后数据面调用即 401")
     @PostMapping("/keys/status")

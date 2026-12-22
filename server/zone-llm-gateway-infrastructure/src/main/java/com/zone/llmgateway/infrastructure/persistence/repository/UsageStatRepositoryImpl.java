@@ -39,6 +39,16 @@ public class UsageStatRepositoryImpl implements UsageStatRepository {
     }
 
     @Override
+    public List<UsageStatDay> listByOwner(long ownerMemberId, LocalDate start, LocalDate end) {
+        return mapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GwUsageStatDayDO>()
+                .eq(GwUsageStatDayDO::getOwnerMemberId, ownerMemberId)
+                .ge(GwUsageStatDayDO::getStatDate, start)
+                .le(GwUsageStatDayDO::getStatDate, end)).stream()
+                .map(GwUsageStatDayTranslator::toEntity)
+                .toList();
+    }
+
+    @Override
     public long sumTotalTokensByKey(long keyId, LocalDate date) {
         Long v = mapper.sumTotalTokensByKey(keyId, date);
         return v == null ? 0L : v;

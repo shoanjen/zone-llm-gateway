@@ -49,9 +49,10 @@ class DataPlanePipelineServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GatewayProperties props = new GatewayProperties();
     private final com.zone.llmgateway.domain.gateway.BudgetGuard budgetGuard = mock(com.zone.llmgateway.domain.gateway.BudgetGuard.class);
+    private final com.zone.llmgateway.domain.gateway.UsageSnapshotQuery usageSnapshot = mock(com.zone.llmgateway.domain.gateway.UsageSnapshotQuery.class);
     private final DataPlanePipelineService pipeline = new DataPlanePipelineServiceImpl(
             rateLimiter, concurrency, quotaRepository, engine,
-            mock(GatewayConfigRepository.class), events, new MeterWindow(), props, budgetGuard);
+            mock(GatewayConfigRepository.class), events, new MeterWindow(), props, budgetGuard, usageSnapshot);
 
     private static ChannelView channelInfo() {
         Channel ch = new Channel();
@@ -216,7 +217,79 @@ class DataPlanePipelineServiceTest {
         verify(quotaRepository, never()).record(anyLong(), anyLong());
     }
 
-    // ===== 批 3a D5：预算硬停闸 =====
+    // ===== 批 3a D4：密钥级公平使用闸（以更严者拒、双槽对称、不设限零新增） =====
+
+    private PipelineContext keyCtx(Integer qpm, Integer conc, Long daily) {
+        App app = new App();
+        app.setId(1L);
+        app.setAppCode("it");
+        app.setStatus(1);
+        app.setQpmLimit(60);
+        app.setConcurrencyLimit(10);
+        return PipelineContext.builder().traceId("01K").app(app).alias("test-alias")
+                .apiKeyId(9L).keyName("ci-bot").keyQpmLimit(qpm).keyConcurrencyLimit(conc).keyDailyTokenQuota(daily)
+                .startTimeMs(System.currentTimeMillis()).build();
+    }
+
+    @Test
+    void keyQpmTighterThanApp_shouldRejectWithKeyScopeMessage() {
+        when(rateLimiter.tryAcquireQpm(LimitSubject.app(1L), 60)).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(rateLimiter.tryAcquireQpm(LimitSubject.key(9L), 5)).thenReturn(false);
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> pipeline.checkGovernance(keyCtx(5, null, null)));
+        assertEquals("rate_limit_exceeded", e.getErrorCode().code());
+        assertTrue(e.getMessage().contains("key \"ci-bot\" qpm limit exceeded: 5/min"), e.getMessage());
+        // 应用级并发槽已占——拒绝路径必须归还
+        verify(concurrency).release(LimitSubject.app(1L));
+    }
+
+    @Test
+    void keyConcurrency_shouldAcquireSecondSlotAndRejectOverLimit() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(LimitSubject.app(1L), 10)).thenReturn(true);
+        when(concurrency.tryAcquire(LimitSubject.key(9L), 2)).thenReturn(false);
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> pipeline.checkGovernance(keyCtx(null, 2, null)));
+        assertTrue(e.getMessage().contains("key \"ci-bot\" concurrency limit exceeded: 2"), e.getMessage());
+        verify(concurrency).release(LimitSubject.app(1L));
+    }
+
+    @Test
+    void keyDailyTokens_overQuota_should403QuotaExceeded() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(usageSnapshot.dayTokensForKey(9L)).thenReturn(520000L);
+        GatewayException e = assertThrows(GatewayException.class,
+                () -> pipeline.checkGovernance(keyCtx(null, null, 500000L)));
+        assertEquals("quota_exceeded", e.getErrorCode().code());
+        assertTrue(e.getMessage().contains("key \"ci-bot\" daily token quota used=520000 limit=500000"), e.getMessage());
+    }
+
+    @Test
+    void keyWithoutLimits_shouldIssueNoKeyScopedCalls() {
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        pipeline.checkGovernance(keyCtx(null, null, null));
+        verify(rateLimiter, never()).tryAcquireQpm(eq(LimitSubject.key(9L)), anyInt());
+        verify(concurrency, never()).tryAcquire(eq(LimitSubject.key(9L)), anyInt());
+        verify(usageSnapshot, never()).dayTokensForKey(anyLong());
+        pipeline.releaseConcurrency(keyCtx(null, null, null));
+        verify(concurrency, never()).release(LimitSubject.key(9L));
+    }
+
+    @Test
+    void release_shouldSymmetricallyReleaseAcquiredKeySlots() {
+        PipelineContext c = keyCtx(null, 2, null);
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), anyInt())).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), anyInt())).thenReturn(true);
+        pipeline.checkGovernance(c);
+        pipeline.releaseConcurrency(c);
+        verify(concurrency).release(LimitSubject.app(1L));
+        verify(concurrency).release(LimitSubject.key(9L));
+    }
+
+        // ===== 批 3a D5：预算硬停闸 =====
 
     @Test
     void budgetHardStop_appLayer_shouldRejectWithBudgetCode() {

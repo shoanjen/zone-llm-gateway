@@ -114,6 +114,24 @@ class AppAdminServiceTest {
     }
 
     @Test
+    void setKeyLimit_shouldPersistAndRejectNonPositive() {
+        ApiKey key = new ApiKey();
+        key.setId(7L);
+        key.setAppId(1L);
+        when(apiKeyRepository.requireById(7L)).thenReturn(key);
+        com.zone.llmgateway.service.request.KeyLimitReq req = new com.zone.llmgateway.service.request.KeyLimitReq();
+        req.setId(7L);
+        req.setQpmLimit(10);
+        req.setConcurrencyLimit(2);
+        svc.setKeyLimit(req);
+        org.mockito.Mockito.verify(apiKeyRepository).setLimits(7L, 10, 2, null);
+        req.setQpmLimit(0);
+        com.zone.middleware.common.exception.ZoneBusinessException e = assertThrows(
+                com.zone.middleware.common.exception.ZoneBusinessException.class, () -> svc.setKeyLimit(req));
+        assertEquals("BIZ-7009", e.getError().getCode());
+    }
+
+    @Test
     void setKeyRoute_ok_andClear() {
         ApiKey key = new ApiKey();
         key.setId(7L);

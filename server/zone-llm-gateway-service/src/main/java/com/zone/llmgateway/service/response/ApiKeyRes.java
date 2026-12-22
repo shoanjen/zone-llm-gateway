@@ -21,5 +21,8 @@ public record ApiKeyRes(
             @Schema(description = "创建时间") java.time.LocalDateTime createdAt,
             @Schema(description = "归属成员 id（null=系统签发/存量手填）") Long ownerMemberId,
             @Schema(description = "归属展示（成员名优先，否则存量手填文本）") String ownerDisplay,
-            @Schema(description = "签发人（操作成员 username）") String issuedBy) {
+            @Schema(description = "签发人（操作成员 username）") String issuedBy,
+            @Schema(description = "每分钟上限（null=不设限；批 3a）") Integer qpmLimit,
+            @Schema(description = "并发上限（null=不设限；批 3a）") Integer concurrencyLimit,
+            @Schema(description = "每日 token 上限（null=不设限；批 3a）") Long dailyTokenQuota) {
 }

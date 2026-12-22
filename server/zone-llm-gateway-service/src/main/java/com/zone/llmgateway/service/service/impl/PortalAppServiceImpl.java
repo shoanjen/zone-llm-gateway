@@ -58,11 +58,13 @@ public class PortalAppServiceImpl implements PortalAppService {
     private final ModelRepository modelRepository;
     private final MemberRepository memberRepository;
     private final ApiKeyConverter apiKeyConverter;
+    private final com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository;
 
     public PortalAppServiceImpl(ApiKeyRepository apiKeyRepository, AppRepository appRepository,
                                 TeamMemberRepository teamMemberRepository, TeamRepository teamRepository,
                                 RouteRepository routeRepository, ModelRepository modelRepository,
-                                MemberRepository memberRepository, ApiKeyConverter apiKeyConverter) {
+                                MemberRepository memberRepository, ApiKeyConverter apiKeyConverter,
+                                com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository) {
         this.apiKeyRepository = apiKeyRepository;
         this.appRepository = appRepository;
         this.teamMemberRepository = teamMemberRepository;
@@ -71,6 +73,7 @@ public class PortalAppServiceImpl implements PortalAppService {
         this.modelRepository = modelRepository;
         this.memberRepository = memberRepository;
         this.apiKeyConverter = apiKeyConverter;
+        this.usageStatRepository = usageStatRepository;
     }
 
     @Override
@@ -84,7 +87,14 @@ public class PortalAppServiceImpl implements PortalAppService {
                     .map(a -> new PortalOverviewRes.ProjectQuota(a.getId(), a.getName(),
                             a.getDailyTokenQuota(), a.getMonthlyTokenQuota()))
                     .toList();
-            return new PortalOverviewRes(keyCount, rows);
+            java.time.LocalDate monthStart = java.time.LocalDate.now().withDayOfMonth(1);
+            var mine = usageStatRepository.listByOwner(scope.memberId(), monthStart, java.time.LocalDate.now());
+            var myUsage = new PortalOverviewRes.MyUsage(
+                    mine.stream().mapToLong(r -> r.getRequestCount() == null ? 0 : r.getRequestCount()).sum(),
+                    mine.stream().mapToLong(r -> r.getTotalTokens() == null ? 0 : r.getTotalTokens()).sum(),
+                    mine.stream().map(r -> r.getCost() == null ? java.math.BigDecimal.ZERO : r.getCost())
+                            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add));
+            return new PortalOverviewRes(keyCount, rows, myUsage);
         });
     }
 

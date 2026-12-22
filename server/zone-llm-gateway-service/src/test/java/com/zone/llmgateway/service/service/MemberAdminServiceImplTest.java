@@ -52,8 +52,9 @@ class MemberAdminServiceImplTest {
     private final ApiKeyRepository apiKeyRepository = mock(ApiKeyRepository.class);
     private final LoginIdentityRepository loginIdentityRepository = mock(LoginIdentityRepository.class);
     private final SessionTokenGateway sessionTokenGateway = mock(SessionTokenGateway.class);
+    private final com.zone.llmgateway.domain.repository.UsageStatRepository usageStats = mock(com.zone.llmgateway.domain.repository.UsageStatRepository.class);
     private final MemberAdminService service = new MemberAdminServiceImpl(memberRepository, teamRepository,
-            teamMemberRepository, apiKeyRepository, loginIdentityRepository, sessionTokenGateway);
+            teamMemberRepository, apiKeyRepository, loginIdentityRepository, sessionTokenGateway, usageStats);
 
     private Member member(long id, String username, String role, int status) {
         Member m = new Member();
@@ -78,6 +79,39 @@ class MemberAdminServiceImplTest {
     }
 
     // ===== create =====
+
+    @Test
+    void detail_carriesMonthUsageSummaryAndKeyRows() {
+        Member m = member(7L, "alice", "MEMBER", 1);
+        when(memberRepository.findById(7L)).thenReturn(m);
+        com.zone.llmgateway.domain.entity.UsageStatDay row = new com.zone.llmgateway.domain.entity.UsageStatDay();
+        row.setStatDate(java.time.LocalDate.now());
+        row.setAppId(1L);
+        row.setKeyId(9L);
+        row.setOwnerMemberId(7L);
+        row.setRequestCount(5);
+        row.setSuccessCount(4);
+        row.setTotalTokens(1200L);
+        row.setCost(new java.math.BigDecimal("3.50"));
+        when(usageStats.listByOwner(eq(7L), any(), any())).thenReturn(java.util.List.of(row));
+        com.zone.llmgateway.domain.entity.ApiKey k = new com.zone.llmgateway.domain.entity.ApiKey();
+        k.setId(9L);
+        k.setName("ci-bot");
+        k.setAppId(1L);
+        k.setKeyPrefix("sk-llm-3fA912345678");
+        k.setStatus(1);
+        k.setQpmLimit(10);
+        when(apiKeyRepository.pageForPortal(any())).thenReturn(
+                new com.zone.llmgateway.domain.repository.PageResult<>(java.util.List.of(k), 1));
+        IdReq detailReq = new IdReq();
+        detailReq.setId(7L);
+        com.zone.llmgateway.service.response.MemberDetailRes res = service.detail(detailReq);
+        assertEquals(5, res.usageSummary().requestCount());
+        assertEquals(0, res.usageSummary().cost().compareTo(new java.math.BigDecimal("3.50")));
+        assertEquals("ci-bot", res.keys().get(0).keyName());
+        assertEquals(1200L, res.keys().get(0).todayTokens());
+        assertEquals(10, res.keys().get(0).qpmLimit());
+    }
 
     @Test
     void create_validLocalMember_bcryptAndDefaults() {

@@ -10,7 +10,9 @@ import java.util.List;
 @Schema(description = "成员详情出参")
 public record MemberDetailRes(
             @Schema(description = "成员") MemberRes member,
-            @Schema(description = "登录身份清单") List<IdentityRef> loginIdentities) {
+            @Schema(description = "登录身份清单") List<IdentityRef> loginIdentities,
+            @Schema(description = "批 3a：本月用量汇总（成本降序视图的行投影）") MemberUsageRowRes usageSummary,
+            @Schema(description = "批 3a：名下密钥用量与限额明细") List<KeyUsageRowRes> keys) {
 
     /**
      * 登录身份投影。

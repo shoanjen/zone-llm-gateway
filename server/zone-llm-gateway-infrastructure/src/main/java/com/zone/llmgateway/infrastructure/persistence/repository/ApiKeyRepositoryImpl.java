@@ -26,6 +26,16 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ApiKeyRepositoryImpl implements ApiKeyRepository {
 
+    @Override
+    public void setLimits(Long id, Integer qpmLimit, Integer concurrencyLimit, Long dailyTokenQuota) {
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwApiKeyDO>()
+                .eq(GwApiKeyDO::getId, id)
+                .set(GwApiKeyDO::getQpmLimit, qpmLimit)
+                .set(GwApiKeyDO::getConcurrencyLimit, concurrencyLimit)
+                .set(GwApiKeyDO::getDailyTokenQuota, dailyTokenQuota));
+    }
+
+
     private final GwApiKeyMapper mapper;
     private final GwAppMapper appMapper;
 

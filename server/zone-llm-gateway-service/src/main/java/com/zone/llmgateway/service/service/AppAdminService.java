@@ -102,6 +102,15 @@ public interface AppAdminService {
     ApiKeyRes setKeyStatus(KeyStatusReq req);
 
     /**
+     * 批 3a：保存密钥公平使用限额（null=清除；签发亦可带限额）。
+     *
+     * @param req 密钥 id + 三限额
+     * @return 保存后回显
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 限额非法（BIZ-7009）、不存在（BIZ-4004）或越权（BIZ-4003）
+     */
+    ApiKeyRes setKeyLimit(KeyLimitReq req);
+
+    /**
      * 删除密钥：立即失效并清理凭据缓存。
      *
      * @param req 目标密钥 id

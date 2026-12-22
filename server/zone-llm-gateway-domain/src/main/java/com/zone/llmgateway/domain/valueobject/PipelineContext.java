@@ -20,6 +20,14 @@ public class PipelineContext {
     Long apiKeyRouteId;
     /** 批 3a 归因：事件时刻密钥归属成员快照（认证时从密钥实体带入；内部调用为空） */
     Long ownerMemberId;
+    /** 批 3a D4：密钥显示名（限额错误信息点名） */
+    String keyName;
+    /** 密钥级每分钟上限（null/0=不设限） */
+    Integer keyQpmLimit;
+    /** 密钥级并发上限（null/0=不设限） */
+    Integer keyConcurrencyLimit;
+    /** 密钥级每日 token 上限（null/0=不设限） */
+    Long keyDailyTokenQuota;
     String clientIp;
     /** 对外模型别名 */
     String alias;

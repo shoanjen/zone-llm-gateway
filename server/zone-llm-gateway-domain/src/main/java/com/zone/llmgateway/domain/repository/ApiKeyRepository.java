@@ -11,6 +11,16 @@ import java.util.Optional;
 public interface ApiKeyRepository {
 
     /**
+     * 批 3a：保存密钥公平使用限额（三列显式覆盖，null=清除=不设限）。
+     *
+     * @param id 密钥 id
+     * @param qpmLimit 每分钟上限
+     * @param concurrencyLimit 并发上限
+     * @param dailyTokenQuota 每日 token 上限
+     */
+    void setLimits(Long id, Integer qpmLimit, Integer concurrencyLimit, Long dailyTokenQuota);
+
+    /**
      * 批 3a：按 id 集合取密钥（夜间重算 owner 回填；空集合返回空列表）。
      *
      * @param ids 密钥 id 集合

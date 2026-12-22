@@ -217,6 +217,10 @@ public class AppAdminServiceImpl implements AppAdminService {
         key.setKeyPrefix(plaintext.substring(0, 12) + plaintext.substring(plaintext.length() - 4));
         key.setStatus(1);
         key.setExpireAt(req.getExpireAt());
+        requireLimitsValid(req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota());
+        key.setQpmLimit(req.getQpmLimit());
+        key.setConcurrencyLimit(req.getConcurrencyLimit());
+        key.setDailyTokenQuota(req.getDailyTokenQuota());
         if (routeId != null) {
             requireEnabledRoute(routeId);
             key.setRouteId(routeId);
@@ -305,6 +309,26 @@ public class AppAdminServiceImpl implements AppAdminService {
             throw new ZoneBusinessException(GatewayBizError.ROUTE_NOT_FOUND, "route not found or disabled: " + routeId);
         }
         return r;
+    }
+
+    @Override
+    public ApiKeyRes setKeyLimit(KeyLimitReq req) {
+        return guard("setKeyLimit", () -> doSetKeyLimit(req));
+    }
+
+    private ApiKeyRes doSetKeyLimit(KeyLimitReq req) {
+        ApiKey k = apiKeyRepository.requireById(req.getId());
+        assertAppScope(k.getAppId());
+        requireLimitsValid(req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota());
+        apiKeyRepository.setLimits(req.getId(), req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota());
+        return postState(req.getId());
+    }
+
+    /** 限额边界防御（web @Valid 之外的 service 兜底，null=不设限合法）：值须 ≥1。 */
+    private static void requireLimitsValid(Integer qpm, Integer conc, Long daily) {
+        if ((qpm != null && qpm < 1) || (conc != null && conc < 1) || (daily != null && daily < 1)) {
+            throw new ZoneBusinessException(GatewayBizError.KEY_LIMIT_INVALID, "密钥限额须为正数或置空（不设限）");
+        }
     }
 
     /** 密钥后置状态（含路由别名回显），供写端点返回刷新行。 */

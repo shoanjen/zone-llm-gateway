@@ -39,4 +39,14 @@ public interface UsageStatRepository {
      * @return 当日 token 合计（无行=0）
      */
     long sumTotalTokensByKey(long keyId, LocalDate date);
+
+    /**
+     * 批 32 汇总视图：某归属成员区间内的日账行（门户/成员详情用量汇总真源）。
+     *
+     * @param ownerMemberId 归属成员 id
+     * @param start 起始日（含）
+     * @param end 截止日（含）
+     * @return 日账行
+     */
+    List<UsageStatDay> listByOwner(long ownerMemberId, LocalDate start, LocalDate end);
 }

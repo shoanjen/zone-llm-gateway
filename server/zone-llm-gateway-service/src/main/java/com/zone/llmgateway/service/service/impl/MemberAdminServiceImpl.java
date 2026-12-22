@@ -2,6 +2,7 @@ package com.zone.llmgateway.service.service.impl;
 
 import com.zone.llmgateway.domain.GatewayException;
 import com.zone.llmgateway.domain.entity.LoginIdentity;
+import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.TeamMember;
@@ -71,6 +72,7 @@ public class MemberAdminServiceImpl implements MemberAdminService {
     private final ApiKeyRepository apiKeyRepository;
     private final LoginIdentityRepository loginIdentityRepository;
     private final SessionTokenGateway sessionTokenGateway;
+    private final com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     public MemberAdminServiceImpl(MemberRepository memberRepository,
@@ -78,13 +80,15 @@ public class MemberAdminServiceImpl implements MemberAdminService {
                                   TeamMemberRepository teamMemberRepository,
                                   ApiKeyRepository apiKeyRepository,
                                   LoginIdentityRepository loginIdentityRepository,
-                                  SessionTokenGateway sessionTokenGateway) {
+                                  SessionTokenGateway sessionTokenGateway,
+                                  com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository) {
         this.memberRepository = memberRepository;
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.apiKeyRepository = apiKeyRepository;
         this.loginIdentityRepository = loginIdentityRepository;
         this.sessionTokenGateway = sessionTokenGateway;
+        this.usageStatRepository = usageStatRepository;
     }
 
     @Override
@@ -120,7 +124,38 @@ public class MemberAdminServiceImpl implements MemberAdminService {
             List<MemberDetailRes.IdentityRef> identities = loginIdentityRepository.listByMember(member.getId())
                     .stream().map(i -> new MemberDetailRes.IdentityRef(i.getId(), i.getSource(), i.getExternalId(), i.getDisplayName()))
                     .toList();
-            return new MemberDetailRes(res, identities);
+            // 批 3a US4：本月用量汇总 + 名下密钥明细（日账归属快照口径）
+            java.time.LocalDate monthStart = java.time.LocalDate.now().withDayOfMonth(1);
+            var rows = usageStatRepository.listByOwner(member.getId(), monthStart, java.time.LocalDate.now());
+            var grouped = rows.stream().collect(java.util.stream.Collectors.groupingBy(
+                    r -> r.getKeyId() == null ? 0L : r.getKeyId()));
+            var summary = new com.zone.llmgateway.service.response.MemberUsageRowRes(member.getId(), member.getName(),
+                    rows.stream().mapToLong(r -> r.getRequestCount() == null ? 0 : r.getRequestCount()).sum(),
+                    rows.stream().mapToLong(r -> r.getSuccessCount() == null ? 0 : r.getSuccessCount()).sum(),
+                    rows.stream().mapToLong(r -> r.getTotalTokens() == null ? 0 : r.getTotalTokens()).sum(),
+                    rows.stream().map(r -> r.getCost() == null ? java.math.BigDecimal.ZERO : r.getCost())
+                            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                    null);
+            var owned = apiKeyRepository.pageForPortal(
+                    new ApiKeyRepository.PortalQuery(member.getId(), List.of(), 1, 200, null)).records();
+            java.time.LocalDate today = java.time.LocalDate.now();
+            List<com.zone.llmgateway.service.response.KeyUsageRowRes> keyRows = new ArrayList<>();
+            for (ApiKey k : owned) {
+                var g = grouped.getOrDefault(k.getId(), List.of());
+                keyRows.add(new com.zone.llmgateway.service.response.KeyUsageRowRes(k.getId(), k.getName(),
+                        com.zone.llmgateway.common.util.ApiKeyManager.displayOf(k.getKeyPrefix()),
+                        member.getId(), member.getName(), k.getAppId(), null,
+                        g.stream().mapToLong(r -> r.getRequestCount() == null ? 0 : r.getRequestCount()).sum(),
+                        g.stream().mapToLong(r -> r.getSuccessCount() == null ? 0 : r.getSuccessCount()).sum(),
+                        g.stream().mapToLong(r -> r.getTotalTokens() == null ? 0 : r.getTotalTokens()).sum(),
+                        g.stream().map(r -> r.getCost() == null ? java.math.BigDecimal.ZERO : r.getCost())
+                                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                        k.getQpmLimit(), k.getConcurrencyLimit(), k.getDailyTokenQuota(),
+                        g.stream().filter(r -> today.equals(r.getStatDate()))
+                                .mapToLong(r -> r.getTotalTokens() == null ? 0 : r.getTotalTokens()).sum(),
+                        k.getStatus()));
+            }
+            return new MemberDetailRes(res, identities, summary, keyRows);
         });
     }
 

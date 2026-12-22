@@ -24,7 +24,8 @@ public class ApiKeyConverter {
                 k.getOwner(), k.getExpireAt(), k.getLastUsedAt(), k.getCreatedAt(),
                 k.getOwnerMemberId(),
                 k.getOwnerMemberId() != null ? ownerDisplay : (k.getOwner() == null || k.getOwner().isBlank() ? null : k.getOwner()),
-                issuedBy);
+                issuedBy,
+                k.getQpmLimit(), k.getConcurrencyLimit(), k.getDailyTokenQuota());
     }
 
     public KeyIssuedRes issued(ApiKey k, String plaintext) {

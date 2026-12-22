@@ -58,6 +58,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
     private final MeterWindow meterWindow;
     private final GatewayProperties props;
     private final BudgetGuard budgetGuard;
+    private final com.zone.llmgateway.domain.gateway.UsageSnapshotQuery usageSnapshot;
 
     /**
      * 治理前置（QPM/并发/配额预检），Playground 与数据面一致；返回 null=通过，异常=治理拒绝。
@@ -81,13 +82,54 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
             throw new GatewayException(GatewayErrorCode.RATE_LIMITED,
                     "concurrency limit exceeded: " + conc + " (app: " + app.getAppCode() + ")");
         }
+        boolean keySlot = false;
         try {
+            keySlot = tryKeyGates(ctx);
             precheckQuota(app);
             precheckBudget(app);
         } catch (GatewayException e) {
+            if (keySlot) {
+                concurrencyLimiter.release(LimitSubject.key(ctx.getApiKeyId()));
+            }
             concurrencyLimiter.release(LimitSubject.app(app.getId()));
             throw e;
         }
+    }
+
+    /**
+     * 批 3a D4 密钥级公平使用第二道闸：QPM→日 token→并发（并发槽最后占用，拒绝路径免回滚）。
+     *
+     * @return true=密钥并发槽已占用（收尾/异常路径 MUST 对称释放）
+     */
+    private boolean tryKeyGates(PipelineContext ctx) {
+        Long keyId = ctx.getApiKeyId();
+        if (keyId == null) {
+            return false;
+        }
+        String display = ctx.getKeyName() != null ? "\"" + ctx.getKeyName() + "\"" : "key #" + keyId;
+        Integer qpm = ctx.getKeyQpmLimit();
+        if (qpm != null && qpm > 0 && !rateLimiter.tryAcquireQpm(LimitSubject.key(keyId), qpm)) {
+            throw new GatewayException(GatewayErrorCode.RATE_LIMITED,
+                    "key " + display + " qpm limit exceeded: " + qpm + "/min");
+        }
+        Long daily = ctx.getKeyDailyTokenQuota();
+        if (daily != null && daily > 0) {
+            long used = usageSnapshot.dayTokensForKey(keyId);
+            if (used >= daily) {
+                throw new GatewayException(GatewayErrorCode.QUOTA_EXCEEDED, String.format(
+                        "key %s daily token quota used=%d limit=%d (resets 00:00 +08:00, lag <=1min)",
+                        display, used, daily));
+            }
+        }
+        Integer kconc = ctx.getKeyConcurrencyLimit();
+        if (kconc != null && kconc > 0) {
+            if (!concurrencyLimiter.tryAcquire(LimitSubject.key(keyId), kconc)) {
+                throw new GatewayException(GatewayErrorCode.RATE_LIMITED,
+                        "key " + display + " concurrency limit exceeded: " + kconc);
+            }
+            return true;
+        }
+        return false;
     }
 
     /** 批 3a D5：预算硬停（项目层→团队层由 BudgetGuard 判定，未设预算热路径零新增查询）。 */
@@ -202,6 +244,10 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
 
     private void doReleaseConcurrency(PipelineContext ctx) {
         concurrencyLimiter.release(LimitSubject.app(ctx.getApp().getId()));
+        Integer kconc = ctx.getKeyConcurrencyLimit();
+        if (ctx.getApiKeyId() != null && kconc != null && kconc > 0) {
+            concurrencyLimiter.release(LimitSubject.key(ctx.getApiKeyId()));
+        }
     }
 
     /**

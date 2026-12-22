@@ -28,4 +28,13 @@ public class KeyIssueReq extends BaseRequest {
     private Long routeId;
     @Schema(description = "过期时间（可选）")
     private LocalDateTime expireAt;
+    @jakarta.validation.constraints.Min(value = 1, message = "qpmLimit 须 ≥ 1")
+    @Schema(description = "批 3a：每分钟上限（可选，null=不设限）")
+    private Integer qpmLimit;
+    @jakarta.validation.constraints.Min(value = 1, message = "concurrencyLimit 须 ≥ 1")
+    @Schema(description = "批 3a：并发上限（可选）")
+    private Integer concurrencyLimit;
+    @jakarta.validation.constraints.Min(value = 1, message = "dailyTokenQuota 须 ≥ 1")
+    @Schema(description = "批 3a：每日 token 上限（可选）")
+    private Long dailyTokenQuota;
 }
