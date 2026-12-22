@@ -297,17 +297,8 @@ MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE key_id=$KID; DELETE FROM gw_usage_s
 # 11.4 分摊导出与页面同口径（签名 GET CSV vs POST 页面视图）
 FROM_D=$(date +%Y-%m-01); TO_D=$(date +%Y-%m-%d)
 signed_admin POST /api/admin/v1/stats/allocation "$TOKEN" "{\"from\":\"$FROM_D\",\"to\":\"$TO_D\",\"groupBy\":\"TEAM\"}" > /tmp/gw-e2e-alloc.json
-CSVSIGN=$(python3 - "$SECRET" "$FROM_D" "$TO_D" <<'PYSIGN'
-import hashlib, time, uuid, sys
-secret, frm, to = sys.argv[1:4]
-p = {"reqId": uuid.uuid4().hex, "timestamp": int(time.time()*1000), "platform": "web",
-     "from": frm, "to": to, "groupBy": "TEAM"}
-c = '&'.join(f'{k}={p[k]}' for k in sorted(p)) + f'&key={secret}'
-print(hashlib.md5(c.encode()).hexdigest())
-PYSIGN
-)
-curl -s --max-time 15 -H "Zone-Auth-Token: $TOKEN" -H "Zone-Access-Token: $CSVSIGN" \
-  "$BASE/api/admin/v1/stats/allocation/export.csv?from=$FROM_D&to=$TO_D&groupBy=TEAM" > /tmp/gw-e2e-alloc.csv
+# 必须走 signed_admin（GET 的 stamp 三参要同时进 query 参与签名，手拼 curl 漏拼即 BIZ-4002）
+signed_admin GET "/api/admin/v1/stats/allocation/export.csv?from=$FROM_D&to=$TO_D&groupBy=TEAM" "$TOKEN" - > /tmp/gw-e2e-alloc.csv
 python3 - <<'PYALLOC'
 import json, csv
 d = json.load(open('/tmp/gw-e2e-alloc.json'))
