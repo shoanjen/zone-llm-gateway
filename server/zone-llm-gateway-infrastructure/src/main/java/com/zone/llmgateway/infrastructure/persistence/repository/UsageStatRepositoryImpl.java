@@ -9,7 +9,9 @@ import com.zone.llmgateway.infrastructure.persistence.translator.GwUsageStatDayT
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 @Service
@@ -25,5 +27,20 @@ public class UsageStatRepositoryImpl implements UsageStatRepository {
                         .le(GwUsageStatDayDO::getStatDate, end)).stream()
                 .map(GwUsageStatDayTranslator::toEntity)
                 .toList();
+    }
+
+    @Override
+    public BigDecimal sumCostByApps(Collection<Long> appIds, LocalDate start, LocalDate end) {
+        if (appIds == null || appIds.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal sum = mapper.sumCostByAppIds(appIds, start, end);
+        return sum == null ? BigDecimal.ZERO : sum;
+    }
+
+    @Override
+    public long sumTotalTokensByKey(long keyId, LocalDate date) {
+        Long v = mapper.sumTotalTokensByKey(keyId, date);
+        return v == null ? 0L : v;
     }
 }
