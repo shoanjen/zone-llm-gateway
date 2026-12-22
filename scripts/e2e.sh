@@ -236,6 +236,7 @@ echo "== 11. 批3a 用量治理四段（预算硬停 403 / 密钥 QPM 429 / 随�
 MYSQL_Q() { mysql -uroot -prootroot -N -B zone_llm_gateway -e "$1" 2>/dev/null; }
 
 # 11.1 预算硬停：demo-app(id 2) 造一笔日账成本 + 预算 0.01 元开启硬停 → 403 budget_exceeded（确定性不依赖历史成本）
+MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE alias='e2e-budget'"   # 幂等（上轮中断残留）
 MYSQL_Q "INSERT INTO gw_usage_stat_day (stat_date, app_id, alias, channel_id, key_id, owner_member_id, request_count, success_count, prompt_tokens, completion_tokens, total_tokens, cost, latency_avg_ms) VALUES (CURDATE(), 2, 'e2e-budget', 0, 0, 0, 1, 1, 0, 0, 0, 5.00, 10)"
 MYSQL_Q "UPDATE gw_app SET budget_limit=0.01, budget_alert_pct=80, budget_hard_stop=1 WHERE id=2"
 sleep 6
