@@ -40,6 +40,14 @@ class GatewayExceptionTest {
     }
 
     @Test
+    void budgetExceeded_shouldCarryPermissionSemantics() {
+        GatewayErrorCode c = GatewayErrorCode.BUDGET_EXCEEDED;
+        assertEquals(403, c.httpStatus());
+        assertEquals("budget_exceeded", c.code());
+        assertEquals("permission_error", c.type());
+    }
+
+    @Test
     void usageRecorded_shouldCarryExplicitCallMode() {
         UsageRecorded ev = UsageRecorded.builder().traceId("01T").httpStatus(200)
                 .callMode("stream").createdAt(LocalDateTime.now()).build();

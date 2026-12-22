@@ -12,6 +12,8 @@ public enum GatewayErrorCode {
 
     // ---- 治理 ----
     QUOTA_EXCEEDED(403, "quota_exceeded", "permission_error"),
+    /** 批 3a：预算硬停命中（项目/团队月度金额预算越过，不可重试语义） */
+    BUDGET_EXCEEDED(403, "budget_exceeded", "permission_error"),
     RATE_LIMITED(429, "rate_limit_exceeded", "rate_limit_error"),
     ALL_RATE_LIMITED(429, "all_channels_rate_limited", "rate_limit_error"),
 
