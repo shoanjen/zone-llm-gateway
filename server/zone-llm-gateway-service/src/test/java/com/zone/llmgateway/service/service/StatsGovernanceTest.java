@@ -55,7 +55,7 @@ class StatsGovernanceTest {
     @BeforeEach
     void setUp() {
         svc = new StatsServiceImpl(usageStats, mock(QuotaUsageRepository.class), apps,
-                teams, members, keys);
+                teams, members, keys, mock(com.zone.llmgateway.domain.repository.ChannelRepository.class));
         when(usageStats.listByDateRange(any(), any())).thenReturn(List.of(
                 stat(5L, "alias-a", 1L, 9L, 7L, 4, 4, 120, "1.00"),
                 stat(5L, "alias-a", 1L, 0L, 0L, 1, 0, 0, "0.00"),   // 未归因

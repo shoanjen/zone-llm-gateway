@@ -3,11 +3,13 @@ package com.zone.llmgateway.service.service.impl;
 import com.zone.llmgateway.common.util.ApiKeyManager;
 import com.zone.llmgateway.domain.entity.ApiKey;
 import com.zone.llmgateway.domain.entity.App;
+import com.zone.llmgateway.domain.entity.Channel;
 import com.zone.llmgateway.domain.entity.Member;
 import com.zone.llmgateway.domain.entity.Team;
 import com.zone.llmgateway.domain.entity.UsageStatDay;
 import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.domain.repository.AppRepository;
+import com.zone.llmgateway.domain.repository.ChannelRepository;
 import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.QuotaUsageRepository;
 import com.zone.llmgateway.domain.repository.TeamRepository;
@@ -55,6 +57,7 @@ public class StatsServiceImpl implements StatsService {
     private final TeamRepository teamRepository;
     private final MemberRepository memberRepository;
     private final ApiKeyRepository apiKeyRepository;
+    private final ChannelRepository channelRepository;
 
     private static LocalDateTime rangeStart(String from) {
         return (from == null ? LocalDate.now().minusDays(6) : parseDate(from, "from")).atStartOfDay();
@@ -135,7 +138,7 @@ public class StatsServiceImpl implements StatsService {
     }
 
     private List<GroupRowRes> doByApp(RangeReq req) {
-        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAppId);
+        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAppId, "app");
     }
     /** 按模型（路由别名）分组统计：区间内调用量/成功率/tokens/成本。 */
     public List<GroupRowRes> byModel(RangeReq req) {
@@ -143,7 +146,7 @@ public class StatsServiceImpl implements StatsService {
     }
 
     private List<GroupRowRes> doByModel(RangeReq req) {
-        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAlias);
+        return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()), UsageStatDay::getAlias, null);
     }
     /** 按渠道分组统计：区间内调用量/成功率/tokens/成本；没有渠道的失败行（记 0）不属于任何渠道，不在此分组。 */
     public List<GroupRowRes> byChannel(RangeReq req) {
@@ -152,7 +155,7 @@ public class StatsServiceImpl implements StatsService {
 
     private List<GroupRowRes> doByChannel(RangeReq req) {
         return groupStats(rangeStart(req.getFrom()), rangeEnd(req.getTo()),
-                r -> r.getChannelId() == null || r.getChannelId() == 0L ? null : r.getChannelId());
+                r -> r.getChannelId() == null || r.getChannelId() == 0L ? null : r.getChannelId(), "channel");
     }
     /** 成本核算：按渠道×日期的成本分组（单价取计量事件时刻快照，调价不追溯）。 */
     public GroupedRes cost(RangeReq req) {
@@ -162,7 +165,7 @@ public class StatsServiceImpl implements StatsService {
     private GroupedRes doCost(RangeReq req) {
         List<GroupRowRes> rows = groupStats(
                 (req.getFrom() == null ? LocalDate.now().withDayOfMonth(1) : parseDate(req.getFrom(), "from")).atStartOfDay(),
-                rangeEnd(req.getTo()), UsageStatDay::getAppId);
+                rangeEnd(req.getTo()), UsageStatDay::getAppId, "app");
         BigDecimal total = rows.stream().map(GroupRowRes::cost).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new GroupedRes(total, rows);
     }
@@ -192,28 +195,41 @@ public class StatsServiceImpl implements StatsService {
     private List<GroupRowRes> costRows(RangeReq req) {
         return groupStats(
                 (req.getFrom() == null ? LocalDate.now().withDayOfMonth(1) : parseDate(req.getFrom(), "from")).atStartOfDay(),
-                rangeEnd(req.getTo()), UsageStatDay::getAppId);
+                rangeEnd(req.getTo()), UsageStatDay::getAppId, "app");
     }
 
     /**
-     * 分组统计（应用维度输出可读名称）。
+     * 分组统计。名称替换按维度分发（批 3a US5/D8）：
+     * app 维度→应用名；channel 维度→渠道自身名（重名回退 name(code)）；其余维度原样输出，杜绝跨实体同 id 错换。
      */
     private List<GroupRowRes> groupStats(LocalDateTime start, LocalDateTime end,
-                                         java.util.function.Function<UsageStatDay, Object> keyFn) {
+                                         java.util.function.Function<UsageStatDay, Object> keyFn, String nameDim) {
         List<UsageStatDay> rows = usageStatRepository.listByDateRange(start.toLocalDate(), end.toLocalDate());
         Map<Object, List<UsageStatDay>> grouped = rows.stream()
                 .filter(r -> keyFn.apply(r) != null)
                 .collect(Collectors.groupingBy(keyFn));
-        Map<Long, String> appNames = new HashMap<>();
-        for (App a : appRepository.findAll()) {
-            appNames.put(a.getId(), a.getName());
+        Map<Long, String> displayNames = new HashMap<>();
+        if ("app".equals(nameDim)) {
+            for (App a : appRepository.findAll()) {
+                displayNames.put(a.getId(), a.getName());
+            }
+        } else if ("channel".equals(nameDim)) {
+            Map<String, Long> codeDup = new HashMap<>();
+            List<Channel> all = channelRepository.findAll();
+            for (Channel c : all) {
+                codeDup.merge(c.getCode() == null ? "" : c.getCode(), 1L, Long::sum);
+            }
+            for (Channel c : all) {
+                boolean dup = c.getCode() != null && codeDup.getOrDefault(c.getCode(), 0L) > 1;
+                displayNames.put(c.getId(), dup ? c.getName() + "(" + c.getCode() + ")" : c.getName());
+            }
         }
         List<GroupRowRes> out = new ArrayList<>();
         for (var e : grouped.entrySet()) {
             List<UsageStatDay> g = e.getValue();
             Object key = e.getKey();
             out.add(new GroupRowRes(
-                    key instanceof Long && appNames.containsKey(key) ? appNames.get(key) : key,
+                    key instanceof Long && displayNames.containsKey(key) ? displayNames.get(key) : key,
                     g.stream().mapToInt(r -> nvl(r.getRequestCount())).sum(),
                     g.stream().mapToInt(r -> nvl(r.getSuccessCount())).sum(),
                     g.stream().mapToLong(r -> nvlL(r.getPromptTokens())).sum(),

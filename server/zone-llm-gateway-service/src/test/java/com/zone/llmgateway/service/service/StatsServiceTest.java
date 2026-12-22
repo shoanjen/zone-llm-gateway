@@ -30,7 +30,7 @@ class StatsServiceTest {
         UsageStatRepository repo = mock(UsageStatRepository.class);
         when(repo.listByDateRange(any(), any())).thenReturn(List.of(
                 statDay(1L, 4, 4), statDay(0L, 2, 0)));
-        StatsService stats = new StatsServiceImpl(repo, mock(QuotaUsageRepository.class), mock(AppRepository.class), mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class));
+        StatsService stats = new StatsServiceImpl(repo, mock(QuotaUsageRepository.class), mock(AppRepository.class), mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class), mock(com.zone.llmgateway.domain.repository.ChannelRepository.class));
         List<GroupRowRes> rows = stats.byChannel(new RangeReq());
         assertEquals(1, rows.size());
         assertEquals(4, rows.get(0).requests());
@@ -39,7 +39,7 @@ class StatsServiceTest {
     @Test
     void byChannel_shouldStillRejectMalformedDate() {
         StatsService stats = new StatsServiceImpl(mock(UsageStatRepository.class),
-                mock(QuotaUsageRepository.class), mock(AppRepository.class), mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class));
+                mock(QuotaUsageRepository.class), mock(AppRepository.class), mock(TeamRepository.class), mock(MemberRepository.class), mock(ApiKeyRepository.class), mock(com.zone.llmgateway.domain.repository.ChannelRepository.class));
         RangeReq req = new RangeReq();
         req.setFrom("2026-13-99");
         org.junit.jupiter.api.Assertions.assertThrows(

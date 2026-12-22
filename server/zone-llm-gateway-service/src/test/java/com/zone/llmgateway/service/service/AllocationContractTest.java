@@ -48,7 +48,7 @@ class AllocationContractTest {
 
     @BeforeEach
     void setUp() {
-        svc = new StatsServiceImpl(usageStats, mock(QuotaUsageRepository.class), apps, teams, members, keys);
+        svc = new StatsServiceImpl(usageStats, mock(QuotaUsageRepository.class), apps, teams, members, keys, mock(com.zone.llmgateway.domain.repository.ChannelRepository.class));
         when(usageStats.listByDateRange(any(), any())).thenReturn(List.of(
                 stat(5L, 9L, 7L, 4, 1.00),      // 数据组 · 爱丽丝
                 stat(6L, 0L, 0L, 1, 0.30),      // 未归因（owner 快照缺失）
