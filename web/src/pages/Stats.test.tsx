@@ -62,6 +62,26 @@ describe('Stats · 批3a 签化', () => {
     expect(await screen.findByText('爱丽丝')).toBeInTheDocument();
   });
 
+  it('alloc tab renders rows, bucket and total', async () => {
+    (api as Mock).mockImplementation((...a: unknown[]) => {
+      if (a[1] === '/stats/allocation') return Promise.resolve({
+        rows: [
+          { targetId: 2, targetName: '数据组', parentName: null, requestCount: 4, successCount: 4, totalTokens: 48, cost: 1, ratio: 0.5556 },
+          { targetId: 9, targetName: '平台组', parentName: null, requestCount: 2, successCount: 2, totalTokens: 24, cost: 0.5, ratio: 0.2778 },
+        ],
+        unattributed: { targetId: null, targetName: '未归因', parentName: null, requestCount: 1, successCount: 1, totalTokens: 12, cost: 0.3, ratio: 0.1667 },
+        total: { targetId: null, targetName: '合计', parentName: null, requestCount: 7, successCount: 7, totalTokens: 84, cost: 1.8, ratio: 1 },
+      });
+      return Promise.resolve([]);
+    });
+    render(<Stats />);
+    fireEvent.click(screen.getByText('成本分摊'));
+    await waitFor(() => expect(screen.getByText('数据组')).toBeInTheDocument());
+    expect(screen.getByText('未归因')).toBeInTheDocument();
+    expect(screen.getByText('合计')).toBeInTheDocument();
+    expect((api as Mock).mock.calls.some((c) => c[1] === '/stats/allocation' && (c[2] as { groupBy?: string }).groupBy === 'TEAM')).toBe(true);
+  });
+
   it('key tab shows limits, deleted fallback and pager total', async () => {
     render(<Stats />);
     fireEvent.click(screen.getByText('密钥'));

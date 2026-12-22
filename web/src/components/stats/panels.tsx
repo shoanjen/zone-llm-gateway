@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Select } from 'antd';
-import api from '../../api/client';
+import api, { downloadFile } from '../../api/client';
 import Pager from '../Pager';
 import EmptyState from '../EmptyState';
 
@@ -177,4 +177,85 @@ export function KeyPanel({ from, to }: { from?: string; to?: string }) {
       {total > 0 && <Pager page={page} size={size} total={total} onChange={(p, s) => { setPage(p); setSize(s); }} />}
     </div>
   );
+}
+
+export interface AllocRow { targetId: number | null; targetName: string; parentName: string | null; requestCount: number; successCount: number; totalTokens: number; cost: number; ratio: number; }
+export interface AllocView { rows: AllocRow[]; unattributed: AllocRow | null; total: AllocRow; }
+
+const GROUPS: { id: 'TEAM' | 'APP' | 'MEMBER'; label: string }[] = [
+  { id: 'TEAM', label: '按团队' }, { id: 'APP', label: '按项目' }, { id: 'MEMBER', label: '按成员' },
+];
+
+/** 成本分摊（批 3a US2）：维度分段 + 未归因桶（团队管理员视图为 null 仅并合计）+ 合计行 + 同口径导出 */
+export function AllocPanel({ from, to }: { from?: string; to?: string }) {
+  const [groupBy, setGroupBy] = useState<'TEAM' | 'APP' | 'MEMBER'>('TEAM');
+  const [view, setView] = useState<AllocView | null>(null);
+  useEffect(() => {
+    (async () => { setView(await api<AllocView>('POST', '/stats/allocation', { from, to, groupBy })); })();
+  }, [from, to, groupBy]);
+  if (!view) return <div className="gw-card"><EmptyState title="分摊口径加载中" /></div>;
+  const moneyCell = (r: AllocRow, strong = false) => (
+    <td className="mono" style={{ ...TD, fontWeight: strong ? 600 : 400 }}>{money(r.cost)}</td>
+  );
+  return (
+    <div className="gw-card">
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {GROUPS.map((g) => (
+          <button key={g.id} className="btn" style={{ padding: '5px 14px', fontSize: 12, ...(groupBy === g.id ? { background: 'rgba(79,70,229,.12)', color: 'var(--primary)', borderColor: 'rgba(79,70,229,.4)' } : {}) }}
+            onClick={() => setGroupBy(g.id)}>{g.label}</button>
+        ))}
+        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>行合计 = 平台总账（±四舍五入），与导出 CSV 同口径</span>
+        <button className="btn-ghost" style={{ marginLeft: 'auto', fontSize: 12, padding: '6px 12px' }}
+          onClick={() => downloadFile(`/api/admin/v1/stats/allocation/export.csv?from=${from ?? ''}&to=${to ?? ''}&groupBy=${groupBy}`, 'allocation.csv')}>
+          <i className="fa-solid fa-download" style={{ marginRight: 6 }} />导出 CSV
+        </button>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ minWidth: 860 }}>
+          <thead><tr>
+            {GROUPS[0] && [gLabel(groupBy), '上级', '调用', '成功', 'tokens', '成本', '占比'].map((h) => <th key={h} style={TH}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {view.rows.map((r) => (
+              <tr key={`${r.targetId}-${r.targetName}`}>
+                <td style={{ ...TD, fontWeight: 500 }}>{r.targetName}</td>
+                <td style={{ ...TD, color: 'var(--text-muted)' }}>{r.parentName ?? '—'}</td>
+                <td className="mono" style={TD}>{fmt(r.requestCount)}</td>
+                <td className="mono" style={{ ...TD, color: succColor(r.requestCount, r.successCount) }}>{fmt(r.successCount)}</td>
+                <td className="mono" style={TD}>{fmt(r.totalTokens)}</td>
+                {moneyCell(r)}
+                <td className="mono" style={{ ...TD, color: 'var(--text-secondary)' }}>{(r.ratio * 100).toFixed(1)}%</td>
+              </tr>
+            ))}
+            {view.unattributed && (
+              <tr>
+                <td style={{ ...TD, color: 'var(--text-muted)' }} title="升级前历史/无法追溯归属密钥的行">
+                  <i className="fa-solid fa-circle-question" style={{ marginRight: 6 }} />{view.unattributed.targetName}
+                </td>
+                <td style={{ ...TD, color: 'var(--text-muted)' }}><span className="badge" style={{ fontSize: 10 }}>key/owner 快照缺失</span></td>
+                <td className="mono" style={TD}>{fmt(view.unattributed.requestCount)}</td>
+                <td className="mono" style={TD}>{fmt(view.unattributed.successCount)}</td>
+                <td className="mono" style={TD}>{fmt(view.unattributed.totalTokens)}</td>
+                {moneyCell(view.unattributed)}
+                <td className="mono" style={{ ...TD, color: 'var(--text-secondary)' }}>{(view.unattributed.ratio * 100).toFixed(1)}%</td>
+              </tr>
+            )}
+            <tr>
+              <td style={{ ...TD, fontWeight: 600, borderTop: '2px solid var(--border-strong)' }}>{view.total.targetName}</td>
+              <td style={{ ...TD, borderTop: '2px solid var(--border-strong)' }} />
+              <td className="mono" style={{ ...TD, fontWeight: 600, borderTop: '2px solid var(--border-strong)' }}>{fmt(view.total.requestCount)}</td>
+              <td className="mono" style={{ ...TD, borderTop: '2px solid var(--border-strong)' }}>{fmt(view.total.successCount)}</td>
+              <td className="mono" style={{ ...TD, borderTop: '2px solid var(--border-strong)' }}>{fmt(view.total.totalTokens)}</td>
+              {moneyCell(view.total, true)}
+              <td className="mono" style={{ ...TD, borderTop: '2px solid var(--border-strong)' }}>100%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function gLabel(g: string) {
+  return g === 'TEAM' ? '团队' : g === 'APP' ? '项目' : '成员';
 }

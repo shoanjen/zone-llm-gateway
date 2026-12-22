@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { Select } from 'antd';
 import api, { downloadFile } from '../api/client';
-import { TeamPanel, MemberPanel, KeyPanel } from '../components/stats/panels';
+import { TeamPanel, MemberPanel, KeyPanel, AllocPanel } from '../components/stats/panels';
 
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }
 interface GroupRow { key: string; requests: number; success: number; promptTokens: number; completionTokens: number; tokens: number; cost: number; latencyAvgMs: number; }
 
 /** 用量统计签宿主（批 3a 签化，1:1 对齐 prototype/pages/usage.html）：总览/团队/成员/密钥（分摊与预算随后签） */
 export default function Stats() {
-  const [tab, setTab] = useState<'overview' | 'team' | 'member' | 'key'>('overview');
+  const [tab, setTab] = useState<'overview' | 'team' | 'member' | 'key' | 'alloc'>('overview');
   const [memberTeamId, setMemberTeamId] = useState<number | null>(null);
   const [days, setDays] = useState(7);
   const [trend, setTrend] = useState<TrendRow[]>([]);
@@ -80,9 +80,9 @@ export default function Stats() {
     await downloadFile(`/api/admin/v1/stats/cost/export.csv?from=${from}&to=${to}`, 'cost-report.csv');
   };
 
-  const tabs: { id: 'overview' | 'team' | 'member' | 'key'; label: string }[] = [
+  const tabs: { id: 'overview' | 'team' | 'member' | 'key' | 'alloc'; label: string }[] = [
     { id: 'overview', label: '总览' }, { id: 'team', label: '团队' },
-    { id: 'member', label: '成员' }, { id: 'key', label: '密钥' },
+    { id: 'member', label: '成员' }, { id: 'key', label: '密钥' }, { id: 'alloc', label: '成本分摊' },
   ];
   const tabBtn = (id: string, label: string) => (
     <button key={id} className="btn" onClick={() => setTab(id as typeof tab)}
@@ -98,6 +98,7 @@ export default function Stats() {
     {tab === 'team' && <TeamPanel from={from} to={to} onDrill={(tid) => { setMemberTeamId(tid); setTab('member'); }} />}
     {tab === 'member' && <MemberPanel from={from} to={to} teamId={memberTeamId} onTeamChange={setMemberTeamId} />}
     {tab === 'key' && <KeyPanel from={from} to={to} />}
+    {tab === 'alloc' && <AllocPanel from={from} to={to} />}
 
     {tab === 'overview' && (
     <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
