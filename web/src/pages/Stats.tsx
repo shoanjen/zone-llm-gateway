@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { Select } from 'antd';
 import api, { downloadFile } from '../api/client';
+import { TeamPanel, MemberPanel, KeyPanel } from '../components/stats/panels';
 
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }
 interface GroupRow { key: string; requests: number; success: number; promptTokens: number; completionTokens: number; tokens: number; cost: number; latencyAvgMs: number; }
 
-/** 用量统计（1:1 对齐 prototype/pages/stats.html：token 堆叠 / 分布饼图 / 渠道成功率 + 成本卡 / CSV 导出） */
+/** 用量统计签宿主（批 3a 签化，1:1 对齐 prototype/pages/usage.html）：总览/团队/成员/密钥（分摊与预算随后签） */
 export default function Stats() {
+  const [tab, setTab] = useState<'overview' | 'team' | 'member' | 'key'>('overview');
+  const [memberTeamId, setMemberTeamId] = useState<number | null>(null);
   const [days, setDays] = useState(7);
   const [trend, setTrend] = useState<TrendRow[]>([]);
   const [byModel, setByModel] = useState<GroupRow[]>([]);
@@ -23,6 +26,9 @@ export default function Stats() {
   useEffect(() => { load(); }, [days]);
 
   const range = `${days}d`;
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const from = iso(new Date(Date.now() - (days - 1) * 86400000));
+  const to = iso(new Date());
   const stackOption = {
     backgroundColor: 'transparent',
     grid: { left: 52, right: 20, top: 26, bottom: 26 },
@@ -74,7 +80,26 @@ export default function Stats() {
     await downloadFile(`/api/admin/v1/stats/cost/export.csv?from=${from}&to=${to}`, 'cost-report.csv');
   };
 
+  const tabs: { id: 'overview' | 'team' | 'member' | 'key'; label: string }[] = [
+    { id: 'overview', label: '总览' }, { id: 'team', label: '团队' },
+    { id: 'member', label: '成员' }, { id: 'key', label: '密钥' },
+  ];
+  const tabBtn = (id: string, label: string) => (
+    <button key={id} className="btn" onClick={() => setTab(id as typeof tab)}
+      style={tab === id ? { background: 'rgba(79,70,229,.1)', color: 'var(--primary)', borderColor: 'rgba(79,70,229,.3)' } : {}}>
+      {label}
+    </button>
+  );
+
   return (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', gap: 6 }}>{tabs.map((t) => tabBtn(t.id, t.label))}</div>
+
+    {tab === 'team' && <TeamPanel from={from} to={to} onDrill={(tid) => { setMemberTeamId(tid); setTab('member'); }} />}
+    {tab === 'member' && <MemberPanel from={from} to={to} teamId={memberTeamId} onTeamChange={setMemberTeamId} />}
+    {tab === 'key' && <KeyPanel from={from} to={to} />}
+
+    {tab === 'overview' && (
     <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
       <div className="gw-card fade-up" style={{ padding: 20, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -124,6 +149,8 @@ export default function Stats() {
         <ReactECharts option={chanOption} style={{ height: 220 }} notMerge />
       </div>
     </div>
+    )}
+  </div>
   );
 }
 
