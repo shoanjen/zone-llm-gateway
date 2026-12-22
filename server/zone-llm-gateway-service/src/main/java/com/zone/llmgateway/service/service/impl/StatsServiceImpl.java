@@ -342,7 +342,7 @@ public class StatsServiceImpl implements StatsService {
                 default -> name = id == 0L ? "未分团队" : teamNames.getOrDefault(id, "未知团队 #" + id);
             }
             List<UsageStatDay> g = e.getValue();
-            out.add(new AllocationRowRes("TEAM".equals(groupBy) || "APP".equals(groupBy) ? id : id,
+            out.add(new AllocationRowRes(id,
                     name, parent, countOf(g), successOf(g), tokensOf(g), sumCostOf(g), ratio(sumCostOf(g), total)));
         }
         return out;
@@ -394,10 +394,10 @@ public class StatsServiceImpl implements StatsService {
             teamNames.put(t.getId(), t.getName());
         }
         Map<Object, List<UsageStatDay>> grouped = rows.stream()
-                .collect(Collectors.groupingBy(r -> appTeam.getOrDefault(r.getAppId(), null)));
+                .collect(Collectors.groupingBy(r -> appTeam.get(r.getAppId()) == null ? 0L : appTeam.get(r.getAppId())));
         List<GroupRowRes> out = new ArrayList<>();
         for (var e : grouped.entrySet()) {
-            Object key = e.getKey() == null ? UNATTRIBUTED_LABEL : teamNames.getOrDefault((Long) e.getKey(), "未知团队");
+            Object key = ((Long) e.getKey()) == 0L ? UNATTRIBUTED_LABEL : teamNames.getOrDefault((Long) e.getKey(), "未知团队");
             out.add(sumRow(key, e.getValue()));
         }
         out.sort((a, b) -> b.cost().compareTo(a.cost()));

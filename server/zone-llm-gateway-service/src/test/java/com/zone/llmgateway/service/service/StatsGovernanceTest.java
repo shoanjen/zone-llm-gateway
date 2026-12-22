@@ -133,6 +133,14 @@ class StatsGovernanceTest {
     }
 
     @Test
+    void byTeam_deletedAppRow_fallsIntoUnlabeledBucket_notNpe() {
+        when(usageStats.listByDateRange(any(), any())).thenReturn(List.of(
+                stat(999L, "x", 1L, 9L, 7L, 1, 1, 10, "0.10")));   // 应用已删，无团队归属
+        List<GroupRowRes> rows = svc.byTeam(new RangeReq());
+        assertEquals(List.of(StatsServiceImpl.UNATTRIBUTED_LABEL), rows.stream().map(GroupRowRes::key).toList());
+    }
+
+    @Test
     void byTeam_platformAdmin_teamAttributionAlwaysComplete() {
         // D1：日账行 appId 恒有值 → 团队维度无未归因（未归因桶属密钥/成员维度与分摊视图）
         List<GroupRowRes> rows = svc.byTeam(new RangeReq());
