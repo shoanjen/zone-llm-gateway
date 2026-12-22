@@ -38,7 +38,7 @@ export default function Apps() {
   const [issued, setIssued] = useState<{ appCode: string; keyName: string; owner?: string | null; plaintext: string } | null>(null);
   // 签发密钥表单（密钥名必填 + 路由链路可选绑定）
   const [issueOpen, setIssueOpen] = useState<App | null>(null);
-  const [issueForm, setIssueForm] = useState({ name: '', routeId: -1, owner: '' });
+  const [issueForm, setIssueForm] = useState({ name: '', routeId: -1, owner: '', qpm: '', conc: '', daily: '' });
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
   // 抽屉内签发后刷新密钥行
   const [drawerTick, setDrawerTick] = useState(0);
@@ -159,7 +159,11 @@ export default function Apps() {
   };
 
   const issueKey = (a: App) => {
-    setIssueForm({ name: '', routeId: -1, owner: '' });
+    // 批 3a US4 功能友好：限额建议值自动带出（项目 QPM ÷ 在用密钥数派生），可改可清空（清空=不设限）
+    const n = (a.keyCount ?? 0) + 1;
+    const sugQpm = Math.max(1, Math.ceil((a.qpmLimit ?? 60) / n));
+    const sugDaily = a.monthlyTokenQuota && a.monthlyTokenQuota > 0 ? Math.max(1000, Math.round(a.monthlyTokenQuota / 30 / n)) : '';
+    setIssueForm({ name: '', routeId: -1, owner: '', qpm: String(sugQpm), conc: '', daily: sugDaily ? String(sugDaily) : '' });
     setIssueErrors({});
     setIssueOpen(a);
   };
@@ -175,6 +179,9 @@ export default function Apps() {
       name,
       owner: owner || null,
       routeId: issueForm.routeId === -1 ? null : issueForm.routeId,
+      qpmLimit: issueForm.qpm.trim() === '' ? null : Number(issueForm.qpm),
+      concurrencyLimit: issueForm.conc.trim() === '' ? null : Number(issueForm.conc),
+      dailyTokenQuota: issueForm.daily.trim() === '' ? null : Number(issueForm.daily),
     });
     setIssueOpen(null);
     setIssued({ appCode: issueOpen.appCode, keyName: name, owner: owner || null, plaintext: out.plaintext });
@@ -422,6 +429,17 @@ export default function Apps() {
             <Input value={issueForm.owner} onChange={(e) => { setIssueForm({ ...issueForm, owner: e.target.value }); setIssueErrors({}); }}
               placeholder="如 zhang.wei / 张伟" status={issueErrors.owner ? 'error' : undefined} />
           </Field>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Field label="限额 QPM" en="qpm_limit" hint="清空=不设限">
+              <Input value={issueForm.qpm} onChange={(e) => setIssueForm({ ...issueForm, qpm: e.target.value })} placeholder="不设限" />
+            </Field>
+            <Field label="并发" en="concurrency_limit" hint="清空=不设限">
+              <Input value={issueForm.conc} onChange={(e) => setIssueForm({ ...issueForm, conc: e.target.value })} placeholder="不设限" />
+            </Field>
+            <Field label="日 token" en="daily_token_quota" hint="清空=不设限">
+              <Input value={issueForm.daily} onChange={(e) => setIssueForm({ ...issueForm, daily: e.target.value })} placeholder="不设限" />
+            </Field>
+          </div>
           <Field label="路由链路" en="route_id" hint="悬浮或选择路由可实时预览链路；该密钥的调用优先走此链路（覆盖应用默认），不选则跟随应用默认">
             {(() => {
               // 与绑定弹窗同款实时预览：悬浮选项即切换，未悬浮回落到已选值
@@ -470,7 +488,7 @@ export default function Apps() {
         routes={routes.map((r) => ({ id: r.id, alias: r.alias }))}
         open={!!keysDrawer}
         onClose={() => setKeysDrawer(null)}
-        onIssue={(a) => { const src = keysDrawer!; setIssueForm({ name: '', routeId: -1, owner: '' }); setIssueErrors({}); setIssueOpen({ ...src, ...a }); }}
+        onIssue={(a) => { const src = keysDrawer!; issueKey({ ...src, ...a }); }}
         onBind={(k) => { setRouteChoice(k.routeId ?? null); setKeyRouteModal({ keyId: k.id, keyName: k.name, current: k.routeId ?? null, appDefault: routes.find((r) => r.id === k.routeId) ?? null }); }}
         onChanged={load}
         refreshTick={drawerTick}

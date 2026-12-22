@@ -26,6 +26,18 @@ interface TeamRow {
   memberCount: number; projectCount: number;
 }
 interface IdentityRef { id: number; source: string; externalId: string; displayName?: string | null; }
+interface MemberUsage { memberId: number; name: string; requestCount: number; successCount: number; totalTokens: number; cost: number; ratio: number | null; }
+interface KeyUsage { keyId: number; keyName: string; maskedPrefix: string | null; appName: string | null; todayTokens: number; cost: number; totalTokens: number; requestCount: number; qpmLimit?: number | null; concurrencyLimit?: number | null; dailyTokenQuota?: number | null; status: number | null; }
+
+const openUsage = async (m: MemberRow, setUsageModal: (v: { name: string; summary: MemberUsage; keys: KeyUsage[]; loading: boolean } | null) => void) => {
+  setUsageModal({ name: m.name, summary: null as unknown as MemberUsage, keys: [], loading: true });
+  try {
+    const d = await api<{ usageSummary: MemberUsage; keys: KeyUsage[] }>('POST', '/members/detail', { id: m.id });
+    setUsageModal({ name: m.name, summary: d.usageSummary, keys: d.keys ?? [], loading: false });
+  } catch {
+    setUsageModal(null);
+  }
+};
 
 const ROLE_LABEL: Record<string, string> = {
   PLATFORM_ADMIN: '平台管理员', MEMBER: '普通成员', READ_ONLY: '只读',
@@ -66,6 +78,7 @@ export default function Members() {
   const [resetPassword, setResetPassword] = useState('');
   const [resetIssued, setResetIssued] = useState<string | null>(null);
   // 绑定身份
+  const [usageModal, setUsageModal] = useState<{ name: string; summary: MemberUsage; keys: KeyUsage[]; loading: boolean } | null>(null);
   const [bindModal, setBindModal] = useState<MemberRow | null>(null);
   const [bindForm, setBindForm] = useState({ source: 'FEISHU', externalId: '', displayName: '' });
   // 团队 Tab：新建/编辑团队 + 成员角色
@@ -290,6 +303,10 @@ export default function Members() {
                       onClick={() => { setResetModal(m); setResetIssued(null); setResetPassword(''); }} style={{ fontSize: 12, padding: '4px 8px' }}>
                       <KeyOutlined />
                     </button>
+                    <button className="btn-ghost" title="用量汇总（本月跨密钥合计）"
+                      onClick={() => openUsage(m, setUsageModal)} style={{ fontSize: 12, padding: '4px 8px' }}>
+                      <i className="fa-solid fa-chart-simple" />
+                    </button>
                     <button className="btn-ghost" title="绑定登录身份"
                       onClick={() => { setBindModal(m); setBindForm({ source: 'FEISHU', externalId: '', displayName: '' }); }} style={{ fontSize: 12, padding: '4px 8px' }}>
                       <LinkOutlined />
@@ -436,6 +453,50 @@ export default function Members() {
         <Field label="新密码" en="newPassword" hint="留空=自动生成随机口令；重置后该成员全部会话吊销（强制重新登录）">
           <Input.Password value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} placeholder="留空=自动生成" />
         </Field>
+      </Modal>
+
+      {/* 用量汇总（批 3a US4 成员跨密钥合计） */}
+      <Modal open={!!usageModal} title={`用量汇总 · ${usageModal?.name ?? ''}（本月）`} onCancel={() => setUsageModal(null)} footer={null} width={640}>
+        {usageModal && !usageModal.loading && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <div className="gw-card" style={{ padding: '10px 14px', background: 'var(--bg-surface)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>本月成本（跨其全部密钥合计）</div>
+                <div className="mono" style={{ fontSize: 18, fontWeight: 600 }}>¥{(usageModal.summary?.cost ?? 0).toFixed(2)}</div>
+              </div>
+              <div className="gw-card" style={{ padding: '10px 14px', background: 'var(--bg-surface)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>本月 tokens / 调用</div>
+                <div className="mono" style={{ fontSize: 18, fontWeight: 600 }}>{(usageModal.summary?.totalTokens ?? 0).toLocaleString()}
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}> · {(usageModal.summary?.requestCount ?? 0).toLocaleString()} 次</span></div>
+              </div>
+            </div>
+            <table style={{ width: '100%', fontSize: 12 }}>
+              <thead><tr>{['密钥', '项目', '今日 tokens', '限额', '本月成本'].map((h) => (
+                <th key={h} style={{ textAlign: 'left', padding: '8px 10px', fontSize: 11, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>{h}</th>))}</tr></thead>
+              <tbody>
+                {usageModal.keys.map((k) => (
+                  <tr key={k.keyId}>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid var(--border)' }}>{k.keyName}</td>
+                    <td className="mono" style={{ padding: '9px 10px', borderBottom: '1px solid var(--border)', fontSize: 11 }}>{k.appName ?? '—'}</td>
+                    <td className="mono" style={{ padding: '9px 10px', borderBottom: '1px solid var(--border)' }}>{k.todayTokens.toLocaleString()}</td>
+                    <td className="mono" style={{ padding: '9px 10px', borderBottom: '1px solid var(--border)' }}>
+                      {k.qpmLimit || k.concurrencyLimit || k.dailyTokenQuota
+                        ? `${k.qpmLimit ?? '—'}/${k.concurrencyLimit ?? '—'}/${k.dailyTokenQuota ? Math.round(k.dailyTokenQuota / 1000) + 'k' : '—'}`
+                        : <span style={{ color: 'var(--text-muted)' }}>不设限</span>}
+                    </td>
+                    <td className="mono" style={{ padding: '9px 10px', borderBottom: '1px solid var(--border)' }}>¥{(k.cost ?? 0).toFixed(2)}</td>
+                  </tr>
+                ))}
+                {usageModal.keys.length === 0 && (
+                  <tr><td colSpan={5} style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>该成员名下暂无密钥用量</td></tr>
+                )}
+              </tbody>
+            </table>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
+              成员级不另设强制总闸（密钥限额独立判定）；此为跨密钥汇总视图，管理员可查任意成员同款。
+            </div>
+          </>
+        )}
       </Modal>
 
       {/* 绑定登录身份 */}

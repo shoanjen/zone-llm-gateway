@@ -15,14 +15,22 @@ interface KeyRow {
   id: number; appId: number; name: string; keyDisplay: string; status: number;
   routeId?: number | null; ownerDisplay?: string | null; owner?: string | null;
   lastUsedAt?: string | null; createdAt?: string | null;
+  qpmLimit?: number | null; concurrencyLimit?: number | null; dailyTokenQuota?: number | null;
 }
+
+const limitText = (k: KeyRow) => {
+  if (!k.qpmLimit && !k.concurrencyLimit && !k.dailyTokenQuota) return null;
+  const d = (k.dailyTokenQuota ?? 0) >= 1_000_000 ? `${+(k.dailyTokenQuota! / 1_000_000).toFixed(1)}M`
+    : (k.dailyTokenQuota ?? 0) >= 1000 ? `${Math.round(k.dailyTokenQuota! / 1000)}k` : (k.dailyTokenQuota ?? '—');
+  return `${k.qpmLimit ?? '—'}/${k.concurrencyLimit ?? '—'}/${d}`;
+};
 interface ProjectQuota { id: number; name: string; dailyTokenQuota: number; monthlyTokenQuota: number; }
 interface PortalProject { id: number; name: string; teamName?: string | null; }
 interface ModelRow { alias: string; name?: string | null; capability?: string | null; contextLength?: number | null; }
 
 export default function Portal() {
   const { message } = App.useApp();
-  const [overview, setOverview] = useState<{ keyCount: number; projects: ProjectQuota[] } | null>(null);
+  const [overview, setOverview] = useState<{ keyCount: number; projects: ProjectQuota[]; myUsage?: { monthRequests: number; monthTokens: number; monthCost: number } | null } | null>(null);
   const [keys, setKeys] = useState<KeyRow[]>([]);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
@@ -30,13 +38,13 @@ export default function Portal() {
   const [projects, setProjects] = useState<PortalProject[]>([]);
   const [models, setModels] = useState<ModelRow[]>([]);
   const [issueOpen, setIssueOpen] = useState(false);
-  const [form, setForm] = useState({ projectId: null as number | null, name: '' });
+  const [form, setForm] = useState({ projectId: null as number | null, name: '', qpm: '', conc: '', daily: '' });
   const [issued, setIssued] = useState<{ name: string; plaintext: string } | null>(null);
   const [samplesModal, setSamplesModal] = useState<ModelRow | null>(null);
 
   const load = async () => {
     const [ov, kp, pr, md] = await Promise.all([
-      api<{ keyCount: number; projects: ProjectQuota[] }>('POST', '/portal/overview', {}),
+      api<{ keyCount: number; projects: ProjectQuota[]; myUsage?: { monthRequests: number; monthTokens: number; monthCost: number } | null }>('POST', '/portal/overview', {}),
       api<{ total: number; records: KeyRow[] }>('POST', '/portal/keys/page', { page, size }),
       fetchAllPages<PortalProject>('/portal/projects'),
       api<ModelRow[]>('POST', '/portal/models', {}),
@@ -54,11 +62,15 @@ export default function Portal() {
       message.warning('请选择归属项目并填写密钥名');
       return;
     }
-    const out = await api<{ plaintext: string }>('POST', '/portal/keys/issue',
-      { appId: form.projectId, name: form.name.trim() });
+    const out = await api<{ plaintext: string }>('POST', '/portal/keys/issue', {
+      appId: form.projectId, name: form.name.trim(),
+      qpmLimit: form.qpm.trim() === '' ? null : Number(form.qpm),
+      concurrencyLimit: form.conc.trim() === '' ? null : Number(form.conc),
+      dailyTokenQuota: form.daily.trim() === '' ? null : Number(form.daily),
+    });
     setIssueOpen(false);
     setIssued({ name: form.name.trim(), plaintext: out.plaintext });
-    setForm({ projectId: null, name: '' });
+    setForm({ projectId: null, name: '', qpm: '', conc: '', daily: '' });
     load();
   };
 
@@ -87,6 +99,13 @@ export default function Portal() {
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>我的密钥</div>
           <div style={{ fontSize: 26, fontWeight: 600, marginTop: 4 }}>{overview?.keyCount ?? '—'}</div>
         </div>
+        <div className="gw-card" style={{ padding: '16px 20px' }} title="日账归属快照口径，滞后 ≤1 分钟">
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>本月用量</div>
+          <div style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }} className="mono">¥{(overview?.myUsage?.monthCost ?? 0).toFixed(2)}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="mono">
+            {(overview?.myUsage?.monthTokens ?? 0).toLocaleString()} tokens · {(overview?.myUsage?.monthRequests ?? 0).toLocaleString()} 次
+          </div>
+        </div>
         {(overview?.projects ?? []).map((p) => (
           <div key={p.id} className="gw-card" style={{ padding: '16px 20px' }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.name} · 配额</div>
@@ -109,14 +128,14 @@ export default function Portal() {
       <div className="gw-card" style={{ overflowX: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
           <span style={{ fontWeight: 500 }}>我的密钥</span>
-          <button className="btn-primary" onClick={() => { setForm({ projectId: projects[0]?.id ?? null, name: '' }); setIssueOpen(true); }}>
+          <button className="btn-primary" onClick={() => { setForm({ projectId: projects[0]?.id ?? null, name: '', qpm: '', conc: '', daily: '' }); setIssueOpen(true); }}>
             <PlusOutlined style={{ marginRight: 6 }} />签发密钥
           </button>
         </div>
         <table style={{ minWidth: 720 }}>
           <thead>
             <tr>
-              {['状态', '名称', '密钥', '归属', '最近使用', '创建', '操作'].map((h) => (
+              {['状态', '名称', '密钥', '归属', '限额', '最近使用', '创建', '操作'].map((h) => (
                 <th key={h} style={{ textAlign: 'left', padding: '10px 14px', fontSize: 11, color: 'var(--text-muted)', fontWeight: 500, borderBottom: '1px solid var(--border)' }}>{h}</th>
               ))}
             </tr>
@@ -132,6 +151,11 @@ export default function Portal() {
                 <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontWeight: 500 }}>{k.name}</td>
                 <td className="mono" style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontSize: 11 }}>{k.keyDisplay}</td>
                 <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontSize: 12 }}>{k.ownerDisplay ?? k.owner ?? '—'}</td>
+                <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)' }}>
+                  {limitText(k)
+                    ? <span className="badge mono" style={{ borderColor: 'rgba(79,70,229,.4)', color: 'var(--primary)', fontSize: 11 }}>{limitText(k)}</span>
+                    : <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>不设限</span>}
+                </td>
                 <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: 12 }}>{k.lastUsedAt ? String(k.lastUsedAt).slice(0, 16).replace('T', ' ') : '—'}</td>
                 <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: 12 }}>{k.createdAt ? String(k.createdAt).slice(0, 10) : '—'}</td>
                 <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
@@ -201,6 +225,18 @@ export default function Portal() {
         <Field label="密钥名称" en="name" required>
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="my-key" className="mono" />
         </Field>
+        <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+          <Field label="限额 QPM" en="qpm_limit" hint="清空=不设限">
+            <Input value={form.qpm} onChange={(e) => setForm({ ...form, qpm: e.target.value })} placeholder="—" />
+          </Field>
+          <Field label="并发" en="concurrency_limit" hint="清空=不设限">
+            <Input value={form.conc} onChange={(e) => setForm({ ...form, conc: e.target.value })} placeholder="—" />
+          </Field>
+          <Field label="日 token" en="daily_token_quota" hint="清空=不设限">
+            <Input value={form.daily} onChange={(e) => setForm({ ...form, daily: e.target.value })} placeholder="—" />
+          </Field>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>限额与项目级约束同时生效，以更严者拒；后续可在密钥表格调整。</div>
       </Modal>
 
       {/* 明文一次性 */}
