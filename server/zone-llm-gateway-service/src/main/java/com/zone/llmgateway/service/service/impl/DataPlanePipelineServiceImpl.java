@@ -17,6 +17,7 @@ import com.zone.llmgateway.domain.service.RouteBindingResolver;
 import com.zone.llmgateway.domain.valueobject.ConfigSnapshot;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
+import com.zone.llmgateway.domain.valueobject.LimitSubject;
 import com.zone.llmgateway.domain.valueobject.PipelineContext;
 import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.service.manager.FailoverEngine;
@@ -67,20 +68,20 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
         App app = ctx.getApp();
         int qpm = app.getQpmLimit() != null && app.getQpmLimit() > 0
                 ? app.getQpmLimit() : props.getRatelimit().getDefaultQpm();
-        if (!rateLimiter.tryAcquireQpm(app.getId(), qpm)) {
+        if (!rateLimiter.tryAcquireQpm(LimitSubject.app(app.getId()), qpm)) {
             throw new GatewayException(GatewayErrorCode.RATE_LIMITED,
                     "rate limit exceeded: qpm=" + qpm + " (app: " + app.getAppCode() + ")");
         }
         int conc = app.getConcurrencyLimit() != null && app.getConcurrencyLimit() > 0
                 ? app.getConcurrencyLimit() : props.getRatelimit().getDefaultConcurrency();
-        if (!concurrencyLimiter.tryAcquire(app.getId(), conc)) {
+        if (!concurrencyLimiter.tryAcquire(LimitSubject.app(app.getId()), conc)) {
             throw new GatewayException(GatewayErrorCode.RATE_LIMITED,
                     "concurrency limit exceeded: " + conc + " (app: " + app.getAppCode() + ")");
         }
         try {
             precheckQuota(app);
         } catch (GatewayException e) {
-            concurrencyLimiter.release(app.getId());
+            concurrencyLimiter.release(LimitSubject.app(app.getId()));
             throw e;
         }
     }
@@ -181,7 +182,7 @@ public class DataPlanePipelineServiceImpl implements DataPlanePipelineService {
     }
 
     private void doReleaseConcurrency(PipelineContext ctx) {
-        concurrencyLimiter.release(ctx.getApp().getId());
+        concurrencyLimiter.release(LimitSubject.app(ctx.getApp().getId()));
     }
 
     /**

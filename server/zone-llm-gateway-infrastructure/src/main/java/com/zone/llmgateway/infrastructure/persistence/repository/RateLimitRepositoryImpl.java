@@ -1,6 +1,7 @@
 package com.zone.llmgateway.infrastructure.persistence.repository;
 
 import com.zone.llmgateway.domain.repository.RateLimitRepository;
+import com.zone.llmgateway.domain.valueobject.LimitSubject;
 import com.zone.middleware.log.ZoneLog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -37,8 +38,8 @@ public class RateLimitRepositoryImpl implements RateLimitRepository {
     private volatile long lastWarnAt = 0;
 
     @Override
-    public long currentQpmCount(long appId, int limit) {
-        String key = KEY_PREFIX + appId + ":" + LocalDateTime.now().format(MINUTE_FMT);
+    public long currentQpmCount(LimitSubject subject, int limit) {
+        String key = KEY_PREFIX + subject.token() + ":" + LocalDateTime.now().format(MINUTE_FMT);
         if (redis != null) {
             try {
                 String v = redis.opsForValue().get(key);
@@ -52,11 +53,11 @@ public class RateLimitRepositoryImpl implements RateLimitRepository {
     }
 
     @Override
-    public boolean tryAcquireQpm(long appId, int qpmLimit) {
+    public boolean tryAcquireQpm(LimitSubject subject, int qpmLimit) {
         if (qpmLimit <= 0) {
             return true;
         }
-        String key = KEY_PREFIX + appId + ":" + LocalDateTime.now().format(MINUTE_FMT);
+        String key = KEY_PREFIX + subject.token() + ":" + LocalDateTime.now().format(MINUTE_FMT);
         if (redis != null) {
             try {
                 Long c = redis.execute(INCR_WINDOW, List.of(key), "130");

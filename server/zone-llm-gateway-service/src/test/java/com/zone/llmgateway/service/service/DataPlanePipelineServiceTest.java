@@ -17,6 +17,7 @@ import com.zone.llmgateway.domain.service.RouteSelector;
 import com.zone.llmgateway.domain.valueobject.ChannelView;
 import com.zone.llmgateway.domain.valueobject.UpstreamFrame;
 import com.zone.llmgateway.domain.valueobject.UpstreamResult;
+import com.zone.llmgateway.domain.valueobject.LimitSubject;
 import com.zone.llmgateway.domain.valueobject.PipelineContext;
 import com.zone.llmgateway.domain.valueobject.UpstreamAttempt;
 import com.zone.llmgateway.service.manager.FailoverEngine;
@@ -100,19 +101,19 @@ class DataPlanePipelineServiceTest {
     @Test
     void governance_shouldRejectInOrder() {
         PipelineContext ctx = ctx();
-        when(rateLimiter.tryAcquireQpm(anyLong(), eq(60))).thenReturn(false);
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), eq(60))).thenReturn(false);
         assertCode(() -> pipeline.checkGovernance(ctx), "rate_limit_exceeded");
-        Mockito.verify(concurrency, never()).tryAcquire(anyLong(), anyInt());
+        Mockito.verify(concurrency, never()).tryAcquire(any(LimitSubject.class), anyInt());
 
-        when(rateLimiter.tryAcquireQpm(anyLong(), eq(60))).thenReturn(true);
-        when(concurrency.tryAcquire(anyLong(), eq(10))).thenReturn(false);
+        when(rateLimiter.tryAcquireQpm(any(LimitSubject.class), eq(60))).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), eq(10))).thenReturn(false);
         assertCode(() -> pipeline.checkGovernance(ctx), "rate_limit_exceeded");
 
-        when(concurrency.tryAcquire(anyLong(), eq(10))).thenReturn(true);
+        when(concurrency.tryAcquire(any(LimitSubject.class), eq(10))).thenReturn(true);
         // 配额预检（规则在 App 实体，用量经仓储）：used=1,000,000 ≥ dailyQuota → daily 超限
         when(quotaRepository.usedOf(anyLong(), eq(QuotaUsageRepository.PERIOD_TYPE_DAY))).thenReturn(1_000_000L);
         assertCode(() -> pipeline.checkGovernance(ctx), "quota_exceeded");
-        verify(concurrency).release(1L);
+        verify(concurrency).release(LimitSubject.app(1L));
         Mockito.verify(events, Mockito.never()).publishEvent(any());
     }
 
