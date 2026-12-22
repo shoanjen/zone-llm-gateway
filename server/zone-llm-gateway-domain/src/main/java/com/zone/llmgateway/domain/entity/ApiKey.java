@@ -44,6 +44,12 @@ public class ApiKey {
     private Long ownerMemberId;
     /** 签发人成员 */
     private Long issuedByMemberId;
+    /** 批 3a 公平使用：每分钟调用上限（NULL/0=不设限） */
+    private Integer qpmLimit;
+    /** 并发上限（NULL/0=不设限） */
+    private Integer concurrencyLimit;
+    /** 每日 token 上限（NULL/0=不设限） */
+    private Long dailyTokenQuota;
 
     /**
      * 签发名称归一：未传/空白兜底 default（保持旧契约，兼容 Playground 等内部调用方）。

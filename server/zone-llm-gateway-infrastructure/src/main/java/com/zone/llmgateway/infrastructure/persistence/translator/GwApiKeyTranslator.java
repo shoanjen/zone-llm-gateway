@@ -28,6 +28,9 @@ public final class GwApiKeyTranslator {
         e.setCreatedAt(d.getCreatedAt());
         e.setCreatedBy(d.getCreatedBy());
         e.setOwnerMemberId(d.getOwnerMemberId());
+        e.setQpmLimit(d.getQpmLimit());
+        e.setConcurrencyLimit(d.getConcurrencyLimit());
+        e.setDailyTokenQuota(d.getDailyTokenQuota());
         e.setIssuedByMemberId(d.getIssuedByMemberId());
         return e;
     }
@@ -49,6 +52,9 @@ public final class GwApiKeyTranslator {
         d.setCreatedAt(e.getCreatedAt());
         d.setCreatedBy(e.getCreatedBy());
         d.setOwnerMemberId(e.getOwnerMemberId());
+        d.setQpmLimit(e.getQpmLimit());
+        d.setConcurrencyLimit(e.getConcurrencyLimit());
+        d.setDailyTokenQuota(e.getDailyTokenQuota());
         d.setIssuedByMemberId(e.getIssuedByMemberId());
         return d;
     }

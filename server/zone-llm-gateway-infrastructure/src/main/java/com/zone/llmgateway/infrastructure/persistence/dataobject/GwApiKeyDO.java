@@ -35,6 +35,10 @@ public class GwApiKeyDO {
      */
     private Integer status;
     private LocalDateTime expireAt;
+    /** 批 3a 公平使用限额（NULL/0=不设限） */
+    private Integer qpmLimit;
+    private Integer concurrencyLimit;
+    private Long dailyTokenQuota;
     private LocalDateTime lastUsedAt;
     private LocalDateTime createdAt;
     private String createdBy;

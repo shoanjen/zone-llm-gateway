@@ -19,6 +19,8 @@ public final class GwUsageStatDayTranslator {
         e.setAppId(d.getAppId());
         e.setAlias(d.getAlias());
         e.setChannelId(d.getChannelId());
+        e.setKeyId(d.getKeyId());
+        e.setOwnerMemberId(d.getOwnerMemberId());
         e.setRequestCount(d.getRequestCount());
         e.setSuccessCount(d.getSuccessCount());
         e.setPromptTokens(d.getPromptTokens());
@@ -38,6 +40,8 @@ public final class GwUsageStatDayTranslator {
         d.setAppId(e.getAppId());
         d.setAlias(e.getAlias());
         d.setChannelId(e.getChannelId());
+        d.setKeyId(e.getKeyId());
+        d.setOwnerMemberId(e.getOwnerMemberId());
         d.setRequestCount(e.getRequestCount());
         d.setSuccessCount(e.getSuccessCount());
         d.setPromptTokens(e.getPromptTokens());

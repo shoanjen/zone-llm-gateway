@@ -22,6 +22,10 @@ public class GwTeamDO {
     private Integer status;
     private String source;
     private String externalId;
+    /** 批 3a 预算列 */
+    private java.math.BigDecimal budgetLimit;
+    private Integer budgetAlertPct;
+    private Integer budgetHardStop;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

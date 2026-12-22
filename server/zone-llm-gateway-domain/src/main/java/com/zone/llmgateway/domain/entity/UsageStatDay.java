@@ -6,10 +6,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * 日聚合（应用×别名×渠道×日）。
+ * 日聚合（应用×别名×渠道×密钥×日；批 3a 归因维）。
  */
 @Data
 public class UsageStatDay {
+
+    /** 未归因桶的归因列取值（升级前历史/无密钥路径） */
+    public static final long UNATTRIBUTED = 0L;
 
     private Long id;
 
@@ -17,6 +20,10 @@ public class UsageStatDay {
     private Long appId;
     private String alias;
     private Long channelId;
+    /** 归因密钥 id；0=未归因桶 */
+    private Long keyId;
+    /** 事件时刻密钥归属成员快照；0=未归因（移交/停用不改历史） */
+    private Long ownerMemberId;
     private Integer requestCount;
     private Integer successCount;
     private Long promptTokens;

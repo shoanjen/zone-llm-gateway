@@ -20,6 +20,9 @@ public final class GwTeamTranslator {
         e.setStatus(d.getStatus());
         e.setSource(d.getSource());
         e.setExternalId(d.getExternalId());
+        e.setBudgetLimit(d.getBudgetLimit());
+        e.setBudgetAlertPct(d.getBudgetAlertPct());
+        e.setBudgetHardStop(d.getBudgetHardStop());
         e.setCreatedAt(d.getCreatedAt());
         e.setUpdatedAt(d.getUpdatedAt());
         return e;
@@ -34,6 +37,9 @@ public final class GwTeamTranslator {
         d.setStatus(e.getStatus());
         d.setSource(e.getSource());
         d.setExternalId(e.getExternalId());
+        d.setBudgetLimit(e.getBudgetLimit());
+        d.setBudgetAlertPct(e.getBudgetAlertPct());
+        d.setBudgetHardStop(e.getBudgetHardStop());
         d.setCreatedAt(e.getCreatedAt());
         d.setUpdatedAt(e.getUpdatedAt());
         return d;

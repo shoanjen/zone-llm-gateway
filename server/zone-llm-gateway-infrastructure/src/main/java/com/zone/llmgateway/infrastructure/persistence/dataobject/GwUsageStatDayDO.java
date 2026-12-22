@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * 日聚合（应用×别名×渠道×日）。
+ * 日聚合（应用×别名×渠道×密钥×日；批 3a 归因维，uk_stat_day 含 key_id）。
  */
 @Data
 @TableName("gw_usage_stat_day")
@@ -22,6 +22,10 @@ public class GwUsageStatDayDO {
     private Long appId;
     private String alias;
     private Long channelId;
+    /** 归因密钥 id；0=未归因桶 */
+    private Long keyId;
+    /** 事件时刻密钥归属成员快照 */
+    private Long ownerMemberId;
     private Integer requestCount;
     private Integer successCount;
     private Long promptTokens;

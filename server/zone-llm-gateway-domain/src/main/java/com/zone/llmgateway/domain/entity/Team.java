@@ -24,9 +24,19 @@ public class Team {
     /** 外部部门稳定 id（LOCAL 为 NULL） */
     private String externalId;
     private LocalDateTime createdAt;
+    /** 批 3a 月度金额预算（元；NULL=未设） */
+    private java.math.BigDecimal budgetLimit;
+    /** 预警阈值百分比（1-100，缺省 80） */
+    private Integer budgetAlertPct;
+    /** 超预算硬停 1/0 */
+    private Integer budgetHardStop;
     private LocalDateTime updatedAt;
 
     // ===== 业务规则 =====
+    /** 硬停开关是否开启（预算未设时恒 false）。 */
+    public boolean isBudgetHardStop() {
+        return budgetHardStop != null && budgetHardStop == 1;
+    }
 
     public boolean isActive() {
         return status != null && status == 1;

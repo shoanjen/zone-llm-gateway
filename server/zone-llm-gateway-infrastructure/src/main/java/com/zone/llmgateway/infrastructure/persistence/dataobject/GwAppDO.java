@@ -33,6 +33,10 @@ public class GwAppDO {
     private Long defaultRouteId;
     private String remark;
     private Long teamId;
+    /** 批 3a 预算列 */
+    private java.math.BigDecimal budgetLimit;
+    private Integer budgetAlertPct;
+    private Integer budgetHardStop;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

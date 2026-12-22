@@ -29,8 +29,19 @@ public class App {
     private String remark;
     /** 归属团队（默认团队由 V3 回填；NULL 仅迁移中间态） */
     private Long teamId;
+    /** 批 3a 月度金额预算（元；NULL=未设） */
+    private java.math.BigDecimal budgetLimit;
+    /** 预警阈值百分比（1-100，缺省 80） */
+    private Integer budgetAlertPct;
+    /** 超预算硬停 1/0（开启须已设预算） */
+    private Integer budgetHardStop;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** 硬停开关是否开启（预算未设时恒 false）。 */
+    public boolean isBudgetHardStop() {
+        return budgetHardStop != null && budgetHardStop == 1;
+    }
 
     // ===== 业务规则（自 AppController 提炼） =====
 
