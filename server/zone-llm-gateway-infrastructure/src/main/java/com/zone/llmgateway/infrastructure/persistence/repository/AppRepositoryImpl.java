@@ -83,6 +83,15 @@ public class AppRepositoryImpl implements AppRepository {
     }
 
     @Override
+    public void setBudget(Long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop) {
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwAppDO>()
+                .eq(GwAppDO::getId, id)
+                .set(GwAppDO::getBudgetLimit, limit)
+                .set(GwAppDO::getBudgetAlertPct, alertPct)
+                .set(GwAppDO::getBudgetHardStop, hardStop));
+    }
+
+    @Override
     public long countByTeam(long teamId) {
         return mapper.selectCount(new LambdaQueryWrapper<GwAppDO>().eq(GwAppDO::getTeamId, teamId));
     }

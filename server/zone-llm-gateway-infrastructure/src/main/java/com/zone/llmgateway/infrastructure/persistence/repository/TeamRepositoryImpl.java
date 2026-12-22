@@ -77,6 +77,15 @@ public class TeamRepositoryImpl implements TeamRepository {
     }
 
     @Override
+    public void setBudget(long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop) {
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwTeamDO>()
+                .eq(GwTeamDO::getId, id)
+                .set(GwTeamDO::getBudgetLimit, limit)
+                .set(GwTeamDO::getBudgetAlertPct, alertPct)
+                .set(GwTeamDO::getBudgetHardStop, hardStop));
+    }
+
+    @Override
     public Team allBySourceAndExternalId(String source, String externalId) {
         return GwTeamTranslator.toEntity(mapper.selectOne(new LambdaQueryWrapper<GwTeamDO>()
                 .eq(GwTeamDO::getSource, source)

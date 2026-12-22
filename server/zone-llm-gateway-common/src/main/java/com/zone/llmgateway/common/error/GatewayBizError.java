@@ -41,7 +41,17 @@ public enum GatewayBizError implements ZoneError {
     /**
      * 初始化向导窗口已关闭（成员表非空后调用 setup 写端点）
      */
-    SETUP_NOT_AVAILABLE("BIZ-7007", "系统已初始化，设置向导不可用");
+    SETUP_NOT_AVAILABLE("BIZ-7007", "系统已初始化，设置向导不可用"),
+
+    /**
+     * 预算参数非法（金额越界/阈值越界/硬停开启但未设预算；批 3a）
+     */
+    BUDGET_INVALID("BIZ-7008", "预算参数非法（金额/阈值越界或硬停未设预算）"),
+
+    /**
+     * 密钥限额字段非法（非正数/类型越界；批 3a，允许严于或宽于项目级、以更严者拒）
+     */
+    KEY_LIMIT_INVALID("BIZ-7009", "密钥限额字段非法");
 
     private final String code;
     private final String message;

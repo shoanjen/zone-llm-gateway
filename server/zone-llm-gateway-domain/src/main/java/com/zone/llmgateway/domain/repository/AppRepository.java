@@ -78,6 +78,16 @@ public interface AppRepository {
      */
     void setDefaultRoute(Long id, Long routeId);
 
+    /**
+     * 批 3a：设置/清除项目预算（三列显式覆盖；limit null=解限，updateById 的 NOT_NULL 策略清不掉故独立方法）。
+     *
+     * @param id 应用 id
+     * @param limit 月度预算金额（null=未设）
+     * @param alertPct 阈值百分比
+     * @param hardStop 硬停 1/0
+     */
+    void setBudget(Long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop);
+
     // ===== 批 2 US1：团队维度 =====
 
     /**

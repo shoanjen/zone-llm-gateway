@@ -70,6 +70,16 @@ public interface TeamRepository {
     void delete(long id);
 
     /**
+     * 批 3a：设置/清除团队预算（三列显式覆盖；limit null=解限）。
+     *
+     * @param id 团队 id
+     * @param limit 月度预算金额（null=未设）
+     * @param alertPct 阈值百分比
+     * @param hardStop 硬停 1/0
+     */
+    void setBudget(long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop);
+
+    /**
      * 按来源+外部部门 id 查同步团队（幂等锚点，US6）。
      *
      * @param source     来源常量
