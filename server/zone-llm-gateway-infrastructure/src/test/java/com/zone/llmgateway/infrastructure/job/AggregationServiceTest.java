@@ -23,7 +23,8 @@ class AggregationServiceTest {
 
     @Test
     void disabled_shouldNotTouchPlatform() {
-        AggregationService service = new AggregationService(platformAccessQuery, statMapper, new GatewayProperties());
+        AggregationService service = new AggregationService(platformAccessQuery, statMapper,
+                mock(com.zone.llmgateway.domain.repository.ApiKeyRepository.class), new GatewayProperties());
         service.recomputeYesterdayAndCleanup();
         verifyNoInteractions(platformAccessQuery, statMapper);
     }
@@ -33,7 +34,8 @@ class AggregationServiceTest {
         GatewayProperties props = new GatewayProperties();
         props.getPlatform().setEnabled(true);
         when(platformAccessQuery.dailyAggregation(any())).thenReturn(List.of());
-        AggregationService service = new AggregationService(platformAccessQuery, statMapper, props);
+        AggregationService service = new AggregationService(platformAccessQuery, statMapper,
+                mock(com.zone.llmgateway.domain.repository.ApiKeyRepository.class), props);
         service.recomputeYesterdayAndCleanup();
         verify(platformAccessQuery).dailyAggregation(any());
     }

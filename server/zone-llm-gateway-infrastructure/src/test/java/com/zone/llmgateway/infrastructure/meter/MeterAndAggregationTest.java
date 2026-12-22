@@ -77,18 +77,25 @@ class MeterAndAggregationTest {
         GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
         GatewayProperties enabled = new GatewayProperties();
         enabled.getPlatform().setEnabled(true);
-        AggregationService svc = new AggregationService(platform, statMapper, enabled);
+        com.zone.llmgateway.domain.repository.ApiKeyRepository apiKeys = mock(com.zone.llmgateway.domain.repository.ApiKeyRepository.class);
+        com.zone.llmgateway.domain.entity.ApiKey k9 = new com.zone.llmgateway.domain.entity.ApiKey();
+        k9.setId(9L);
+        k9.setOwnerMemberId(7L);
+        when(apiKeys.findByIds(List.of(9L))).thenReturn(List.of(k9));
+        AggregationService svc = new AggregationService(platform, statMapper, apiKeys, enabled);
 
         when(platform.dailyAggregation(LocalDate.of(2026, 11, 13))).thenReturn(List.of(
-                new PlatformAccessQuery.AccessDailyRow(1L, "glm-4-flash", 1L,
+                new PlatformAccessQuery.AccessDailyRow(1L, "glm-4-flash", 1L, 9L,
                         2, 1, 13, 5, 18, BigDecimal.valueOf(0.5), 40, 75)));
 
         svc.recompute(LocalDate.of(2026, 11, 13));
 
         ArgumentCaptor<GwUsageStatDayDO> cap = ArgumentCaptor.forClass(GwUsageStatDayDO.class);
         verify(statMapper).delete(any());
-        verify(statMapper).insert(cap.capture());
-        assertEquals(2, cap.getValue().getRequestCount());
+        GwUsageStatDayDO written = cap.getAllValues().isEmpty() ? captureInsert(statMapper, cap) : cap.getValue();
+        assertEquals(9L, written.getKeyId(), "重算行必须带归因密钥（D1 防重算覆盖打回未归因）");
+        assertEquals(7L, written.getOwnerMemberId(), "owner 按密钥现值回填（近似语义已登记契约）");
+        assertEquals(2, written.getRequestCount());
         assertEquals(1, cap.getValue().getSuccessCount());
         assertEquals(18, cap.getValue().getTotalTokens());
         assertEquals(0, cap.getValue().getCost().compareTo(BigDecimal.valueOf(0.5)));
@@ -101,7 +108,8 @@ class MeterAndAggregationTest {
         GwUsageStatDayMapper statMapper = mock(GwUsageStatDayMapper.class);
         GatewayProperties enabled = new GatewayProperties();
         enabled.getPlatform().setEnabled(true);
-        AggregationService svc = new AggregationService(platform, statMapper, enabled);
+        AggregationService svc = new AggregationService(platform, statMapper,
+                mock(com.zone.llmgateway.domain.repository.ApiKeyRepository.class), enabled);
         when(platform.dailyAggregation(any())).thenThrow(
                 new com.zone.middleware.common.exception.ZoneBusinessException(
                         com.zone.middleware.common.error.BusinessError.BUSINESS_FAILED, "平台 access 查询失败: timeout"));
@@ -109,6 +117,11 @@ class MeterAndAggregationTest {
         assertThrows(com.zone.middleware.common.exception.ZoneBusinessException.class,
                 () -> svc.recompute(LocalDate.of(2026, 11, 13)));
         verify(statMapper, never()).delete(any());
+    }
+
+    private static GwUsageStatDayDO captureInsert(GwUsageStatDayMapper mapper, ArgumentCaptor<GwUsageStatDayDO> cap) {
+        Mockito.verify(mapper).insert(cap.capture());
+        return cap.getValue();
     }
 
     // ===== 失败访问行：独立队列 + 每秒上限；统计表「无渠道」记 0、无应用不入统计 =====

@@ -46,7 +46,7 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
     @Override
     public List<AccessDailyRow> dailyAggregation(LocalDate date) {
         String sql = """
-                SELECT appId, alias, channelId, count() AS requestCount,
+                SELECT appId, alias, channelId, keyId, count() AS requestCount,
                        countIf(ok) AS successCount,
                        sum(promptTokens) AS promptTokens,
                        sum(completionTokens) AS completionTokens,
@@ -57,6 +57,7 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                 FROM (
                     SELECT JSONExtractInt(attrs, 'appId') AS appId,
                            JSONExtractString(attrs, 'alias') AS alias,
+                           JSONExtractInt(attrs, 'appKeyId') AS keyId,
                            JSONExtractInt(attrs, 'channelId') AS channelId,
                            toInt64OrNull(code) < 400 AS ok,
                            JSONExtractInt(attrs, 'promptTokens') AS promptTokens,
@@ -71,7 +72,7 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
                     ORDER BY time ASC
                     LIMIT 1 BY traceId
                 )
-                GROUP BY appId, alias, channelId
+                GROUP BY appId, alias, channelId, keyId
                 FORMAT JSON
                 """.formatted(date, APP_NAME);
 
@@ -117,8 +118,9 @@ public class PlatformAccessQueryImpl implements PlatformAccessQuery {
             rows.add(new AccessDailyRow(
                     r.getLong("appId"),
                     r.getString("alias") == null ? "" : r.getString("alias"),
-                    // 无渠道（失败行）统一记 0，与实时聚合一致；唯一键 (stat_date, app_id, alias, channel_id) 去重才生效
+                    // 无渠道（失败行）统一记 0，与实时聚合一致；唯一键 (stat_date, app_id, alias, channel_id, key_id) 去重才生效
                     r.getLong("channelId") == null ? 0L : r.getLong("channelId"),
+                    r.getLong("keyId") == null ? 0L : r.getLong("keyId"),
                     r.getLongValue("requestCount"),
                     r.getLongValue("successCount"),
                     r.getLongValue("promptTokens"),

@@ -11,6 +11,14 @@ import java.util.Optional;
 public interface ApiKeyRepository {
 
     /**
+     * 批 3a：按 id 集合取密钥（夜间重算 owner 回填；空集合返回空列表）。
+     *
+     * @param ids 密钥 id 集合
+     * @return 密钥列表（缺失 id 不出现在结果中）
+     */
+    List<ApiKey> findByIds(java.util.Collection<Long> ids);
+
+    /**
      * 按主键查密钥；不存在返回 empty。
      *
      * @param id 密钥 id

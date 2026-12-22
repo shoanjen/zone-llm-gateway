@@ -65,6 +65,25 @@ class PlatformAccessQueryImplTest {
     }
 
     @Test
+    void dailyAggregation_shouldGroupByKeyIdDimension() {
+        // 批 3a D1：重算按 appKeyId 分组（CH attrs 已带 appKeyId），缺省归 0=未归因
+        List<PlatformAccessQuery.AccessDailyRow> rows = query.dailyAggregation(LocalDate.of(2026, 12, 12));
+        String sql = capturedSql.get();
+        assertTrue(sql.contains("JSONExtractInt(attrs, 'appKeyId') AS keyId"), "内层应抽 appKeyId: " + sql);
+        assertTrue(sql.contains("GROUP BY appId, alias, channelId, keyId"), "分组键须含 keyId: " + sql);
+    }
+
+    @Test
+    void dailyAggregation_shouldMapKeyIdToRow() {
+        responseBody = """
+                {"meta":[],"data":[{"appId":"1","alias":"a","channelId":"3","keyId":"9","requestCount":"2","successCount":"2",\
+                "promptTokens":"1","completionTokens":"1","totalTokens":"2","cost":"0.1","ttftAvgMs":"5","latencyAvgMs":"50"}],"rows":1}\
+                """;
+        List<PlatformAccessQuery.AccessDailyRow> rows = query.dailyAggregation(LocalDate.of(2026, 12, 12));
+        assertEquals(9L, rows.get(0).keyId());
+    }
+
+    @Test
     void dailyAggregation_shouldReadMissingChannelAsZero() {
         // 失败行没有渠道：平台侧取整得 0；响应里即便为 null 也按 0 落统计表（与实时聚合一致）
         responseBody = """

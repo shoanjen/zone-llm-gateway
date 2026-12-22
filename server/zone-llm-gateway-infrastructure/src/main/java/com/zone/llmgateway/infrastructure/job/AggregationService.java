@@ -2,7 +2,10 @@ package com.zone.llmgateway.infrastructure.job;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zone.llmgateway.common.config.GatewayProperties;
+import com.zone.llmgateway.domain.entity.ApiKey;
+import com.zone.llmgateway.domain.entity.UsageStatDay;
 import com.zone.llmgateway.domain.gateway.PlatformAccessQuery;
+import com.zone.llmgateway.domain.repository.ApiKeyRepository;
 import com.zone.llmgateway.infrastructure.persistence.dataobject.GwUsageStatDayDO;
 import com.zone.llmgateway.infrastructure.persistence.mapper.GwUsageStatDayMapper;
 import com.zone.middleware.log.ZoneLog;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 聚合跑批：每日 00:05 以平台 access 流
@@ -28,6 +32,7 @@ public class AggregationService {
 
     private final PlatformAccessQuery platformAccessQuery;
     private final GwUsageStatDayMapper statMapper;
+    private final ApiKeyRepository apiKeyRepository;
     private final GatewayProperties props;
 
     @Scheduled(cron = "0 5 0 * * ?", zone = "Asia/Shanghai")
@@ -51,12 +56,26 @@ public class AggregationService {
     public void recompute(LocalDate date) {
         List<PlatformAccessQuery.AccessDailyRow> rows = platformAccessQuery.dailyAggregation(date);
         statMapper.delete(new LambdaQueryWrapper<GwUsageStatDayDO>().eq(GwUsageStatDayDO::getStatDate, date));
+        // owner 回填按密钥现值（移交历史不可追溯，契约近似；重算与实时 upsert 同规则防漂移）
+        List<Long> keyIds = rows.stream()
+                .map(PlatformAccessQuery.AccessDailyRow::keyId)
+                .filter(id -> id != null && id != UsageStatDay.UNATTRIBUTED)
+                .distinct()
+                .sorted()
+                .toList();
+        Map<Long, Long> owners = apiKeyRepository.findByIds(keyIds).stream()
+                .collect(java.util.stream.Collectors.toMap(ApiKey::getId,
+                        k -> k.getOwnerMemberId() == null ? UsageStatDay.UNATTRIBUTED : k.getOwnerMemberId(),
+                        (a, b) -> a));
         for (PlatformAccessQuery.AccessDailyRow r : rows) {
             GwUsageStatDayDO row = new GwUsageStatDayDO();
             row.setStatDate(date);
             row.setAppId(r.appId());
             row.setAlias(r.alias());
             row.setChannelId(r.channelId());
+            long keyId = r.keyId() == null ? UsageStatDay.UNATTRIBUTED : r.keyId();
+            row.setKeyId(keyId);
+            row.setOwnerMemberId(owners.getOrDefault(keyId, UsageStatDay.UNATTRIBUTED));
             row.setRequestCount((int) r.requestCount());
             row.setSuccessCount((int) r.successCount());
             row.setPromptTokens(r.promptTokens());

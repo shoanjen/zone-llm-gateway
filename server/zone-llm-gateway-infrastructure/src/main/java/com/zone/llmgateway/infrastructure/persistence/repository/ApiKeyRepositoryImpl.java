@@ -29,6 +29,14 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
     private final GwApiKeyMapper mapper;
     private final GwAppMapper appMapper;
 
+        @Override
+    public List<ApiKey> findByIds(java.util.Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectBatchIds(ids).stream().map(GwApiKeyTranslator::toEntity).toList();
+    }
+
     @Override
     public Optional<ApiKey> findById(Long id) {
         return Optional.ofNullable(GwApiKeyTranslator.toEntity(mapper.selectById(id)));
