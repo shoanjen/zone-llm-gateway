@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Modal, Input, InputNumber, Select, App, Dropdown } from 'antd';
 import { KeyOutlined, PlusOutlined, CopyOutlined, CodeOutlined, MoreOutlined, DownOutlined, ApartmentOutlined, TeamOutlined } from '@ant-design/icons';
 import Field from '../components/Field';
+import { BudgetLamp } from '../components/stats/panels';
 import Pager from '../components/Pager';
 import KeysDrawer from '../components/KeysDrawer';
 import EmptyState from '../components/EmptyState';
@@ -32,6 +33,7 @@ const routeLabel = (name?: string | null, alias?: string | null) =>
 export default function Apps() {
   const [apps, setApps] = useState<App[]>([]);
   const [usage, setUsage] = useState<Record<number, { day: number }>>({});
+  const [budgetFlags, setBudgetFlags] = useState<Record<number, string>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [issued, setIssued] = useState<{ appCode: string; keyName: string; owner?: string | null; plaintext: string } | null>(null);
   // 签发密钥表单（密钥名必填 + 路由链路可选绑定）
@@ -113,6 +115,8 @@ export default function Apps() {
     try {
       const quotas = await api<Array<{ appId: number; dayUsed: number; monUsed: number }>>('POST', '/quota/usage');
       setUsage(Object.fromEntries(quotas.map((q) => [q.appId, { day: q.dayUsed }])));
+      const bs = await api<{ items: Array<{ targetType: string; targetId: number; status: string }> }>('POST', '/budgets/status');
+      setBudgetFlags(Object.fromEntries((bs.items ?? []).filter((i) => i.targetType === 'APP' && i.status !== 'NONE').map((i) => [i.targetId, i.status])));
     } catch { /* 配额接口异常时静默 */ }
     try {
       const [rs, cs, ts] = await Promise.all([
@@ -336,6 +340,9 @@ export default function Apps() {
               <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                 月 {a.monthlyTokenQuota > 0 ? a.monthlyTokenQuota.toLocaleString() : '不限'}
               </span>
+              {budgetFlags[a.id] && (
+                <span title="项目月度预算状态（总览/预算签同源）"><BudgetLamp status={budgetFlags[a.id]} /></span>
+              )}
               {a.defaultRouteAlias && (
                 <span className="mono" style={{ fontSize: 10, color: 'var(--primary)', background: 'var(--brand-light)', border: '1px solid var(--brand-border)', borderRadius: 5, padding: '1px 7px', whiteSpace: 'nowrap' }}>
                   默认链 {routeLabel(a.defaultRouteName, a.defaultRouteAlias)}

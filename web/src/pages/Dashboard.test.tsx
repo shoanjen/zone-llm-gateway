@@ -86,3 +86,18 @@ describe('失败请求检索卡片（运行时配置）', () => {
     expect(link!.getAttribute('href')).toContain('http://g:4702/d/zlog-search');
   });
 });
+
+describe('Dashboard · 批3a 预算条', () => {
+  it('renders strip only when watch/over counts non-zero', async () => {
+    (api as Mock).mockImplementation((_m: string, path: string) => {
+      if (path === '/stats/overview') return Promise.resolve({ requests: 0, success: 0, tokens: 0, cost: 0 });
+      if (path === '/monitor/snapshot') return Promise.resolve({ qpsRecent1m: 0, requests5m: 0, errorRate5m: 0, activeStreams: 0, activeConcurrency: 0, meterDropped: 0, channels: [] });
+      if (path === '/stats/trend') return Promise.resolve([]);
+      if (path === '/budgets/status') return Promise.resolve({ watchCount: 2, overCount: 1, items: [] });
+      return Promise.resolve({});
+    });
+    render(<Dashboard />);
+    expect(await screen.findByText(/触阈/)).toBeInTheDocument();
+    expect(screen.getByText(/超支/)).toBeInTheDocument();
+  });
+});

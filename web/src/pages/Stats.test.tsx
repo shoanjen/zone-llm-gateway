@@ -82,6 +82,20 @@ describe('Stats · 批3a 签化', () => {
     expect((api as Mock).mock.calls.some((c) => c[1] === '/stats/allocation' && (c[2] as { groupBy?: string }).groupBy === 'TEAM')).toBe(true);
   });
 
+  it('budget tab loads budgets/page and shows lamps', async () => {
+    (api as Mock).mockImplementation((_m: string, path: string) => {
+      if (path === '/budgets/page') return Promise.resolve({ total: 1, records: [
+        { targetType: 'TEAM', targetId: 2, targetName: '数据组', budgetLimit: 100, alertPct: 80, hardStop: true, monthUsed: 118.6, ratio: 1.186, status: 'OVER', month: '2026-12' },
+      ] });
+      return Promise.resolve([]);
+    });
+    render(<Stats />);
+    fireEvent.click(screen.getByText('预算'));
+    await waitFor(() => expect(screen.getByText('数据组')).toBeInTheDocument());
+    expect(screen.getAllByText('超支').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/118\.60 \/ 118\.6%/)).toBeInTheDocument();
+  });
+
   it('key tab shows limits, deleted fallback and pager total', async () => {
     render(<Stats />);
     fireEvent.click(screen.getByText('密钥'));

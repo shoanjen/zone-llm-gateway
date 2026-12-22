@@ -104,7 +104,7 @@ class DataPlaneIntegrationTest {
         // V1 建表 + V2 日志退役 + V3 身份与权限（批 2）：三段拼后统一重定向到测试库
         StringBuilder sb = new StringBuilder();
         for (String name : new String[]{"V1__init_schema.sql", "V2__migrate_logging_to_platform.sql",
-                "V3__identity_and_permission.sql"}) {
+                "V3__identity_and_permission.sql", "V4__usage_governance.sql"}) {
             try (var in = DataPlaneIntegrationTest.class.getResourceAsStream("/db/migration/" + name)) {
                 if (in == null)
                     throw new IllegalStateException(name + " 不在 classpath（bootstrap resources db/migration）");
@@ -499,6 +499,30 @@ class DataPlaneIntegrationTest {
             Thread.sleep(150);
         }
         return null;
+    }
+
+    // ===== 批 3a US3：预算硬停（首帧前 403 budget_exceeded，非流式/流式同语义；提高预算恢复） =====
+
+    @Test
+    @Order(92)
+    void budgetHardStop_shouldReturn403JsonAndRecoverOnRaise() throws Exception {
+        // 日账塞入 5.00 月成本（既有行成本均为 0：mock 模型无单价），预算 1 元 + 硬停 → 拦
+        setApp("INSERT INTO gw_usage_stat_day (stat_date, app_id, alias, channel_id, key_id, request_count, success_count, prompt_tokens, completion_tokens, total_tokens, cost, latency_avg_ms) " +
+                "VALUES (CURDATE(), 1, 'budget-it', 2, 0, 1, 1, 1, 1, 2, 5.00, 50)");
+        setApp("UPDATE gw_app SET budget_limit = 1, budget_alert_pct = 80, budget_hard_stop = 1 WHERE id = 1");
+        try {
+            Thread.sleep(5500); // 凭据/应用缓存与配置快照过期
+            assertJsonError(post("/v1/chat/completions", chatBody("test-alias", false), key), 403, "budget_exceeded");
+            assertJsonError(post("/v1/chat/completions", chatBody("test-alias", true), key), 403, "budget_exceeded");
+            // 提高预算越过已用 → 恢复放行（月成本快照 60s 内仍为 5.00 < 10）
+            setApp("UPDATE gw_app SET budget_limit = 10 WHERE id = 1");
+            Thread.sleep(5500);
+            HttpResponse<String> ok = post("/v1/chat/completions", chatBody("test-alias", false), key);
+            assertEquals(200, ok.statusCode(), "提额后应恢复: " + ok.body());
+        } finally {
+            setApp("UPDATE gw_app SET budget_limit = NULL, budget_alert_pct = 80, budget_hard_stop = 0 WHERE id = 1");
+            setApp("DELETE FROM gw_usage_stat_day WHERE app_id = 1 AND alias = 'budget-it'");
+        }
     }
 
     private void setApp(String sql) throws Exception {

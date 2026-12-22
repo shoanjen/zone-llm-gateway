@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Select } from 'antd';
+import { App, Input, Modal, Select } from 'antd';
+import Field, { cnEn } from '../Field';
 import api, { downloadFile } from '../../api/client';
 import Pager from '../Pager';
 import EmptyState from '../EmptyState';
@@ -258,4 +259,131 @@ export function AllocPanel({ from, to }: { from?: string; to?: string }) {
 
 function gLabel(g: string) {
   return g === 'TEAM' ? '团队' : g === 'APP' ? '项目' : '成员';
+}
+
+/* ===================== 预算（批 3a US3） ===================== */
+
+export interface BudgetRow {
+  targetType: 'TEAM' | 'APP'; targetId: number; targetName: string;
+  budgetLimit: number | null; alertPct: number; hardStop: boolean;
+  monthUsed: number; ratio: number | null; status: 'NONE' | 'NORMAL' | 'WATCH' | 'OVER'; month: string;
+}
+
+const LAMP: Record<string, { color: string; label: string }> = {
+  NONE: { color: 'var(--text-muted)', label: '未设' },
+  NORMAL: { color: 'var(--success)', label: '正常' },
+  WATCH: { color: 'var(--amber)', label: '触阈' },
+  OVER: { color: 'var(--rose)', label: '超支' },
+};
+
+export function BudgetLamp({ status }: { status: string }) {
+  const l = LAMP[status] ?? LAMP.NONE;
+  return (
+    <span style={{ fontSize: 12, fontWeight: 500, color: l.color }} title={`预算状态 · ${l.label}`}>
+      <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: l.color, boxShadow: `0 0 0 3px ${l.color}22` }} />
+      {l.label}
+    </span>
+  );
+}
+
+/** 预算管控签：三态灯表 + 行内编辑弹窗（预算额/阈值/硬停），硬停开启影响明示 */
+export function BudgetPanel({ onChanged }: { onChanged?: () => void }) {
+  const { message } = App.useApp();
+  const [rows, setRows] = useState<BudgetRow[]>([]);
+  const [editing, setEditing] = useState<BudgetRow | null>(null);
+  const [form, setForm] = useState({ budgetLimit: '', alertPct: '80', hardStop: false });
+  const load = async () => {
+    const out = await api<{ records: BudgetRow[] }>('POST', '/budgets/page', { page: 1, size: 200 });
+    setRows(out.records ?? []);
+  };
+  useEffect(() => { load(); }, []);
+  const openEdit = (r: BudgetRow) => {
+    setEditing(r);
+    setForm({ budgetLimit: r.budgetLimit == null ? '' : String(r.budgetLimit), alertPct: String(r.alertPct), hardStop: r.hardStop });
+  };
+  const save = async () => {
+    if (!editing) return;
+    await api('POST', '/budgets/save', {
+      targetType: editing.targetType, targetId: editing.targetId,
+      budgetLimit: form.budgetLimit.trim() === '' ? null : Number(form.budgetLimit),
+      alertPct: Number(form.alertPct), hardStop: form.hardStop,
+    });
+    setEditing(null);
+    message.success('预算已保存（硬停开关与阈值即时生效于下一判定）');
+    await load();
+    onChanged?.();
+  };
+  const watch = rows.filter((r) => r.status === 'WATCH').length;
+  const over = rows.filter((r) => r.status === 'OVER').length;
+  return (
+    <div className="gw-card">
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 14, alignItems: 'center' }}>
+        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>预算管控 · 自然月（金额口径，与分摊同源）</span>
+        <span style={{ marginLeft: 'auto', fontSize: 12 }}>
+          <BudgetLamp status="WATCH" />×{watch}
+          <span style={{ width: 10, display: 'inline-block' }} />
+          <BudgetLamp status="OVER" />×{over}
+        </span>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ minWidth: 940 }}>
+          <thead><tr>
+            {['对象', '类型', '月预算', '本月已用', '阈值', '状态', '超预算硬停', '操作'].map((h) => <th key={h} style={TH}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.targetType}-${r.targetId}`}>
+                <td style={{ ...TD, fontWeight: 500 }}>{r.targetName}</td>
+                <td style={TD}><span className="badge" style={r.targetType === 'TEAM'
+                  ? { borderColor: 'rgba(8,145,178,.4)', color: 'var(--info)' }
+                  : { borderColor: 'rgba(79,70,229,.4)', color: 'var(--primary)' } }>{r.targetType === 'TEAM' ? '团队' : '项目'}</span></td>
+                <td className="mono" style={TD}>{r.budgetLimit == null ? '未设' : `¥${r.budgetLimit.toFixed(2)}`}</td>
+                <td style={{ ...TD, minWidth: 210 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ height: 5, width: 90, borderRadius: 4, background: 'var(--bg-surface)', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: `${Math.min(100, (r.ratio ?? 0) * 100)}%`, background: r.status === 'OVER' ? 'var(--rose)' : r.status === 'WATCH' ? 'var(--amber)' : 'var(--primary)' }} />
+                    </div>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      ¥{r.monthUsed.toFixed(2)}{r.ratio != null ? ` / ${(r.ratio * 100).toFixed(1)}%` : ''}
+                    </span>
+                  </div>
+                </td>
+                <td className="mono" style={TD}>{r.budgetLimit == null ? '—' : `${r.alertPct}%`}</td>
+                <td style={TD}><BudgetLamp status={r.status} /></td>
+                <td style={TD}>{r.budgetLimit == null
+                  ? <span style={{ color: 'var(--text-muted)' }}>—</span>
+                  : <span className="badge" style={r.hardStop ? { borderColor: 'rgba(225,29,72,.4)', color: 'var(--rose)' } : { borderColor: 'var(--border)', color: 'var(--text-muted)' }}>{r.hardStop ? '开' : '关'}</span>}</td>
+                <td style={{ ...TD, whiteSpace: 'nowrap' }}>
+                  <button className="btn-ghost" style={{ fontSize: 12, padding: '4px 8px' }} title={r.budgetLimit == null ? '设置预算' : '编辑预算'} onClick={() => openEdit(r)}>
+                    <i className={`fa-solid ${r.budgetLimit == null ? 'fa-plus' : 'fa-pen'}`} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Modal open={!!editing} title={`编辑预算 · ${editing?.targetName ?? ''}`} width={480}
+        onCancel={() => setEditing(null)} onOk={save} okText="保存" cancelText="取消">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Field label="月度预算" en="budget_limit · 元" hint="留空保持现值；-1 解除预算（历史日账不动）">
+            <Input value={form.budgetLimit} placeholder="如 100.00" onChange={(e) => setForm({ ...form, budgetLimit: e.target.value })} />
+          </Field>
+          <Field label="预警阈值" en="alert_pct" hint="达到即转触阈黄灯（1-100）">
+            <Input value={form.alertPct} onChange={(e) => setForm({ ...form, alertPct: e.target.value })} />
+          </Field>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--text-secondary)' }}>
+            <input type="checkbox" checked={form.hardStop} onChange={(e) => setForm({ ...form, hardStop: e.target.checked })} />
+            {cnEn('超预算硬停', 'budget_hard_stop')}（开启须已设置预算）
+          </label>
+          {form.hardStop && (
+            <div style={{ padding: '8px 12px', borderRadius: 8, fontSize: 12, background: 'rgba(217,119,6,.08)', border: '1px solid rgba(217,119,6,.3)', color: 'var(--amber)' }}>
+              <i className="fa-solid fa-triangle-exclamation" style={{ marginRight: 6 }} />
+              开启后该对象本月成本越过预算时新调用将被拒（403 budget_exceeded，错误点名团队/项目层级）；在途流不掐断，提额或关停后 ≤1 分钟恢复。
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
 }

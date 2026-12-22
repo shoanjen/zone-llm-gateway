@@ -10,6 +10,7 @@ interface Monitor {
   channels: Array<{ channelId: number; code: string; name: string; provider: string; health: string; blacklistTtlSec?: number; windowSamples: number; windowFails: number }>;
 }
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }
+interface BudgetSummary { watchCount: number; overCount: number; items: unknown[]; }
 
 /**
  * 「今日 tokens」的环比角标：取趋势接口最后两行（昨日、今日）计算。
@@ -60,6 +61,7 @@ export default function Dashboard() {
   const [overview, setOverview] = useState<Overview>({ requests: 0, success: 0, tokens: 0, cost: 0 });
   const [monitor, setMonitor] = useState<Monitor | null>(null);
   const [trend, setTrend] = useState<TrendRow[]>([]);
+  const [budget, setBudget] = useState<BudgetSummary | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -67,6 +69,7 @@ export default function Dashboard() {
         setOverview(await api<Overview>('POST', '/stats/overview'));
         setMonitor(await api<Monitor>('POST', '/monitor/snapshot'));
         setTrend(await api<TrendRow[]>('POST', '/stats/trend', { days: 7 }));
+        setBudget(await api<BudgetSummary>('POST', '/budgets/status'));
       } catch { /* 轮询容错 */ }
     };
     load();
@@ -108,6 +111,17 @@ export default function Dashboard() {
         <KpiCard title="实时（1min）" icon="fa-gauge" color="#059669" iconBg="#ECFDF5" value={fmt(qpm)}
           sub={<span>QPM · 并发 <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeConcurrency ?? 0}</span> · SSE <span className="mono" style={{ color: 'var(--primary)' }}>{monitor?.activeStreams ?? 0}</span> · 丢弃 {monitor?.meterDropped ?? 0}</span>} trend="5s 轮询" />
       </div>
+
+      {(budget?.watchCount ?? 0) + (budget?.overCount ?? 0) > 0 && (
+        <div style={{ padding: '10px 16px', borderRadius: 12, fontSize: 13, display: 'flex', gap: 16, alignItems: 'center',
+          background: budget && budget.overCount > 0 ? 'rgba(225,29,72,.06)' : 'rgba(217,119,6,.07)',
+          border: `1px solid ${budget && budget.overCount > 0 ? 'rgba(225,29,72,.3)' : 'rgba(217,119,6,.3)'}`,
+          color: budget && budget.overCount > 0 ? 'var(--rose)' : 'var(--amber)' }}>
+          <i className="fa-solid fa-scale-balanced" />
+          <span>本月预算：触阈 <span className="mono">{budget?.watchCount ?? 0}</span> · 超支 <span className="mono">{budget?.overCount ?? 0}</span></span>
+          <a href="/stats" style={{ marginLeft: 'auto', fontSize: 12 }}>前往预算管控 →</a>
+        </div>
+      )}
 
       {/* 趋势 + 渠道健康 */}
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
