@@ -1,5 +1,7 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.service.request.KeyStatsPageReq;
+import com.zone.llmgateway.service.request.MemberStatsReq;
 import com.zone.llmgateway.service.request.RangeReq;
 import com.zone.llmgateway.service.request.TrendReq;
 import com.zone.llmgateway.service.response.*;
@@ -70,6 +72,27 @@ public class StatsController {
     @PostMapping("/stats/by-channel")
     public ZoneResult<List<GroupRowRes>> byChannel(@Valid @RequestBody RangeReq req) {
         return ZoneResult.ok(statsService.byChannel(req));
+    }
+
+    /** 按团队分组：区间内团队维度调用量/成功率/token/成本（批 3a US1；范围按角色裁决）。 */
+    @Operation(summary = "按团队分组：团队维度调用量/token/成本（批 3a）")
+    @PostMapping("/stats/by-team")
+    public ZoneResult<List<GroupRowRes>> byTeam(@Valid @RequestBody RangeReq req) {
+        return ZoneResult.ok(statsService.byTeam(req));
+    }
+
+    /** 按成员分组：以事件时刻归属成员快照聚合（移交不改历史；未归因不出行）。 */
+    @Operation(summary = "按成员分组：归属快照聚合用量（批 3a）")
+    @PostMapping("/stats/by-member")
+    public ZoneResult<List<MemberUsageRowRes>> byMember(@Valid @RequestBody MemberStatsReq req) {
+        return ZoneResult.ok(statsService.byMember(req));
+    }
+
+    /** 按密钥明细分页：用量+三限额+今日 tokens；已删除密钥按快照回退展示。 */
+    @Operation(summary = "按密钥明细：分页含限额状态（批 3a）")
+    @PostMapping("/stats/by-key")
+    public ZoneResult<PageRes<KeyUsageRowRes>> byKey(@Valid @RequestBody KeyStatsPageReq req) {
+        return ZoneResult.ok(statsService.byKey(req));
     }
 
     /** 成本核算：按渠道×日期明细的成本分组（单价取事件时刻快照）。 */
