@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * 用量快照缓存实现（批 3a D3/D4）：Redis 60s 短缓存 + 日账 SUM 真源；
  * Redis 缺席/异常降级直查日账（预算=软闸，分钟级滞后即设计口径）；预算/限额保存主动失效。
- * 键面：lg:budget:mon:{TYPE}:{id}、lg:key:day:{keyId}:{yyyyMMdd}。
+ * 键面：lg:budget:mon:{TYPE}:{id}:{yyyy-MM}（含账期，跨月天然换键）、lg:key:day:{keyId}:{yyyyMMdd}。
  */
 @Service
 @RequiredArgsConstructor
@@ -42,7 +42,7 @@ public class UsageSnapshotCacheImpl implements UsageSnapshotQuery {
      * @return 键
      */
     public static String budgetKey(String targetType, long targetId) {
-        return "lg:budget:mon:" + targetType + ":" + targetId;
+        return "lg:budget:mon:" + targetType + ":" + targetId + ":" + java.time.YearMonth.now();
     }
 
     /**

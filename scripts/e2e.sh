@@ -239,7 +239,9 @@ MYSQL_Q() { mysql -uroot -prootroot -N -B zone_llm_gateway -e "$1" 2>/dev/null; 
 MYSQL_Q "DELETE FROM gw_usage_stat_day WHERE alias='e2e-budget'"   # 幂等（上轮中断残留）
 MYSQL_Q "INSERT INTO gw_usage_stat_day (stat_date, app_id, alias, channel_id, key_id, owner_member_id, request_count, success_count, prompt_tokens, completion_tokens, total_tokens, cost, latency_avg_ms) VALUES (CURDATE(), 2, 'e2e-budget', 0, 0, 0, 1, 1, 0, 0, 0, 5.00, 10)"
 MYSQL_Q "UPDATE gw_app SET budget_limit=0.01, budget_alert_pct=80, budget_hard_stop=1 WHERE id=2"
+redis-cli -n 4 DEL lg:budget:mon:APP:2 >/dev/null 2>&1 || true   # 直改库不经应用服务=不触发失效，e2e 数据构造侧手动清
 sleep 6
+echo "  [diag-pre] app2: $(MYSQL_Q "SELECT CONCAT(budget_limit,'/',budget_hard_stop) FROM gw_app WHERE id=2") | monthCost cache: $(redis-cli -n 4 GET lg:budget:mon:APP:2) | sum: $(MYSQL_Q "SELECT SUM(cost) FROM gw_usage_stat_day WHERE app_id=2 AND stat_date>=DATE_FORMAT(CURDATE(),'%Y-%m-01')")"
 BCODE=$(curl -s -o /tmp/gw-e2e-budget.txt -w '%{http_code}' --max-time 15 "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":8}')
@@ -255,6 +257,7 @@ assert e['code'] == 'budget_exceeded' and 'monthly budget exceeded' in e['messag
 print('预算硬停 403 budget_exceeded ✓（message 点名层级与金额）')
 PYBUDGET
 MYSQL_Q "UPDATE gw_app SET budget_limit=NULL, budget_hard_stop=0 WHERE id=2"
+redis-cli -n 4 DEL lg:budget:mon:APP:2 >/dev/null 2>&1 || true
 sleep 6
 RCODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
