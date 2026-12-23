@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>准入与提额审批 · Zone LLM Gateway</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6，与 usage.html/members.html 同源） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+
+/* 布局（内容区复刻；侧边栏详见 Shell） */
+.main{margin-left:220px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.card-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border)}
+.card-title{font-size:13px;font-weight:600}
+.page-head{display:flex;justify-content:space-between;align-items:center}
+.h1{font-size:18px;font-weight:600}
+.sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn{cursor:pointer;border-radius:var(--radius-control);font-size:13px;padding:8px 14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-secondary)}
+.btn.primary{background:rgba(79,70,229,.15);border-color:rgba(79,70,229,.4);color:var(--brand)}
+.btn.primary:hover{background:rgba(79,70,229,.25)}
+.btn.danger{background:rgba(225,29,72,.08);border-color:rgba(225,29,72,.35);color:var(--rose)}
+.btn.icon{padding:6px 9px;font-size:12px}
+.scroller{overflow-x:auto}
+
+.tabs{display:flex;gap:6px}
+.tab{padding:7px 16px;border-radius:8px;font-size:13px;color:var(--text-secondary);cursor:pointer;border:1px solid transparent}
+.tab.active{background:rgba(79,70,229,.1);color:var(--brand);border-color:rgba(79,70,229,.3);font-weight:500}
+.tab .cnt{display:inline-block;min-width:18px;text-align:center;border-radius:9px;font-size:10.5px;background:rgba(225,29,72,.12);color:var(--rose);padding:0 5px;margin-left:5px;font-family:var(--mono)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--bg-surface)}
+.seg span{padding:5px 14px;font-size:12px;color:var(--text-secondary);cursor:pointer}
+.seg span.on{background:rgba(79,70,229,.12);color:var(--brand);font-weight:500}
+.filterbar{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.filterbar select{border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px;background:var(--bg-card);color:var(--text-secondary)}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11px;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:var(--bg-surface)}
+.pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:10.5px;color:var(--text-secondary);margin-right:4px}
+.pill.brand{border-color:rgba(79,70,229,.4);color:var(--brand)}
+.pill.cyan{border-color:rgba(8,145,178,.4);color:var(--cyan)}
+.pill.warn{border-color:rgba(217,119,6,.4);color:var(--amber)}
+.pill.bad{border-color:rgba(225,29,72,.4);color:var(--rose)}
+.pill.ok{border-color:rgba(5,150,105,.4);color:var(--emerald)}
+.pill.dim{border-color:var(--border-strong);color:var(--text-muted)}
+.diff{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px}
+.diff .cur{color:var(--text-muted)}
+.diff i{color:var(--brand);font-size:10px}
+.diff .want{color:var(--brand);font-weight:600}
+
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;place-items:center;z-index:100}
+.overlay.show{display:grid}
+.modal{width:520px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-pop);padding:22px 24px}
+.field{margin-bottom:12px}
+.field label{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text-secondary);margin-bottom:5px}
+.field label .en{font-size:10px;color:var(--text-muted);font-family:var(--mono)}
+.field input,.field select,.field textarea{width:100%;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;outline:none;font-family:inherit}
+.field input:focus,.field textarea:focus{border-color:rgba(79,70,229,.6)}
+.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+.warn-strip{background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px}
+.info-strip{background:rgba(8,145,178,.06);border:1px solid rgba(8,145,178,.3);color:var(--cyan);border-radius:8px;padding:8px 12px;font-size:11.5px;margin-bottom:12px}
+.secret{display:flex;align-items:center;gap:10px;background:var(--bg-surface);border:1px dashed var(--border-strong);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.secret code{font-family:var(--mono);font-size:13px;word-break:break-all;flex:1}
+.row-end{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.switch{position:relative;display:inline-block;width:34px;height:19px;vertical-align:-4px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:var(--border-strong);border-radius:999px;transition:.15s;cursor:pointer}
+.slider:before{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked+.slider{background:var(--brand)}
+.switch input:checked+.slider:before{transform:translateX(15px)}
+.badge-demo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--rose);background:rgba(225,29,72,.08);border:1px solid rgba(225,29,72,.3);border-radius:999px;padding:3px 12px}
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="content">
+
+    <div class="page-head fade-up">
+      <div>
+        <div class="h1">准入与提额审批</div>
+        <div class="sub">需审批项目：自助签发转「接入申请」、配额/预算上调转「提额申请」；门槛默认关闭＝行为与现状一致</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span class="badge-demo" title="Shell 顶栏徽标样式（30s 轮询，0 不显示）"><i class="fa-solid fa-inbox"></i>待批 4</span>
+        <select class="btn" style="padding:7px 10px"><option>近 30 天</option><option>近 7 天</option><option>本月</option></select>
+      </div>
+    </div>
+
+    <div class="tabs fade-up" style="align-self:flex-start">
+      <div class="tab active" id="tab-pending">待审批<span class="cnt">4</span></div>
+      <div class="tab" id="tab-decided">已处理</div>
+      <div class="tab" id="tab-mine">我的申请</div>
+    </div>
+
+    <!-- 待审批 -->
+    <div class="card fade-up" id="panel-pending">
+      <div class="filterbar">
+        <div class="seg"><span class="on">全部</span><span>接入</span><span>提额</span></div>
+        <select><option>全部项目</option><option>示例应用</option><option>zone-deck</option></select>
+        <span class="hint" style="margin:0">团队管理员限本团队；平台管理员全量 · 服务端分页</span>
+      </div>
+      <div class="scroller"><table style="min-width:960px">
+        <thead><tr><th>类型</th><th>项目</th><th>申请人</th><th>申请内容</th><th>提交</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>示例应用</td><td>爱丽丝</td>
+            <td><span class="mono" style="font-size:11.5px">ci-bot · 限额 10/2/500k · 不过期</span></td>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-22 20:11</td>
+            <td>
+              <button class="btn icon" title="批准（生效动作见确认弹层）" onclick="show('m-approve-key')"><i class="fa-solid fa-check" style="color:var(--emerald)"></i></button>
+              <button class="btn icon" title="驳回（理由必填）" onclick="show('m-reject')"><i class="fa-solid fa-xmark" style="color:var(--rose)"></i></button>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="pill cyan">提额</span></td><td>示例应用</td><td>鲍勃</td>
+            <td><div class="diff"><span class="cur">月配额 1,000,000</span><i class="fa-solid fa-arrow-right"></i><span class="want">3,000,000</span><span class="pill dim" style="margin-left:6px">新业务线接入</span></div></td>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-22 19:40</td>
+            <td>
+              <button class="btn icon" title="批准并即时生效于治理" onclick="show('m-approve-quota')"><i class="fa-solid fa-check" style="color:var(--emerald)"></i></button>
+              <button class="btn icon" title="驳回（理由必填）" onclick="show('m-reject')"><i class="fa-solid fa-xmark" style="color:var(--rose)"></i></button>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="pill cyan">提额</span></td><td>zone-deck</td><td>爱丽丝</td>
+            <td><div class="diff"><span class="cur">预算 ¥100.00</span><i class="fa-solid fa-arrow-right"></i><span class="want">¥300.00</span><span class="pill warn" style="margin-left:6px">批准后联动预算灯/硬停</span></div></td>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-22 17:02</td>
+            <td>
+              <button class="btn icon" title="批准" onclick="show('m-approve-quota')"><i class="fa-solid fa-check" style="color:var(--emerald)"></i></button>
+              <button class="btn icon" title="驳回" onclick="show('m-reject')"><i class="fa-solid fa-xmark" style="color:var(--rose)"></i></button>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>zone-deck</td><td>查理 <span class="pill bad">已停用</span></td>
+            <td><span class="mono" style="font-size:11.5px">batch-etl · 不设限</span></td>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-21 10:15</td>
+            <td>
+              <button class="btn icon" title="批准（申请人已停用 → 领取时被拒，见确认弹层警示）" onclick="show('m-approve-key')"><i class="fa-solid fa-check" style="color:var(--emerald)"></i></button>
+              <button class="btn icon" title="驳回" onclick="show('m-reject')"><i class="fa-solid fa-xmark" style="color:var(--rose)"></i></button>
+            </td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 已处理 -->
+    <div class="card fade-up" id="panel-decided" style="display:none">
+      <div class="scroller"><table style="min-width:960px">
+        <thead><tr><th>类型</th><th>项目</th><th>申请人</th><th>申请内容</th><th>状态</th><th>审批</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>示例应用</td><td>爱丽丝</td>
+            <td><span class="mono" style="font-size:11.5px">e2e-limit · QPM 1</span></td>
+            <td><span class="pill ok">已通过</span><span class="pill dim">待领取 · 剩 6 天</span></td>
+            <td class="mono" style="font-size:11px">admin · 12-22 21:00</td>
+            <td><span class="pill dim" title="明文仅申请人本人领取">—</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>示例应用</td><td>鲍勃</td>
+            <td><span class="mono" style="font-size:11.5px">ci-old</span></td>
+            <td><span class="pill ok">已通过</span><span class="pill brand">已领取</span></td>
+            <td class="mono" style="font-size:11px">admin · 12-22 18:30</td>
+            <td><span class="mono" style="font-size:11px;color:var(--text-muted)">sk-llm-7b97…2953</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill cyan">提额</span></td><td>zone-deck</td><td>爱丽丝</td>
+            <td><div class="diff"><span class="cur">日配额 500,000</span><i class="fa-solid fa-arrow-right"></i><span class="want">2,000,000</span></div></td>
+            <td><span class="pill bad">已驳回</span></td>
+            <td class="mono" style="font-size:11px">ta-lin · 12-22 15:20</td>
+            <td title="理由：等预算批 3a 报表出数后再议——预算先看两周">理由 · 悬停查看</td>
+          </tr>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>Playground 调试台</td><td>查理</td>
+            <td><span class="mono" style="font-size:11.5px">tmp-test</span></td>
+            <td><span class="pill dim">已撤回</span></td>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">—</td>
+            <td><span class="pill dim">申请人 12-22 11:02 撤回</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>zone-deck</td><td>鲍勃</td>
+            <td><span class="mono" style="font-size:11.5px">expired-demo</span></td>
+            <td><span class="pill warn">已失效</span><span class="pill dim">批准后 7 天未领取</span></td>
+            <td class="mono" style="font-size:11px">admin · 12-12 09:00</td>
+            <td><span class="pill dim">需重新申请</span></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 我的申请 -->
+    <div class="card fade-up" id="panel-mine" style="display:none">
+      <div class="scroller"><table style="min-width:900px">
+        <thead><tr><th>类型</th><th>项目</th><th>申请内容</th><th>状态</th><th>进展</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>示例应用</td><td><span class="mono" style="font-size:11.5px">ci-bot · 限额 10/2/500k</span></td>
+            <td><span class="pill warn">待审批</span></td><td class="mono" style="font-size:11px;color:var(--text-muted)">提交于 12-22 20:11</td>
+            <td><button class="btn icon" title="撤回（待批阶段）" onclick="confirm('撤回该申请？')"><i class="fa-solid fa-rotate-left"></i></button></td>
+          </tr>
+          <tr>
+            <td><span class="pill brand">接入</span></td><td>示例应用</td><td><span class="mono" style="font-size:11.5px">ci-approve-me</span></td>
+            <td><span class="pill ok">已通过 · 待领取</span></td><td class="mono" style="font-size:11px;color:var(--text-muted)">admin 批准于 12-22 21:00 · 剩 6 天</td>
+            <td><button class="btn icon primary" title="领取明文（仅一次）" onclick="show('m-claim')"><i class="fa-solid fa-key"></i></button></td>
+          </tr>
+          <tr>
+            <td><span class="pill cyan">提额</span></td><td>zone-deck</td><td><div class="diff"><span class="cur">日配额 500,000</span><i class="fa-solid fa-arrow-right"></i><span class="want">2,000,000</span></div></td>
+            <td><span class="pill bad">已驳回</span></td><td class="mono" style="font-size:11px;color:var(--text-muted)" title="等预算报表出数后再议——预算先看两周">理由 · 悬停查看</td>
+            <td><span class="pill dim">—</span></td>
+          </tr>
+        </tbody>
+      </table></div>
+      <div class="info-strip" style="margin:0;border-left:none;border-right:none;border-bottom:none"><i class="fa-solid fa-circle-info" style="margin-right:6px"></i>领取即签发：批准后不预发密钥，明文此刻一次性生成并展示，关闭后仅见掩码（可重新申请）。门槛关闭的项目仍即时签发，无此流程。</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 批准（接入） -->
+<div class="overlay" id="m-approve-key">
+  <div class="modal" style="width:470px">
+    <h3 style="font-weight:500;margin-bottom:10px">批准接入申请 · 爱丽丝 / 示例应用</h3>
+    <div class="field"><label><span>签发参数（快照）</span><span class="en">payload</span></label>
+      <div class="mono" style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:11.5px">name=ci-bot · 限额 QPM 10 / 并发 2 / 日 500k · 不过期</div></div>
+    <div class="warn-strip"><i class="fa-solid fa-triangle-exclamation" style="margin-right:6px"></i>批准后<b>不立即发钥</b>：申请人需在 7 天内自行领取，领取时刻才执行签发并一次性展示明文；申请人已停用或已移出团队时领取将被拒。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-approve-key')">取消</button><button class="btn primary">批准</button></div>
+  </div>
+</div>
+
+<!-- 批准（提额） -->
+<div class="overlay" id="m-approve-quota">
+  <div class="modal" style="width:470px">
+    <h3 style="font-weight:500;margin-bottom:10px">批准提额申请 · 示例应用</h3>
+    <div class="field"><label><span>变更预览</span><span class="en">current → desired</span></label>
+      <div class="diff" style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px">
+        <span class="cur">monthly_token_quota 1,000,000</span><i class="fa-solid fa-arrow-right"></i><span class="want">3,000,000</span></div></div>
+    <div class="info-strip" style="margin:0 0 12px"><i class="fa-solid fa-circle-check" style="margin-right:6px"></i>批准后字段即时更新并生效于治理判定（预算类提额联动状态灯/硬停）；并发双批仅一次生效。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-approve-quota')">取消</button><button class="btn primary">批准并生效</button></div>
+  </div>
+</div>
+
+<!-- 驳回 -->
+<div class="overlay" id="m-reject">
+  <div class="modal" style="width:440px">
+    <h3 style="font-weight:500;margin-bottom:10px">驳回申请</h3>
+    <div class="field"><label><span style="color:var(--rose)">*</span><span>驳回理由</span><span class="en">reason ≤256</span></label>
+      <textarea rows="3" placeholder="将展示给申请人，写清楚缺什么、何时可再来"></textarea>
+      <p class="hint">必填；同时记录审批人与时间</p></div>
+    <div class="row-end"><button class="btn" onclick="hide('m-reject')">取消</button><button class="btn danger">确认驳回</button></div>
+  </div>
+</div>
+
+<!-- 领取一次性明文 -->
+<div class="overlay" id="m-claim">
+  <div class="modal" style="width:520px">
+    <h3 style="font-weight:500;margin-bottom:12px">领取密钥 · ci-approve-me（示例应用）</h3>
+    <div class="secret"><code>sk-llm-9f2c88b41a7e4d0cb6f1a9d3e5c70912</code><button class="btn icon"><i class="fa-regular fa-copy"></i></button></div>
+    <div class="warn-strip"><i class="fa-solid fa-triangle-exclamation" style="margin-right:6px"></i>此刻才真正签发。明文仅展示一次，关闭后不可再看（仅掩码）；请立即复制并转交使用方。</div>
+    <div class="row-end"><button class="btn primary" onclick="hide('m-claim')">我已保存，关闭</button></div>
+  </div>
+</div>
+
+<!-- 门槛设置（项目侧示意） -->
+<div class="overlay" id="m-policy">
+  <div class="modal" style="width:440px">
+    <h3 style="font-weight:500;margin-bottom:12px">审批门槛 · 示例应用</h3>
+    <div class="field"><label><span>新密钥签发需审批</span><span class="en">approval_key_issue</span></label>
+      <div style="display:flex;align-items:center;gap:8px"><label class="switch"><input type="checkbox" checked><span class="slider"></span></label><span style="font-size:12px;color:var(--text-secondary)">开启（成员签发转接入申请）</span></div></div>
+    <div class="field"><label><span>配额/预算上调需审批</span><span class="en">approval_quota_increase</span></label>
+      <div style="display:flex;align-items:center;gap:8px"><label class="switch"><input type="checkbox"><span class="slider"></span></label><span style="font-size:12px;color:var(--text-secondary)">关闭（管理员仍可直接编辑）</span></div></div>
+    <p class="hint">默认关闭＝与现状逐字节一致；开关即时生效，在途申请不受影响、仍可处理。</p>
+    <div class="row-end"><button class="btn" onclick="hide('m-policy')">取消</button><button class="btn primary">保存</button></div>
+  </div>
+</div>
+
+<script>
+function show(id){document.getElementById(id).classList.add('show')}
+function hide(id){document.getElementById(id).classList.remove('show')}
+const tabs=['pending','decided','mine'];
+tabs.forEach(t=>{document.getElementById('tab-'+t).onclick=()=>{
+  tabs.forEach(x=>{
+    document.getElementById('panel-'+x).style.display=x===t?'':'none';
+    document.getElementById('tab-'+x).classList.toggle('active',x===t);
+  });
+}});
+</script>
+</body>
+</html>

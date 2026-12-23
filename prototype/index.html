@@ -68,6 +68,7 @@ const pages = [
   {href:'pages/stats.html',      icon:'fa-chart-pie',        title:'用量统计',       desc:'token 堆叠 · 成本报表 · CSV 导出', tag:'P1'},
   {href:'pages/playground.html', icon:'fa-terminal',         title:'Playground',     desc:'流式对话 · 参数调节 · 命中渠道元数据', tag:'P1'},
   {href:'pages/usage.html',      icon:'fa-scale-balanced', title:'用量治理（批3a）', desc:'团队/成员/密钥归因 · 成本分摊 · 预算三态 · 密钥限额', tag:'P1'},
+  {href:'pages/approvals.html', icon:'fa-clipboard-check',  title:'准入与提额审批（批3b）', desc:'待批/已处理/我的申请 · 现值→申请值对比 · 领取即签发', tag:'P1'},
 ];
 document.getElementById('pages').innerHTML = pages.map((p,i)=>`
   <a href="${p.href}" class="pg-card fade-up block bg-card border border-line rounded-xl overflow-hidden" style="animation-delay:${i*40}ms">
