@@ -62,14 +62,21 @@ export default function Portal() {
       message.warning('请选择归属项目并填写密钥名');
       return;
     }
-    const out = await api<{ plaintext: string }>('POST', '/portal/keys/issue', {
+    const out = await api<{ mode: 'ISSUED' | 'REQUEST'; key?: { plaintext: string; id: number; name: string; keyDisplay: string } | null; requestId?: number | null; message?: string | null }>('POST', '/portal/keys/issue', {
       appId: form.projectId, name: form.name.trim(),
       qpmLimit: form.qpm.trim() === '' ? null : Number(form.qpm),
       concurrencyLimit: form.conc.trim() === '' ? null : Number(form.conc),
       dailyTokenQuota: form.daily.trim() === '' ? null : Number(form.daily),
     });
     setIssueOpen(false);
-    setIssued({ name: form.name.trim(), plaintext: out.plaintext });
+    if (out.mode === 'REQUEST') {
+      message.info(out.message ?? '已提交接入申请，待审批后领取');
+      setIssueOpen(false);
+      setForm({ projectId: null, name: '', qpm: '', conc: '', daily: '' });
+      load();
+      return;
+    }
+    setIssued({ name: form.name.trim(), plaintext: out.key?.plaintext ?? '' });
     setForm({ projectId: null, name: '', qpm: '', conc: '', daily: '' });
     load();
   };

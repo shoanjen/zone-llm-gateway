@@ -83,6 +83,19 @@ public class AppRepositoryImpl implements AppRepository {
     }
 
     @Override
+    public void setQuota(Long id, String field, java.math.BigDecimal desired) {
+        var uw = new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwAppDO>()
+                .eq(GwAppDO::getId, id);
+        switch (field) {
+            case "MONTHLY_QUOTA" -> uw.set(GwAppDO::getMonthlyTokenQuota, desired == null ? null : desired.longValue());
+            case "DAILY_QUOTA" -> uw.set(GwAppDO::getDailyTokenQuota, desired == null ? null : desired.longValue());
+            case "BUDGET" -> uw.set(GwAppDO::getBudgetLimit, desired);
+            default -> throw new IllegalArgumentException("未知提额字段: " + field);
+        }
+        mapper.update(null, uw);
+    }
+
+    @Override
     public void setApprovalPolicy(Long id, Integer keyIssue, Integer quotaIncrease) {
         mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwAppDO>()
                 .eq(GwAppDO::getId, id)

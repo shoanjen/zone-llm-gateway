@@ -44,7 +44,7 @@ public interface PortalAppService {
      * @return 明文一次性
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 越权（FORBIDDEN/BIZ-4003）或项目/路由不存在（DATA_NOT_FOUND/BIZ-4004）
      */
-    KeyIssuedRes issueKey(PortalScope scope, KeyIssueReq req);
+    com.zone.llmgateway.service.response.IssueOutcomeRes issueKey(PortalScope scope, KeyIssueReq req);
 
     /**
      * 启停门户可见密钥（范围校验同 page）。

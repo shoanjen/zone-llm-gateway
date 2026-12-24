@@ -174,7 +174,7 @@ export default function Apps() {
     if (!name) { setIssueErrors({ name: '请输入密钥名' }); message.warning('请填写必填项'); return; }
     const owner = issueForm.owner.trim();
     if (owner.length > 64) { setIssueErrors({ owner: '归属人不超过 64 字符' }); return; }
-    const out = await api<{ plaintext: string }>('POST', '/apps/keys/issue', {
+    const out = await api<{ mode: 'ISSUED' | 'REQUEST'; key?: { plaintext: string; id: number; name: string; keyDisplay: string } | null; requestId?: number | null; message?: string | null }>('POST', '/apps/keys/issue', {
       appId: issueOpen.id,
       name,
       owner: owner || null,
@@ -184,7 +184,13 @@ export default function Apps() {
       dailyTokenQuota: issueForm.daily.trim() === '' ? null : Number(issueForm.daily),
     });
     setIssueOpen(null);
-    setIssued({ appCode: issueOpen.appCode, keyName: name, owner: owner || null, plaintext: out.plaintext });
+    if (out.mode === 'REQUEST') {
+      message.info(out.message ?? '已提交接入申请，待审批');
+      setIssueOpen(null);
+      setDrawerTick((t) => t + 1);
+      return;
+    }
+    setIssued({ appCode: issueOpen.appCode, keyName: name, owner: owner || null, plaintext: out.key?.plaintext ?? '' });
     load();
     setDrawerTick((t) => t + 1); // 抽屉内签发时同步刷新密钥行
   };

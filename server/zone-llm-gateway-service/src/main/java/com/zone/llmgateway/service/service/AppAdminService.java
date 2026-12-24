@@ -4,6 +4,7 @@ import com.zone.llmgateway.service.request.*;
 import com.zone.llmgateway.service.response.ApiKeyRes;
 import com.zone.llmgateway.service.response.AppRes;
 import com.zone.llmgateway.service.response.DeletedRes;
+import com.zone.llmgateway.service.response.IssueOutcomeRes;
 import com.zone.llmgateway.service.response.KeyIssuedRes;
 import com.zone.llmgateway.service.response.PageRes;
 
@@ -72,7 +73,7 @@ public interface AppAdminService {
      * @return 含一次性明文的签发出参
      * @throws com.zone.middleware.common.exception.ZoneBusinessException 应用不存在（DATA_NOT_FOUND/BIZ-4004）或路由不可用（ROUTE_NOT_FOUND/BIZ-7001）
      */
-    KeyIssuedRes issueKey(KeyIssueReq req);
+    IssueOutcomeRes issueKey(KeyIssueReq req);
 
     /**
      * 设置密钥级路由覆盖（三层解析 KEY 级；routeId=null 清除）。

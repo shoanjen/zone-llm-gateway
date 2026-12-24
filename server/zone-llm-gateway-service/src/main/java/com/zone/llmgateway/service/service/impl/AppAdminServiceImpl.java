@@ -54,6 +54,8 @@ public class AppAdminServiceImpl implements AppAdminService {
     private final TransactionTemplate transactionTemplate;
     private final AppConverter appConverter;
     private final ApiKeyConverter apiKeyConverter;
+    private final com.zone.llmgateway.service.manager.KeyIssuer keyIssuer;
+    private final com.zone.llmgateway.service.service.ApprovalService approvalService;
 
     // ---- 应用 ----
     /** 应用分页：keyword 匹配 name/appCode，按创建倒序。 */
@@ -195,46 +197,34 @@ public class AppAdminServiceImpl implements AppAdminService {
     /**
      * 签发密钥：明文仅本次返回；归属人/路由覆盖按实体规则校验。
      */
-    public KeyIssuedRes issueKey(KeyIssueReq req) {
+    public com.zone.llmgateway.service.response.IssueOutcomeRes issueKey(KeyIssueReq req) {
         return guard("issueKey", () -> doIssueKey(req));
     }
 
-    private KeyIssuedRes doIssueKey(KeyIssueReq req) {
+    private com.zone.llmgateway.service.response.IssueOutcomeRes doIssueKey(KeyIssueReq req) {
         assertAppScope(req.getAppId());
-        appRepository.requireById(req.getAppId());
-        String owner = req.getOwner();
-        Long routeId = req.getRouteId();
-        requireOwnerValid(owner);
-        String plaintext = ApiKeyManager.generate();
-        ApiKey key = new ApiKey();
-        key.setAppId(req.getAppId());
-        key.setName(ApiKey.normalizeName(req.getName()));
-        if (owner != null) {
-            key.setOwner(owner.trim());
+        App app = appRepository.requireById(req.getAppId());
+        if (app.requiresApprovalForKeyIssue()) {
+            var row = approvalService.submitKeyIssue(req, currentMemberId());
+            return new com.zone.llmgateway.service.response.IssueOutcomeRes("REQUEST", null, row.id(),
+                    "已提交接入申请，待审批通过后由申请人领取明文");
         }
-        key.setSalt(ApiKeyManager.newSalt());
-        key.setKeyHash(ApiKeyManager.hash(key.getSalt(), plaintext));
-        key.setKeyPrefix(plaintext.substring(0, 12) + plaintext.substring(plaintext.length() - 4));
-        key.setStatus(1);
-        key.setExpireAt(req.getExpireAt());
-        requireLimitsValid(req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota());
-        key.setQpmLimit(req.getQpmLimit());
-        key.setConcurrencyLimit(req.getConcurrencyLimit());
-        key.setDailyTokenQuota(req.getDailyTokenQuota());
-        if (routeId != null) {
-            requireEnabledRoute(routeId);
-            key.setRouteId(routeId);
+        return new com.zone.llmgateway.service.response.IssueOutcomeRes("ISSUED", doIssueNow(req), null, null);
+    }
+
+    /** 即时签发核心（门槛关闭路径与历史行为一致）：委托 KeyIssuer 单一路径。 */
+    private KeyIssuedRes doIssueNow(KeyIssueReq req) {
+        requireOwnerValid(req.getOwner());
+        if (req.getRouteId() != null) {
+            requireEnabledRoute(req.getRouteId());
         }
         ActorContext actor = ActorContextHolder.current();
-        key.setCreatedBy(actor == null ? "system" : actor.username());
-        if (actor != null) {
-            key.setOwnerMemberId(actor.memberId());
-            key.setIssuedByMemberId(actor.memberId());
-        }
-        key.setCreatedAt(LocalDateTime.now());
-        apiKeyRepository.save(key);
-        return apiKeyConverter.issued(key, plaintext); // plaintext 仅本次返回
+        return keyIssuer.issue(req.getAppId(), req.getName(), req.getOwner(), req.getRouteId(), req.getExpireAt(),
+                req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota(),
+                actor == null ? null : actor.memberId(), actor == null ? null : actor.memberId(),
+                actor == null ? "system" : actor.username());
     }
+
     /** 设置密钥级路由覆盖（三层解析 KEY 级； */
     public ApiKeyRes setKeyRoute(KeyRouteReq req) {
         return guard("setKeyRoute", () -> doSetKeyRoute(req));
@@ -329,6 +319,11 @@ public class AppAdminServiceImpl implements AppAdminService {
         if ((qpm != null && qpm < 1) || (conc != null && conc < 1) || (daily != null && daily < 1)) {
             throw new ZoneBusinessException(GatewayBizError.KEY_LIMIT_INVALID, "密钥限额须为正数或置空（不设限）");
         }
+    }
+
+    private long currentMemberId() {
+        ActorContext actor = ActorContextHolder.current();
+        return actor == null ? 0L : actor.memberId();
     }
 
     /** 密钥后置状态（含路由别名回显），供写端点返回刷新行。 */

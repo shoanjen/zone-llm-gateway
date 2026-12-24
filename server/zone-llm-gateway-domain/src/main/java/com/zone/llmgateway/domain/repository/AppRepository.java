@@ -97,6 +97,15 @@ public interface AppRepository {
      */
     void setApprovalPolicy(Long id, Integer keyIssue, Integer quotaIncrease);
 
+    /**
+     * 批 3b：提额生效——按字段名单列更新（MONTHLY_QUOTA/DAILY_QUOTA/BUDGET）。
+     *
+     * @param id 应用 id
+     * @param field 目标字段名
+     * @param desired 目标值（BUDGET 为金额）
+     */
+    void setQuota(Long id, String field, java.math.BigDecimal desired);
+
     // ===== 批 2 US1：团队维度 =====
 
     /**

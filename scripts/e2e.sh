@@ -67,7 +67,7 @@ echo "== 2. 获取可用明文密钥（GW_E2E_KEY 优先，否则新签发）=="
 KEY="${GW_E2E_KEY:-}"
 if [ -z "$KEY" ]; then
   signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e"}' > /tmp/gw-e2e-key.json
-  KEY=$(python3 -c "import json;print(json.load(open('/tmp/gw-e2e-key.json'))['data']['plaintext'])")
+  KEY=$(python3 -c "import json;print(json.load(open('/tmp/gw-e2e-key.json'))['data']['key']['plaintext'])")
   echo "新签发: ${KEY:0:12}…${KEY: -4}（明文仅此一次）"
 else
   echo "使用 GW_E2E_KEY: ${KEY:0:12}…${KEY: -4}"
@@ -226,7 +226,7 @@ echo "$OV" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['succ
 # 取门户范围内一个启用项目签发密钥
 PID=$(signed_admin GET /api/admin/v1/portal/projects "$TOKEN" - | python3 -c "import json,sys; d=json.load(sys.stdin)['data']; print(d[0]['id'] if d else '')")
 if [ -n "$PID" ]; then
-  PKEY=$(signed_admin POST /api/admin/v1/portal/keys/issue "$TOKEN" "{\"appId\":$PID,\"name\":\"e2e-portal-key\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['plaintext'])")
+  PKEY=$(signed_admin POST /api/admin/v1/portal/keys/issue "$TOKEN" "{\"appId\":$PID,\"name\":\"e2e-portal-key\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['key']['plaintext'])")
   echo "门户签发密钥: ${PKEY:0:12}…（明文一次性，归属本人）"
   POUT=$(curl -s --max-time 60 "$BASE/v1/chat/completions" -H "Authorization: Bearer $PKEY" -H 'Content-Type: application/json' \
     -d "{\"model\":\"glm-4-flash\",\"messages\":[{\"role\":\"user\",\"content\":\"只回复：OK\"}],\"max_tokens\":8}")

@@ -38,7 +38,9 @@ class AppAdminServiceTest {
     private final AppAdminService svc = new AppAdminServiceImpl(appRepository, apiKeyRepository,
             routeRepository, teamRepository, memberRepository, credentialGateway,             mock(org.springframework.context.ApplicationEventPublisher.class),
             TxTestSupport.passthrough(), new com.zone.llmgateway.service.converter.AppConverter(),
-            new com.zone.llmgateway.service.converter.ApiKeyConverter());
+            new com.zone.llmgateway.service.converter.ApiKeyConverter(),
+            mock(com.zone.llmgateway.service.manager.KeyIssuer.class),
+            mock(com.zone.llmgateway.service.service.ApprovalService.class));
 
     private App app;
     private Route route;
@@ -214,13 +216,30 @@ class AppAdminServiceTest {
         req.setName("客服机器人-生产");
         req.setOwner("小王");
         req.setRouteId(2L);
+        var issuer = (com.zone.llmgateway.service.manager.KeyIssuer) org.springframework.test.util.ReflectionTestUtils
+                .getField(svc, "keyIssuer");
+        org.mockito.Mockito.when(issuer.issue(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new com.zone.llmgateway.service.response.KeyIssuedRes(9L, "客服机器人-生产", 2L, "sk-llm-abc", "sk-llm-abc…xyz", null));
         var out = svc.issueKey(req);
-        assertEquals("客服机器人-生产", out.name());
-        assertEquals(2L, out.routeId());
-        ArgumentCaptor<ApiKey> cap = ArgumentCaptor.forClass(ApiKey.class);
-        verify(apiKeyRepository).save(cap.capture());
-        assertEquals(2L, cap.getValue().getRouteId(), "签发时路由覆盖应随 key 一起插入");
-        assertTrue(out.plaintext() != null && out.plaintext().startsWith("sk-llm-"));
+        assertEquals("ISSUED", out.mode(), "门槛关=即时模式");
+        assertEquals("sk-llm-abc", out.key().plaintext());
+        org.mockito.Mockito.verify(issuer).issue(eq(1L), eq("客服机器人-生产"), any(), eq(2L), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void issueKey_gateOpen_shouldReturnRequestMode_withoutIssuing() {
+        app.setApprovalKeyIssue(1);
+        com.zone.llmgateway.service.request.KeyIssueReq req = new com.zone.llmgateway.service.request.KeyIssueReq();
+        req.setAppId(1L);
+        req.setName("gated");
+        var approval = (com.zone.llmgateway.service.service.ApprovalService) org.springframework.test.util.ReflectionTestUtils
+                .getField(svc, "approvalService");
+        org.mockito.Mockito.when(approval.submitKeyIssue(any(), anyLong()))
+                .thenReturn(new com.zone.llmgateway.service.response.ApprovalRowRes(55L, "KEY_ISSUE", 1L, "x", 1L, 7L, "爱丽丝",
+                        "PENDING", false, java.util.Map.of("name", "gated"), null, null, null, null, null));
+        var out = svc.issueKey(req);
+        assertEquals("REQUEST", out.mode());
+        assertEquals(55L, out.requestId());
     }
 
     @Test
@@ -234,12 +253,16 @@ class AppAdminServiceTest {
     }
 
     @Test
-    void issueKey_withoutRoute_shouldFollowAppDefault() {
+    void issueKey_withoutRoute_shouldDelegateDefaultsToIssuer() {
         KeyIssueReq bare = new KeyIssueReq();
         bare.setAppId(1L);
+        var issuer = (com.zone.llmgateway.service.manager.KeyIssuer) org.springframework.test.util.ReflectionTestUtils
+                .getField(svc, "keyIssuer");
+        org.mockito.Mockito.when(issuer.issue(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new com.zone.llmgateway.service.response.KeyIssuedRes(9L, "default", null, "sk-llm-abc", "sk-llm-abc…xyz", null));
         var out = svc.issueKey(bare);
-        assertEquals("default", out.name(), "未传名兜底 default（兼容旧调用）");
-        assertNull(out.routeId(), "未绑路由应返回 null（跟随应用默认）");
+        assertEquals("ISSUED", out.mode());
+        org.mockito.Mockito.verify(issuer).issue(eq(1L), any(), any(), eq(null), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -295,10 +318,10 @@ class AppAdminServiceTest {
         req.setAppId(1L);
         req.setName("k1");
         svc.issueKey(req);
-        org.mockito.ArgumentCaptor<ApiKey> cap = org.mockito.ArgumentCaptor.forClass(ApiKey.class);
-        org.mockito.Mockito.verify(apiKeyRepository).save(cap.capture());
-        assertEquals("system", cap.getValue().getCreatedBy());
-        org.junit.jupiter.api.Assertions.assertNull(cap.getValue().getOwnerMemberId());
+        var issuer = (com.zone.llmgateway.service.manager.KeyIssuer) org.springframework.test.util.ReflectionTestUtils.getField(svc, "keyIssuer");
+        org.mockito.Mockito.verify(issuer).issue(eq(1L), eq("k1"), any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(), eq("system"));
     }
 
     @Test
@@ -311,11 +334,9 @@ class AppAdminServiceTest {
             req.setAppId(1L);
             req.setName("k2");
             svc.issueKey(req);
-            org.mockito.ArgumentCaptor<ApiKey> cap = org.mockito.ArgumentCaptor.forClass(ApiKey.class);
-            org.mockito.Mockito.verify(apiKeyRepository, org.mockito.Mockito.atLeastOnce()).save(cap.capture());
-            assertEquals("alice", cap.getValue().getCreatedBy());
-            assertEquals(7L, cap.getValue().getOwnerMemberId());
-            assertEquals(7L, cap.getValue().getIssuedByMemberId());
+            var issuer = (com.zone.llmgateway.service.manager.KeyIssuer) org.springframework.test.util.ReflectionTestUtils.getField(svc, "keyIssuer");
+            org.mockito.Mockito.verify(issuer).issue(eq(1L), eq("k2"), any(), any(), any(), any(), any(), any(),
+                    eq(7L), eq(7L), eq("alice"));
         } finally {
             com.zone.llmgateway.service.manager.ActorContextHolder.clear();
         }

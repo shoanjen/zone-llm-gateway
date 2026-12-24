@@ -59,12 +59,16 @@ public class PortalAppServiceImpl implements PortalAppService {
     private final MemberRepository memberRepository;
     private final ApiKeyConverter apiKeyConverter;
     private final com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository;
+    private final com.zone.llmgateway.service.manager.KeyIssuer keyIssuer;
+    private final com.zone.llmgateway.service.service.ApprovalService approvalService;
 
     public PortalAppServiceImpl(ApiKeyRepository apiKeyRepository, AppRepository appRepository,
                                 TeamMemberRepository teamMemberRepository, TeamRepository teamRepository,
                                 RouteRepository routeRepository, ModelRepository modelRepository,
                                 MemberRepository memberRepository, ApiKeyConverter apiKeyConverter,
-                                com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository) {
+                                com.zone.llmgateway.domain.repository.UsageStatRepository usageStatRepository,
+                                com.zone.llmgateway.service.manager.KeyIssuer keyIssuer,
+                                com.zone.llmgateway.service.service.ApprovalService approvalService) {
         this.apiKeyRepository = apiKeyRepository;
         this.appRepository = appRepository;
         this.teamMemberRepository = teamMemberRepository;
@@ -74,6 +78,8 @@ public class PortalAppServiceImpl implements PortalAppService {
         this.memberRepository = memberRepository;
         this.apiKeyConverter = apiKeyConverter;
         this.usageStatRepository = usageStatRepository;
+        this.keyIssuer = keyIssuer;
+        this.approvalService = approvalService;
     }
 
     @Override
@@ -118,28 +124,19 @@ public class PortalAppServiceImpl implements PortalAppService {
     }
 
     @Override
-    public KeyIssuedRes issueKey(PortalScope scope, KeyIssueReq req) {
+    public com.zone.llmgateway.service.response.IssueOutcomeRes issueKey(PortalScope scope, KeyIssueReq req) {
         return guard("issueKey", () -> {
             App app = appRepository.requireById(req.getAppId());
             assertInScope(scope, app.getTeamId());
-            ApiKey key = new ApiKey();
-            key.setAppId(app.getId());
-            key.setName(ApiKey.normalizeName(req.getName()));
-            key.setOwnerMemberId(scope.memberId());
-            key.setIssuedByMemberId(scope.memberId());
-            key.setCreatedBy("portal:" + scope.memberId());
-            key.setSalt(com.zone.llmgateway.common.util.ApiKeyManager.newSalt());
-            String plaintext = com.zone.llmgateway.common.util.ApiKeyManager.generate();
-            key.setKeyHash(com.zone.llmgateway.common.util.ApiKeyManager.hash(key.getSalt(), plaintext));
-            key.setKeyPrefix(plaintext.substring(0, 12) + plaintext.substring(plaintext.length() - 4));
-            key.setStatus(1);
-            key.setExpireAt(req.getExpireAt());
-            if (req.getRouteId() != null) {
-                key.setRouteId(req.getRouteId());
+            if (app.requiresApprovalForKeyIssue()) {
+                var row = approvalService.submitKeyIssue(req, scope.memberId());
+                return new com.zone.llmgateway.service.response.IssueOutcomeRes("REQUEST", null, row.id(),
+                        "已提交接入申请，待审批通过后在「我的申请」领取明文");
             }
-            key.setCreatedAt(java.time.LocalDateTime.now());
-            apiKeyRepository.save(key);
-            return apiKeyConverter.issued(key, plaintext);
+            KeyIssuedRes issued = keyIssuer.issue(app.getId(), req.getName(), req.getOwner(), req.getRouteId(),
+                    req.getExpireAt(), req.getQpmLimit(), req.getConcurrencyLimit(), req.getDailyTokenQuota(),
+                    scope.memberId(), scope.memberId(), "portal:" + scope.memberId());
+            return new com.zone.llmgateway.service.response.IssueOutcomeRes("ISSUED", issued, null, null);
         });
     }
 
