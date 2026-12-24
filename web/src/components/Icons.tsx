@@ -9,6 +9,7 @@ export const ClockRotateLeft = () => <i className="fa-solid fa-clock-rotate-left
 export const ChartPie = () => <i className="fa-solid fa-chart-pie" style={{ width: 16, textAlign: 'center' }} />;
 export const Terminal = () => <i className="fa-solid fa-terminal" style={{ width: 16, textAlign: 'center' }} />;
 export const Bell = () => <i className="fa-solid fa-bell" style={{ width: 16, textAlign: 'center' }} />;
+export const ClipboardCheck = () => <i className="fa-solid fa-clipboard-check" style={{ width: 16, textAlign: 'center' }} />;
 export const RightFromBracket = () => <i className="fa-solid fa-right-from-bracket" />;
 export const UserGroup = () => <i className="fa-solid fa-users" style={{ width: 16, textAlign: 'center' }} />;
 export const IdCard = () => <i className="fa-solid fa-id-card" style={{ width: 16, textAlign: 'center' }} />;

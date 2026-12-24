@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
-  GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie,
+  GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie, ClipboardCheck,
   Terminal, RightFromBracket, Bolt, UserGroup, IdCard,
 } from './Icons';
 import CommandPalette from './CommandPalette';
@@ -60,6 +60,7 @@ export default function Shell() {
       group: '可观测',
       items: [
         { to: '/stats', icon: <ChartPie />, label: '用量统计', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
+        { to: '/approvals', icon: <ClipboardCheck />, label: '准入审批', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
         { to: '/playground', icon: <Terminal />, label: 'Playground', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'MEMBER']) },
       ],
     },
