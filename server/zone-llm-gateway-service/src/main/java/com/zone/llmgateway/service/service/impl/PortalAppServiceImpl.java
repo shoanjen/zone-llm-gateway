@@ -105,6 +105,24 @@ public class PortalAppServiceImpl implements PortalAppService {
     }
 
     @Override
+    public PageRes<com.zone.llmgateway.service.response.ApprovalRowRes> myApprovals(PortalScope scope, long page, long size) {
+        return guard("myApprovals", () -> {
+            var p = approvalService.pageMine(scope.memberId(), page, size);
+            return new PageRes<>(p.records(), p.total());
+        });
+    }
+
+    @Override
+    public com.zone.llmgateway.service.response.ApprovalRowRes cancelApproval(PortalScope scope, com.zone.llmgateway.service.request.ApprovalActReq req) {
+        return guard("cancelApproval", () -> approvalService.cancel(req, scope.memberId()));
+    }
+
+    @Override
+    public com.zone.llmgateway.service.response.KeyIssuedRes claimApproval(PortalScope scope, com.zone.llmgateway.service.request.ApprovalActReq req) {
+        return guard("claimApproval", () -> approvalService.claim(req, scope.memberId()));
+    }
+
+    @Override
     public PageRes<ApiKeyRes> keysPage(PortalScope scope, int page, int size, String keyword) {
         return guard("keysPage", () -> {
             PageResult<ApiKey> result = apiKeyRepository.pageForPortal(

@@ -67,14 +67,46 @@ public class PortalController {
         return ZoneResult.ok(portalAppService.keysPage(scope(), (int) req.getPage(), (int) req.getSize(), req.getKeyword()));
     }
 
+    /** 我的申请（批 3b）：状态流转自助可见。 */
+    @Operation(summary = "我的申请分页（批 3b）")
+    @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
+    @PostMapping("/portal/approvals/mine")
+    public ZoneResult<com.zone.llmgateway.service.response.PageRes<com.zone.llmgateway.service.response.ApprovalRowRes>> myApprovals(
+            @Valid @RequestBody com.zone.llmgateway.service.request.ApprovalMineReq req) {
+        return ZoneResult.ok(portalAppService.myApprovals(scope(), req.getPage(), req.getSize()));
+    }
+
+    /** 撤回本人待批申请（批 3b）。 */
+    @Operation(summary = "撤回申请（仅本人待批单）")
+    @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
+    @PostMapping("/portal/approvals/cancel")
+    @com.zone.llmgateway.web.audit.Audited(action = "cancel_approval", resourceType = "approval")
+    public ZoneResult<com.zone.llmgateway.service.response.ApprovalRowRes> cancelApproval(
+            @Valid @RequestBody com.zone.llmgateway.service.request.ApprovalActReq req) {
+        return ZoneResult.ok(portalAppService.cancelApproval(scope(), req));
+    }
+
+    /** 领取已批接入申请的明文（一次性，批 3b D2）。 */
+    @Operation(summary = "领取密钥明文（一次性）")
+    @ZoneSignCheck(requireLogin = true)
+    @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
+    @PostMapping("/portal/approvals/claim")
+    @com.zone.llmgateway.web.audit.Audited(action = "claim_approval", resourceType = "approval")
+    public ZoneResult<com.zone.llmgateway.service.response.KeyIssuedRes> claimApproval(
+            @Valid @RequestBody com.zone.llmgateway.service.request.ApprovalActReq req) {
+        return ZoneResult.ok(portalAppService.claimApproval(scope(), req));
+    }
+
     /**
-     * 自助签发密钥（projectId 须属本人团队）。
+     * 自助签发密钥（projectId 须属本人团队；门槛开启时转接入申请）。
      */
-    @Operation(summary = "门户签发密钥（明文一次性）")
+    @Operation(summary = "门户签发密钥（明文一次性/门槛开启转申请）")
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
     @PostMapping("/portal/keys/issue")
-    public ZoneResult<KeyIssuedRes> issue(@Valid @RequestBody KeyIssueReq req) {
+    public ZoneResult<com.zone.llmgateway.service.response.IssueOutcomeRes> issue(@Valid @RequestBody KeyIssueReq req) {
         return ZoneResult.ok(portalAppService.issueKey(scope(), req));
     }
 

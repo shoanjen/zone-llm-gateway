@@ -87,7 +87,7 @@ public class AppController {
     @Operation(summary = "签发密钥：明文一次性返回并直写凭据文件")
     @PostMapping("/apps/keys/issue")
     @Audited(action = "issue_key", resourceType = "api_key")
-    public ZoneResult<KeyIssuedRes> issueKey(@Valid @RequestBody KeyIssueReq req) {
+    public ZoneResult<com.zone.llmgateway.service.response.IssueOutcomeRes> issueKey(@Valid @RequestBody KeyIssueReq req) {
         return ZoneResult.ok(appAdminService.issueKey(req));
     }
 

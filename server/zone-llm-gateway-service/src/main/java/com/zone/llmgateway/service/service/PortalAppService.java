@@ -46,6 +46,15 @@ public interface PortalAppService {
      */
     com.zone.llmgateway.service.response.IssueOutcomeRes issueKey(PortalScope scope, KeyIssueReq req);
 
+    /** 批 3b：我的申请分页。 */
+    com.zone.llmgateway.service.response.PageRes<com.zone.llmgateway.service.response.ApprovalRowRes> myApprovals(PortalScope scope, long page, long size);
+
+    /** 批 3b：撤回本人待批申请。 */
+    com.zone.llmgateway.service.response.ApprovalRowRes cancelApproval(PortalScope scope, com.zone.llmgateway.service.request.ApprovalActReq req);
+
+    /** 批 3b：领取已批接入申请的明文（一次性）。 */
+    com.zone.llmgateway.service.response.KeyIssuedRes claimApproval(PortalScope scope, com.zone.llmgateway.service.request.ApprovalActReq req);
+
     /**
      * 启停门户可见密钥（范围校验同 page）。
      *
