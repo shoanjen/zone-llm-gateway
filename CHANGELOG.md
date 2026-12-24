@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 新增（批 3b · 准入与提额审批流，specs/005-approval-workflow）
+
+- **审批门槛（按项目可配，默认关）**：`gw_app` 增 `approval_key_issue` / `approval_quota_increase` 两列（Flyway V5，默认 0＝存量即时签发/直接编辑行为逐字节不变）。「项目与密钥 → 更多操作 → 审批门槛」即时生效，在途申请单不受门槛变更影响。
+- **接入申请闭环**：门槛开启后签发密钥转为「接入申请」（响应判别体 `IssueOutcomeRes.mode=REQUEST`，无明文）；**批准≠签发**——通过后进入 7 天领取窗口，由申请人本人在门户「我的申请」一次性领取明文（领取即签发，二次领取拒 `BIZ-7010`）；在途单可撤回。
+- **提额申请闭环**：成员对月/日 token 配额与预算提交上调申请（现值只读回显，目标须大于现值；现值为不限/未设不适用），同项目同字段同申请人在途去重；批准即自动落库生效，驳回必填理由。
+- **审批台**：控制台新增「准入审批」页（待批/已处理双 Tab + 类型筛选 + 提额现值→目标值对比），侧栏待批徽标 30s 轮询；范围按角色裁决（平台管理员/只读=全量，团队管理员=管辖团队），申请人对本人单据全程可见。
+- **新表 `gw_approval_request`**：单表双类型 + `pending_flag` 部分唯一防在途重复；状态机流转全经 CAS（并发双批仅一人成功，败者得终态回显不重复生效）。
+- 管理面新端点：`/approvals/page|approve|reject|quota-submit|pending-count`、`/portal/approvals/mine|cancel|claim`、`/apps/approval-policy`（均动作式 POST + 签名链 + `@RequireRole` 矩阵）。
+- 错误码：`BIZ-7010`（APPROVAL_STATE_INVALID：申请状态非法/在途重复/领取窗口过期或已领取）。
+
 ### 新增（批 3a · 用量治理与成本分摊，specs/004-usage-governance）
 
 - **用量归因**：日聚合表增 `key_id` / `owner_member_id` 事件时刻快照列（Flyway V4，存量行=未归因桶）；夜间重算与实时聚合同维度自愈。统计面新增团队 / 成员 / 密钥维度报表与下钻、成本分摊视图与同口径 CSV 导出（GET 白名单 +1 `/stats/allocation/export.csv`）。

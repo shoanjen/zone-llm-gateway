@@ -318,4 +318,91 @@ assert abs(rsum - float(total['cost'])) < 0.01, '行合计≠总账（SC-002）'
 print('分摊 CSV 与页面行集/金额一致 ✓（行+未归因=合计，容差 0.01）')
 PYALLOC
 
-echo "✅ E2E 全部通过（11 段）"
+# ============================================================
+# 12. 批 3b 审批闭环：门槛关对照（即时签发）→ 门槛开接入申请 → 批准 → 一次性领取 → /v1 实调
+#     + 提额申请 → 在途去重 → 批准 → 库值生效；全程后恢复现场（门槛关+配额回滚+申请单清理）
+# ============================================================
+echo "== 12. 审批闭环（批 3b）=="
+MYSQL_Q "DELETE FROM gw_approval_request WHERE app_id=2"    # 幂等：上轮残留在途单会撞 uk_pending 去重
+MYSQL_Q "UPDATE gw_app SET approval_key_issue=0, approval_quota_increase=0 WHERE id=2"
+
+# 12.1 门槛默认关对照：签发即时 ISSUED（存量语义逐字节不变，SC-002）
+signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e-gate-off"}' > /tmp/gw-e2e-g0.json
+python3 - <<'PYG0'
+import json
+d = json.load(open('/tmp/gw-e2e-g0.json'))
+assert d['success'], d
+assert d['data']['mode'] == 'ISSUED' and d['data']['key']['plaintext'].startswith('sk-llm-'), d['data']
+print('门槛默认关：签发即时 mode=ISSUED ✓')
+PYG0
+
+# 12.2 门槛开：签发转接入申请（REQUEST 无明文）→ 批准（不预发钥）→ 领取一次性明文 → 二次领取拒 → /v1 实调
+MYSQL_Q "UPDATE gw_app SET approval_key_issue=1 WHERE id=2"
+signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e-gated","qpmLimit":30}' > /tmp/gw-e2e-g1.json
+RID=$(python3 - <<'PYG1'
+import json
+d = json.load(open('/tmp/gw-e2e-g1.json'))
+assert d['success'], d
+assert d['data']['mode'] == 'REQUEST' and d['data'].get('key') is None, d['data']
+print(d['data']['requestId'])
+PYG1
+)
+echo "门槛开：签发转申请 requestId=$RID（无明文）✓"
+signed_admin POST /api/admin/v1/approvals/approve "$TOKEN" "{\"id\":$RID}" > /tmp/gw-e2e-appr.json
+python3 - <<'PYAPPR'
+import json
+d = json.load(open('/tmp/gw-e2e-appr.json'))
+assert d['success'] and d['data']['status'] == 'APPROVED', d
+assert d['data']['claimed'] is False, '批准≠签发：不得预发明文'
+print('批准 → 待领取（claimed=false，未预发钥）✓')
+PYAPPR
+signed_admin POST /api/admin/v1/portal/approvals/claim "$TOKEN" "{\"id\":$RID}" > /tmp/gw-e2e-claim.json
+GKEY=$(python3 - <<'PYCLAIM'
+import json
+d = json.load(open('/tmp/gw-e2e-claim.json'))
+assert d['success'], d
+p = d['data']['plaintext']
+assert p and p.startswith('sk-llm-'), d['data']
+print(p)
+PYCLAIM
+)
+echo "领取即签发：明文 ${GKEY:0:12}…（一次性）✓"
+C2=$(signed_admin POST /api/admin/v1/portal/approvals/claim "$TOKEN" "{\"id\":$RID}")
+echo "$C2" | grep -q 'BIZ-7010' || { echo "二次领取应 BIZ-7010，实际: $C2"; exit 1; }
+echo "二次领取拒 BIZ-7010 ✓"
+sleep 2
+GCODE=$(curl -s -o /tmp/gw-e2e-gcall.txt -w '%{http_code}' --max-time 30 "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $GKEY" -H 'Content-Type: application/json' \
+  -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":8}')
+[ "$GCODE" = "200" ] || { echo "领取密钥实调应 200，实际 $GCODE"; cat /tmp/gw-e2e-gcall.txt; exit 1; }
+echo "领取密钥 /v1 实调 200 ✓"
+
+# 12.3 提额闭环：门槛开 → 提交（desired=现值+1M）→ 同字段在途去重 → 批准 → 库值即生效
+MYSQL_Q "UPDATE gw_app SET approval_key_issue=0, approval_quota_increase=1 WHERE id=2"
+CUR=$(MYSQL_Q "SELECT IFNULL(monthly_token_quota,0) FROM gw_app WHERE id=2")
+if [ "$CUR" = "0" ] || [ -z "$CUR" ]; then MYSQL_Q "UPDATE gw_app SET monthly_token_quota=1000000 WHERE id=2"; CUR=1000000; fi
+DESIRED=$((CUR + 1000000))
+signed_admin POST /api/admin/v1/approvals/quota-submit "$TOKEN" "{\"appId\":2,\"field\":\"MONTHLY_QUOTA\",\"desiredValue\":$DESIRED,\"reason\":\"e2e 提额闭环\"}" > /tmp/gw-e2e-q1.json
+QID=$(python3 - <<'PYQ1'
+import json
+d = json.load(open('/tmp/gw-e2e-q1.json'))
+assert d['success'] and d['data']['status'] == 'PENDING', d
+p = d['data']['payload']
+assert int(p['desiredValue']) - int(p['currentValue']) == 1000000, p
+print(d['data']['id'])
+PYQ1
+)
+Q2=$(signed_admin POST /api/admin/v1/approvals/quota-submit "$TOKEN" "{\"appId\":2,\"field\":\"MONTHLY_QUOTA\",\"desiredValue\":$((DESIRED + 1)),\"reason\":\"重复\"}")
+echo "$Q2" | grep -q 'BIZ-7010' || { echo "同字段在途提额应去重 BIZ-7010，实际: $Q2"; exit 1; }
+echo "提额提交 + 同字段在途去重 BIZ-7010 ✓"
+signed_admin POST /api/admin/v1/approvals/approve "$TOKEN" "{\"id\":$QID}" > /tmp/gw-e2e-qa.json
+NEW=$(MYSQL_Q "SELECT monthly_token_quota FROM gw_app WHERE id=2")
+[ "$NEW" = "$DESIRED" ] || { echo "提额批准后月配额应 $DESIRED，库值 $NEW"; exit 1; }
+echo "提额批准即生效落库 ${CUR}→${NEW} ✓"
+
+# 恢复现场：门槛关 + 配额回滚 + 申请单清理（e2e-gate-off/e2e-gated 两把密钥沿用既有卫生债保留）
+MYSQL_Q "UPDATE gw_app SET approval_key_issue=0, approval_quota_increase=0, monthly_token_quota=$CUR WHERE id=2"
+MYSQL_Q "DELETE FROM gw_approval_request WHERE app_id=2"
+echo "审批闭环现场已恢复（门槛关/配额回滚/申请单清理）✓"
+
+echo "✅ E2E 全部通过（12 段）"
