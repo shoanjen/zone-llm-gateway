@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Modal, Input, InputNumber, Select, App, Dropdown } from 'antd';
-import { KeyOutlined, PlusOutlined, CopyOutlined, CodeOutlined, MoreOutlined, DownOutlined, ApartmentOutlined, TeamOutlined } from '@ant-design/icons';
+import { KeyOutlined, PlusOutlined, CopyOutlined, CodeOutlined, MoreOutlined, DownOutlined, ApartmentOutlined, TeamOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import Field from '../components/Field';
 import { BudgetLamp } from '../components/stats/panels';
 import Pager from '../components/Pager';
@@ -16,6 +16,7 @@ interface App {
   dailyTokenQuota: number; monthlyTokenQuota: number; remark?: string;
   defaultRouteId?: number | null; defaultRouteAlias?: string | null; defaultRouteName?: string | null; keyCount?: number;
   teamId?: number | null; teamName?: string | null;
+  approvalKeyIssue?: boolean; approvalQuotaIncrease?: boolean;
 }
 interface TeamOpt { id: number; code: string; name: string; status: number; }
 interface KeyRow { id: number; name: string; keyDisplay: string; status: number; lastUsedAt?: string; createdAt?: string;
@@ -61,6 +62,9 @@ export default function Apps() {
   const [teams, setTeams] = useState<TeamOpt[]>([]);
   const [teamModal, setTeamModal] = useState<{ appId: number; appCode: string; current: number | null } | null>(null);
   const [teamChoice, setTeamChoice] = useState<number | null>(null);
+  // 批 3b US3：审批门槛配置弹窗（即时生效，在途申请不受影响）
+  const [approvalModal, setApprovalModal] = useState<App | null>(null);
+  const [approvalForm, setApprovalForm] = useState({ keyIssue: false, quotaIncrease: false });
   const [keyRouteModal, setKeyRouteModal] = useState<{ keyId: number; keyName: string; current: number | null; appDefault: RouteOpt | null } | null>(null);
   const [routeChoice, setRouteChoice] = useState<number | null>(null);
   // 悬浮下拉选项时的实时预览路由（null=回落到已选项）；document 级委托兼容 antd 下拉 portal
@@ -215,6 +219,15 @@ export default function Apps() {
     load();
   };
 
+  const saveApprovalPolicy = async () => {
+    if (!approvalModal) return;
+    await api('POST', '/apps/approval-policy', { appId: approvalModal.id, keyIssue: approvalForm.keyIssue, quotaIncrease: approvalForm.quotaIncrease });
+    setApprovalModal(null);
+    const on = [approvalForm.keyIssue && '签发', approvalForm.quotaIncrease && '提额'].filter(Boolean);
+    message.success(on.length ? `审批门槛已保存（${on.join('、')}需审批，即时生效）` : '审批门槛已关闭（恢复即时生效）');
+    load();
+  };
+
   const saveKeyRoute = async () => {
     if (!keyRouteModal) return;
     await api('POST', '/keys/route', { keyId: keyRouteModal.keyId, routeId: routeChoice ?? null });
@@ -307,6 +320,13 @@ export default function Apps() {
                       </span>
                     )}
                     <span className="badge" style={{ borderColor: a.status ? 'rgba(5,150,105,.4)' : 'rgba(100,116,139,.4)', color: a.status ? 'var(--success)' : 'var(--text-muted)' }}>{a.status ? '启用' : '停用'}</span>
+                    {(a.approvalKeyIssue || a.approvalQuotaIncrease) && (
+                      <span className="badge" title={`审批门槛：${[a.approvalKeyIssue && '新密钥签发需审批', a.approvalQuotaIncrease && '提额需审批'].filter(Boolean).join('、')}`}
+                        style={{ borderColor: 'rgba(217,119,6,.4)', color: 'var(--amber, #D97706)', cursor: 'pointer' }}
+                        onClick={() => { setApprovalForm({ keyIssue: !!a.approvalKeyIssue, quotaIncrease: !!a.approvalQuotaIncrease }); setApprovalModal(a); }}>
+                        <SafetyCertificateOutlined style={{ marginRight: 3 }} />审批
+                      </span>
+                    )}
                   </div>
                   <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     QPM {a.qpmLimit} · 并发 {a.concurrencyLimit}{a.remark ? ` · ${a.remark}` : ''}
@@ -321,12 +341,14 @@ export default function Apps() {
                     items: [
                       { key: 'route', icon: <ApartmentOutlined />, label: a.defaultRouteAlias ? `默认路由 · ${routeLabel(a.defaultRouteName, a.defaultRouteAlias)}` : '设置默认路由…' },
                       { key: 'team', icon: <TeamOutlined />, label: a.teamName ? `归属团队 · ${a.teamName}` : '设置归属团队…' },
+                      { key: 'approval', icon: <SafetyCertificateOutlined />, label: (a.approvalKeyIssue || a.approvalQuotaIncrease) ? '审批门槛 · 已开启' : '审批门槛…' },
                       { key: 'code', icon: <CodeOutlined />, label: '接入示例' },
                     ],
                     onClick: ({ key }) => {
                       if (key === 'code') genCode(a);
                       if (key === 'route') { setRouteChoice(a.defaultRouteId ?? null); setHoverRouteId(null); setAppRouteModal({ appId: a.id, appCode: a.appCode, current: a.defaultRouteId ?? null }); }
                       if (key === 'team') { setTeamChoice(a.teamId ?? null); setTeamModal({ appId: a.id, appCode: a.appCode, current: a.teamId ?? null }); }
+                      if (key === 'approval') { setApprovalForm({ keyIssue: !!a.approvalKeyIssue, quotaIncrease: !!a.approvalQuotaIncrease }); setApprovalModal(a); }
                     },
                   }}
                 >
@@ -588,6 +610,31 @@ export default function Apps() {
                 ),
               }))]}
           />
+        </div>
+      </Modal>
+
+      {/* 批 3b US3：审批门槛（即时生效；在途申请不受影响；默认关=存量行为不变） */}
+      <Modal open={!!approvalModal} title={`审批门槛 · ${approvalModal?.name ?? ''}`} width={480}
+        onCancel={() => setApprovalModal(null)} onOk={saveApprovalPolicy} okText="保存" cancelText="取消">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--text-secondary)' }}>
+            <input type="checkbox" checked={approvalForm.keyIssue} onChange={(e) => setApprovalForm({ ...approvalForm, keyIssue: e.target.checked })} />
+            新密钥签发需审批（approval_key_issue）
+          </label>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: -6 }}>
+            开启后成员在门户/管理台签发密钥将转为「接入申请」，审批通过后由申请人一次性领取明文；管理员路径同样受限。
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--text-secondary)' }}>
+            <input type="checkbox" checked={approvalForm.quotaIncrease} onChange={(e) => setApprovalForm({ ...approvalForm, quotaIncrease: e.target.checked })} />
+            提额需审批（approval_quota_increase）
+          </label>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: -6 }}>
+            开启后成员提交「提额申请」（月/日配额、预算上调），批准即自动生效；现值为不限的字段不适用提额。
+          </div>
+          <div style={{ padding: '8px 12px', borderRadius: 8, fontSize: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+            <i className="fa-solid fa-circle-info" style={{ marginRight: 6 }} />
+            门槛变更即时生效，不影响在途申请单；默认关闭时签发/编辑配额保持即时生效（存量行为不变）。
+          </div>
         </div>
       </Modal>
     </div>

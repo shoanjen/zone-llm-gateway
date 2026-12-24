@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
@@ -42,6 +42,20 @@ export default function Shell() {
     if (roles.includes(role)) return true;
     return role === 'MEMBER' && isTeamAdmin && roles.includes('TEAM_ADMIN');
   };
+  // 批 3b US4：待批徽标（30s 轮询，0 不显示；仅审批台可见角色拉取）
+  const canSeeApprovals = visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']);
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    if (!token || !canSeeApprovals) { setPendingCount(0); return; }
+    let stop = false;
+    const tick = () => api<{ count: number }>('POST', '/approvals/pending-count', {})
+      .then((r) => { if (!stop) setPendingCount(r.count ?? 0); })
+      .catch(() => { /* 会话失效由拦截器处理 */ });
+    tick();
+    const timer = setInterval(tick, 30_000);
+    return () => { stop = true; clearInterval(timer); };
+  }, [token, canSeeApprovals]);
+
   const groups: Array<{ group: string; items: Array<{ to: string; icon: JSX.Element; label: string; show?: boolean }> }> = [
     { group: '', items: [{ to: '/dashboard', icon: <GaugeHigh />, label: '总览' }] },
     {
@@ -105,6 +119,16 @@ export default function Shell() {
                 >
                   {it.icon}
                   {it.label}
+                  {it.to === '/approvals' && pendingCount > 0 && (
+                    <span className="mono" title={`待批申请 ${pendingCount} 单`}
+                      style={{
+                        marginLeft: 'auto', fontSize: 10, fontWeight: 700, lineHeight: '16px', minWidth: 16,
+                        padding: '0 5px', borderRadius: 8, textAlign: 'center',
+                        background: 'rgba(217,119,6,.18)', border: '1px solid rgba(217,119,6,.45)', color: '#FBBF24',
+                      }}>
+                      {pendingCount > 99 ? '99+' : pendingCount}
+                    </span>
+                  )}
                 </NavLink>
               ))}
             </div>

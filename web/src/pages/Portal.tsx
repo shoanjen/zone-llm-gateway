@@ -27,6 +27,19 @@ const limitText = (k: KeyRow) => {
 interface ProjectQuota { id: number; name: string; dailyTokenQuota: number; monthlyTokenQuota: number; }
 interface PortalProject { id: number; name: string; teamName?: string | null; }
 interface ModelRow { alias: string; name?: string | null; capability?: string | null; contextLength?: number | null; }
+/** 我的申请行（批 3b）：状态流转自助可见；KEY_ISSUE 批准后一次性领取明文 */
+interface MyApproval {
+  id: number; type: 'KEY_ISSUE' | 'QUOTA_INCREASE'; appId: number; appName: string | null;
+  status: string; claimed: boolean; payload: Record<string, unknown>;
+  rejectReason: string | null; claimExpireAt: string | null; createdAt: string | null; decidedAt: string | null;
+}
+const APPROVAL_META: Record<string, { color: string; label: string }> = {
+  PENDING: { color: 'var(--warning, #D97706)', label: '待审批' },
+  APPROVED: { color: 'var(--success)', label: '已通过' },
+  REJECTED: { color: 'var(--danger, #E11D48)', label: '已驳回' },
+  CANCELLED: { color: 'var(--text-muted)', label: '已撤回' },
+  EXPIRED: { color: 'var(--text-muted)', label: '已失效' },
+};
 
 export default function Portal() {
   const { message } = App.useApp();
@@ -41,19 +54,26 @@ export default function Portal() {
   const [form, setForm] = useState({ projectId: null as number | null, name: '', qpm: '', conc: '', daily: '' });
   const [issued, setIssued] = useState<{ name: string; plaintext: string } | null>(null);
   const [samplesModal, setSamplesModal] = useState<ModelRow | null>(null);
+  // 批 3b US2：提额申请（现值→目标值 + 理由；现值为不限的字段不适用）
+  const [quotaModal, setQuotaModal] = useState<ProjectQuota | null>(null);
+  const [quotaForm, setQuotaForm] = useState({ field: 'MONTHLY_QUOTA', desired: '', reason: '' });
+  // 批 3b US1：我的申请（撤回在途单 / 领取已批接入的明文）
+  const [myApprovals, setMyApprovals] = useState<MyApproval[]>([]);
 
   const load = async () => {
-    const [ov, kp, pr, md] = await Promise.all([
+    const [ov, kp, pr, md, mine] = await Promise.all([
       api<{ keyCount: number; projects: ProjectQuota[]; myUsage?: { monthRequests: number; monthTokens: number; monthCost: number } | null }>('POST', '/portal/overview', {}),
       api<{ total: number; records: KeyRow[] }>('POST', '/portal/keys/page', { page, size }),
       fetchAllPages<PortalProject>('/portal/projects'),
       api<ModelRow[]>('POST', '/portal/models', {}),
+      api<{ total: number; records: MyApproval[] }>('POST', '/portal/approvals/mine', { page: 1, size: 20 }),
     ]);
     setOverview(ov);
     setKeys(kp.records);
     setTotal(kp.total);
     setProjects(pr);
     setModels(md);
+    setMyApprovals(mine.records ?? []);
   };
   useEffect(() => { load(); }, [page, size]);
 
@@ -98,6 +118,45 @@ export default function Portal() {
     message.success('已复制');
   };
 
+  const currentOf = (p: ProjectQuota, field: string) =>
+    field === 'DAILY_QUOTA' ? p.dailyTokenQuota : p.monthlyTokenQuota;
+
+  const submitQuota = async () => {
+    if (!quotaModal) return;
+    const desired = Number(quotaForm.desired);
+    const current = currentOf(quotaModal, quotaForm.field);
+    if (!quotaForm.desired.trim() || Number.isNaN(desired) || desired <= 0) {
+      message.warning('请填写大于 0 的目标值');
+      return;
+    }
+    if (desired <= current) {
+      message.warning(`目标值须大于现值（${current.toLocaleString()}）；下调请联系管理员直接编辑`);
+      return;
+    }
+    if (!quotaForm.reason.trim()) {
+      message.warning('请填写申请理由');
+      return;
+    }
+    await api('POST', '/approvals/quota-submit', {
+      appId: quotaModal.id, field: quotaForm.field, desiredValue: desired, reason: quotaForm.reason.trim(),
+    });
+    setQuotaModal(null);
+    setQuotaForm({ field: 'MONTHLY_QUOTA', desired: '', reason: '' });
+    message.success('提额申请已提交，批准后即时生效（可在审批进度中查看）');
+  };
+
+  const cancelApproval = async (r: MyApproval) => {
+    await api('POST', '/portal/approvals/cancel', { id: r.id });
+    message.success('申请已撤回');
+    load();
+  };
+
+  const claimApproval = async (r: MyApproval) => {
+    const out = await api<{ plaintext: string; name?: string | null }>('POST', '/portal/approvals/claim', { id: r.id });
+    setIssued({ name: String(r.payload?.name ?? out.name ?? '审批签发'), plaintext: out.plaintext ?? '' });
+    load();
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* 概览卡 */}
@@ -115,7 +174,15 @@ export default function Portal() {
         </div>
         {(overview?.projects ?? []).map((p) => (
           <div key={p.id} className="gw-card" style={{ padding: '16px 20px' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.name} · 配额</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.name} · 配额</div>
+              {(p.dailyTokenQuota > 0 || p.monthlyTokenQuota > 0) && (
+                <a onClick={() => { setQuotaForm({ field: p.monthlyTokenQuota > 0 ? 'MONTHLY_QUOTA' : 'DAILY_QUOTA', desired: '', reason: '' }); setQuotaModal(p); }}
+                  style={{ color: 'var(--primary)', fontSize: 11, cursor: 'pointer' }} title="提交提额申请（批准后即时生效）">
+                  申请提额
+                </a>
+              )}
+            </div>
             <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4 }}>
               日 {p.dailyTokenQuota === 0 ? '不限' : p.dailyTokenQuota.toLocaleString()}
               <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>
@@ -183,6 +250,64 @@ export default function Portal() {
         )}
         <Pager page={page} size={size} total={total} onChange={(p, s) => { setPage(p); setSize(s); }} />
       </div>
+
+      {/* 我的申请（批 3b）：状态自助可见；在途可撤回；已批接入单一次性领取明文 */}
+      {myApprovals.length > 0 && (
+        <div className="gw-card" style={{ overflowX: 'auto' }}>
+          <div style={{ padding: '14px 16px', fontWeight: 500 }}>我的申请</div>
+          <table style={{ minWidth: 640 }}>
+            <thead>
+              <tr>
+                {['类型', '项目', '内容', '状态', '提交时间', '操作'].map((h) => (
+                  <th key={h} style={{ textAlign: 'left', padding: '10px 14px', fontSize: 11, color: 'var(--text-muted)', fontWeight: 500, borderBottom: '1px solid var(--border)' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {myApprovals.map((r) => {
+                const meta = APPROVAL_META[r.status] ?? { color: 'var(--text-muted)', label: r.status };
+                const claimable = r.type === 'KEY_ISSUE' && r.status === 'APPROVED' && !r.claimed;
+                return (
+                  <tr key={r.id}>
+                    <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontSize: 12 }}>
+                      {r.type === 'KEY_ISSUE' ? '接入申请' : '提额申请'}
+                    </td>
+                    <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontSize: 12 }}>{r.appName ?? `#${r.appId}`}</td>
+                    <td className="mono" style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', fontSize: 11.5 }}>
+                      {r.type === 'KEY_ISSUE'
+                        ? String(r.payload?.name ?? '—')
+                        : `${String(r.payload?.field ?? '')} ${typeof r.payload?.currentValue === 'number' ? r.payload.currentValue.toLocaleString() : ''} → ${typeof r.payload?.desiredValue === 'number' ? r.payload.desiredValue.toLocaleString() : ''}`}
+                    </td>
+                    <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)' }}>
+                      <span className="badge" style={{ borderColor: meta.color, color: meta.color }} title={r.status === 'REJECTED' && r.rejectReason ? `驳回理由：${r.rejectReason}` : (claimable && r.claimExpireAt ? `领取截止 ${String(r.claimExpireAt).slice(0, 16).replace('T', ' ')}` : undefined)}>
+                        {claimable ? '待领取' : meta.label}
+                      </span>
+                    </td>
+                    <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: 12 }}>
+                      {r.createdAt ? String(r.createdAt).slice(0, 16).replace('T', ' ') : '—'}
+                    </td>
+                    <td style={{ padding: '11px 14px', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
+                      {claimable && (
+                        <button className="btn-primary" onClick={() => claimApproval(r)} title="明文仅展示一次"
+                          style={{ fontSize: 12, padding: '4px 10px' }}>
+                          <KeyOutlined style={{ marginRight: 4 }} />领取密钥
+                        </button>
+                      )}
+                      {r.status === 'PENDING' && (
+                        <button className="btn-ghost" onClick={() => cancelApproval(r)} title="撤回在途申请"
+                          style={{ fontSize: 12, padding: '4px 8px', color: 'var(--text-muted)' }}>撤回</button>
+                      )}
+                      {!claimable && r.status !== 'PENDING' && (
+                        <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* 模型目录 */}
       <div className="gw-card" style={{ overflowX: 'auto' }}>
@@ -270,6 +395,28 @@ export default function Portal() {
         </pre>
         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
           OpenAI SDK 换 base_url 即可直连：<code className="mono">base_url = {window.location.origin}/v1</code>
+        </div>
+      </Modal>
+
+      {/* 批 3b US2：提额申请（现值只读 → 目标值 + 理由；现值为不限的字段禁选） */}
+      <Modal open={!!quotaModal} title={`申请提额 · ${quotaModal?.name ?? ''}`} onCancel={() => setQuotaModal(null)}
+        onOk={submitQuota} okText="提交申请" cancelText="取消" width={460}>
+        <Field label="提额字段" en="field" required hint="现值为「不限」的字段无需提额">
+          <Select style={{ width: '100%' }} value={quotaForm.field}
+            onChange={(v) => setQuotaForm({ ...quotaForm, field: v as string })}
+            options={[
+              { value: 'MONTHLY_QUOTA', label: `月 token 配额（现值 ${quotaModal && quotaModal.monthlyTokenQuota > 0 ? quotaModal.monthlyTokenQuota.toLocaleString() : '不限'}）`, disabled: !quotaModal || quotaModal.monthlyTokenQuota <= 0 },
+              { value: 'DAILY_QUOTA', label: `日 token 配额（现值 ${quotaModal && quotaModal.dailyTokenQuota > 0 ? quotaModal.dailyTokenQuota.toLocaleString() : '不限'}）`, disabled: !quotaModal || quotaModal.dailyTokenQuota <= 0 },
+            ]} />
+        </Field>
+        <Field label="目标值" en="desired_value" required hint={quotaModal ? `须大于现值 ${currentOf(quotaModal, quotaForm.field).toLocaleString()}` : undefined}>
+          <Input value={quotaForm.desired} onChange={(e) => setQuotaForm({ ...quotaForm, desired: e.target.value })} placeholder="如 3000000" className="mono" />
+        </Field>
+        <Field label="申请理由" en="reason" required hint="审批人可见，请说明业务背景">
+          <Input value={quotaForm.reason} onChange={(e) => setQuotaForm({ ...quotaForm, reason: e.target.value })} placeholder="如：新业务上线，预计月用量增至 3M tokens" />
+        </Field>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          提交后进入待批状态（同字段在途申请去重）；批准后配额即时更新，可在审批进度查看状态。
         </div>
       </Modal>
     </div>
