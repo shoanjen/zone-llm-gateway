@@ -39,6 +39,25 @@ describe('Approvals · 批3b', () => {
     await waitFor(() => expect((api as Mock).mock.calls.some((c) => c[1] === '/approvals/approve' && c[2]?.id === 1)).toBe(true));
   });
 
+  it('tab and type filters re-fetch with params', async () => {
+    render(<AntApp><Approvals /></AntApp>);
+    await waitFor(() => screen.getAllByText('爱丽丝')[0]);
+    // 初始：待批 Tab → status=PENDING
+    await waitFor(() => expect((api as Mock).mock.calls.some((c) => c[1] === '/approvals/page' && c[2]?.status === 'PENDING')).toBe(true));
+    // 切「已处理」→ status 不再限定
+    fireEvent.click(screen.getByText('已处理'));
+    await waitFor(() => expect((api as Mock).mock.calls.some((c) => c[1] === '/approvals/page' && c[2]?.status === undefined)).toBe(true));
+    // 类型筛选（antd Select：mousedown 展开后点选项）→ type=QUOTA_INCREASE
+    fireEvent.mouseDown(document.querySelector('.ant-select-selector') as HTMLElement);
+    const opt = await waitFor(() => {
+      const o = [...document.querySelectorAll('.ant-select-item-option')].find((el) => el.textContent === '提额');
+      if (!o) throw new Error('option not found');
+      return o as HTMLElement;
+    });
+    fireEvent.click(opt);
+    await waitFor(() => expect((api as Mock).mock.calls.some((c) => c[1] === '/approvals/page' && c[2]?.type === 'QUOTA_INCREASE')).toBe(true));
+  });
+
   it('reject requires reason', async () => {
     render(<AntApp><Approvals /></AntApp>);
     await waitFor(() => screen.getAllByText('爱丽丝')[0]);
