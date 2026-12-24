@@ -182,13 +182,23 @@ class ApprovalWorkflowIT {
     @Test
     @Order(6)
     void page_scopedAndPaged() {
+        // 前置 Order 全部到终态（已领取/已生效/已撤回/已驳回）——本 Order 自造一单在途申请再断言
+        appAdminService.setApprovalPolicy(policy(1, null));
+        IssueOutcomeRes inFlight = portalAppService.issueKey(ALICE, issueReq("page-probe"));
+        assertEquals("REQUEST", inFlight.mode());
+
         ApprovalPageReq pr = new ApprovalPageReq();
         pr.setPage(1);
         pr.setSize(10);
         var page = approvalService.page(pr, List.of(1L));
-        assertTrue(page.total() >= 1, "待批页含 Order5 遗留? 已驳回不计——断言结构可用: " + page.total());
+        assertTrue(page.total() >= 1, "待批页应含本 Order 在途单: " + page.total());
+        assertTrue(page.records().stream().anyMatch(r -> r.id().equals(inFlight.requestId())), "范围页（teamIds=[1]）应命中在途单");
         var all = approvalService.page(pr, null);
-        assertTrue(all.total() >= page.total());
+        assertTrue(all.total() >= page.total(), "PA 全量 ≥ TA 范围");
+        // 申请人自助页可见本人单据
+        var mine = approvalService.pageMine(70L, 1, 10);
+        assertTrue(mine.records().stream().anyMatch(r -> r.id().equals(inFlight.requestId())), "pageMine 应命中本人在途单");
+        appAdminService.setApprovalPolicy(policy(0, null));
     }
 
     private KeyIssueReq issueReq(String name) {
