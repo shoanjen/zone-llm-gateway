@@ -99,7 +99,7 @@ class ApprovalRequestRepositoryImplTest {
         e.setTeamId(1L);
         e.setApplicantMemberId(7L);
         e.setPayload(java.util.Map.of("name", "x"));
-        when(mapper.insert(any())).thenAnswer(inv -> {
+        when(mapper.insert(any(GwApprovalRequestDO.class))).thenAnswer(inv -> {
             ((GwApprovalRequestDO) inv.getArgument(0)).setId(42L);
             return 1;
         });
