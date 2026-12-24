@@ -51,7 +51,12 @@ public enum GatewayBizError implements ZoneError {
     /**
      * 密钥限额字段非法（非正数/类型越界；批 3a，允许严于或宽于项目级、以更严者拒）
      */
-    KEY_LIMIT_INVALID("BIZ-7009", "密钥限额字段非法");
+    KEY_LIMIT_INVALID("BIZ-7009", "密钥限额字段非法"),
+
+    /**
+     * 申请状态非法（非待批/已领取/已处理；批 3b）
+     */
+    APPROVAL_STATE_INVALID("BIZ-7010", "申请状态非法（非待批或已领取/已处理）");
 
     private final String code;
     private final String message;

@@ -88,6 +88,15 @@ public interface AppRepository {
      */
     void setBudget(Long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop);
 
+    /**
+     * 批 3b：设置审批门槛（两列显式覆盖；null=关闭该门槛语义由调用方给 0/1，此处原值落库）。
+     *
+     * @param id 应用 id
+     * @param keyIssue 签发需审批 1/0
+     * @param quotaIncrease 提额需审批 1/0
+     */
+    void setApprovalPolicy(Long id, Integer keyIssue, Integer quotaIncrease);
+
     // ===== 批 2 US1：团队维度 =====
 
     /**

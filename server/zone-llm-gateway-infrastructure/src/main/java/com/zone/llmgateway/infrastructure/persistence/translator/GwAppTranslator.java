@@ -25,6 +25,8 @@ public final class GwAppTranslator {
         e.setDefaultRouteId(d.getDefaultRouteId());
         e.setRemark(d.getRemark());
         e.setTeamId(d.getTeamId());
+        e.setApprovalKeyIssue(d.getApprovalKeyIssue());
+        e.setApprovalQuotaIncrease(d.getApprovalQuotaIncrease());
         e.setBudgetLimit(d.getBudgetLimit());
         e.setBudgetAlertPct(d.getBudgetAlertPct());
         e.setBudgetHardStop(d.getBudgetHardStop());
@@ -47,6 +49,8 @@ public final class GwAppTranslator {
         d.setDefaultRouteId(e.getDefaultRouteId());
         d.setRemark(e.getRemark());
         d.setTeamId(e.getTeamId());
+        d.setApprovalKeyIssue(e.getApprovalKeyIssue());
+        d.setApprovalQuotaIncrease(e.getApprovalQuotaIncrease());
         d.setBudgetLimit(e.getBudgetLimit());
         d.setBudgetAlertPct(e.getBudgetAlertPct());
         d.setBudgetHardStop(e.getBudgetHardStop());

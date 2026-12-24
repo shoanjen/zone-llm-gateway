@@ -36,8 +36,22 @@ public class App {
     private Integer budgetAlertPct;
     /** 超预算硬停 1/0（开启须已设预算） */
     private Integer budgetHardStop;
+    /** 批 3b：新密钥签发需审批 1/0（默认 0=即时签发，A1 基线） */
+    private Integer approvalKeyIssue;
+    /** 批 3b：配额/预算上调需审批 1/0（默认 0） */
+    private Integer approvalQuotaIncrease;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** 签发是否需审批（默认关＝存量即时语义，SC-002 红线）。 */
+    public boolean requiresApprovalForKeyIssue() {
+        return approvalKeyIssue != null && approvalKeyIssue == 1;
+    }
+
+    /** 提额是否需审批（默认关）。 */
+    public boolean requiresApprovalForQuotaIncrease() {
+        return approvalQuotaIncrease != null && approvalQuotaIncrease == 1;
+    }
 
     /** 硬停开关是否开启（预算未设时恒 false）。 */
     public boolean isBudgetHardStop() {

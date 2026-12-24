@@ -83,6 +83,14 @@ public class AppRepositoryImpl implements AppRepository {
     }
 
     @Override
+    public void setApprovalPolicy(Long id, Integer keyIssue, Integer quotaIncrease) {
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwAppDO>()
+                .eq(GwAppDO::getId, id)
+                .set(GwAppDO::getApprovalKeyIssue, keyIssue)
+                .set(GwAppDO::getApprovalQuotaIncrease, quotaIncrease));
+    }
+
+    @Override
     public void setBudget(Long id, java.math.BigDecimal limit, Integer alertPct, Integer hardStop) {
         mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GwAppDO>()
                 .eq(GwAppDO::getId, id)

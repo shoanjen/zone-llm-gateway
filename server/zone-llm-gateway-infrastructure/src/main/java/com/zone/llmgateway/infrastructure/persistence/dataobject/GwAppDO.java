@@ -33,6 +33,9 @@ public class GwAppDO {
     private Long defaultRouteId;
     private String remark;
     private Long teamId;
+    /** 批 3b 审批门槛（默认 0） */
+    private Integer approvalKeyIssue;
+    private Integer approvalQuotaIncrease;
     /** 批 3a 预算列 */
     private java.math.BigDecimal budgetLimit;
     private Integer budgetAlertPct;
