@@ -80,6 +80,11 @@ public class ApprovalServiceImpl implements ApprovalService {
         return guard("submitQuota", () -> {
             App app = appRepository.requireById(req.getAppId());
             BigDecimal current = currentValue(app, req.getField());
+            if (current.signum() == 0) {
+                // 0=不限（token 配额）或未设（预算）：申请正值实为加限/降级而非提额，拒绝走审批
+                throw new ZoneBusinessException(BusinessError.PARAM_INVALID,
+                        "现值为不限或未设置，不适用提额申请（调整请联系管理员直接编辑）");
+            }
             if (req.getDesiredValue().compareTo(current) <= 0) {
                 throw new ZoneBusinessException(BusinessError.PARAM_INVALID,
                         "提额目标须大于现值（下调走直接编辑）: 现值 " + current + " 申请 " + req.getDesiredValue());

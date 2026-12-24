@@ -146,7 +146,8 @@ class PortalIntegrationTest {
         req.setAppId(appA1);
         req.setName("self-key");
         var out = portalAppService.issueKey(scope, req);
-        assertTrue(out.plaintext() != null && out.plaintext().startsWith("sk-llm-"), "明文一次性返回");
+        assertEquals("ISSUED", out.mode());
+        assertTrue(out.key().plaintext() != null && out.key().plaintext().startsWith("sk-llm-"), "明文一次性返回");
         // 行归属 = 本人
         assertEquals(aliceId, scalar("SELECT owner_member_id FROM gw_api_key WHERE name='self-key'"));
     }

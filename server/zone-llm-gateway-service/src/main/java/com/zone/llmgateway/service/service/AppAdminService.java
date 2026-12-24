@@ -112,6 +112,15 @@ public interface AppAdminService {
     ApiKeyRes setKeyLimit(KeyLimitReq req);
 
     /**
+     * 批 3b US3：设置项目审批门槛（null=保持现值；即时生效，在途申请不受影响）。
+     *
+     * @param req 项目 id + 两开关
+     * @return 门槛回显
+     * @throws com.zone.middleware.common.exception.ZoneBusinessException 越权（BIZ-4003）或不存在（BIZ-4004）
+     */
+    com.zone.llmgateway.service.response.AppApprovalPolicyRes setApprovalPolicy(AppApprovalPolicyReq req);
+
+    /**
      * 删除密钥：立即失效并清理凭据缓存。
      *
      * @param req 目标密钥 id

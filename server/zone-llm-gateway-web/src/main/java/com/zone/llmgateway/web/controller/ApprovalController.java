@@ -1,6 +1,5 @@
 package com.zone.llmgateway.web.controller;
 
-import com.zone.llmgateway.domain.repository.PageResult;
 import com.zone.llmgateway.domain.valueobject.ActorContext;
 import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.service.request.ApprovalActReq;
@@ -8,6 +7,7 @@ import com.zone.llmgateway.service.request.ApprovalPageReq;
 import com.zone.llmgateway.service.request.ApprovalRejectReq;
 import com.zone.llmgateway.service.request.QuotaSubmitReq;
 import com.zone.llmgateway.service.response.ApprovalRowRes;
+import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.service.response.PendingCountRes;
 import com.zone.llmgateway.service.service.ApprovalService;
 import com.zone.llmgateway.web.audit.Audited;
@@ -41,8 +41,9 @@ public class ApprovalController {
     /** 审批台分页：类型/项目/状态筛选，默认待批；范围按角色。 */
     @Operation(summary = "审批台分页（范围按角色裁决）")
     @PostMapping("/approvals/page")
-    public ZoneResult<PageResult<ApprovalRowRes>> page(@Valid @RequestBody ApprovalPageReq req) {
-        return ZoneResult.ok(approvalService.page(req, scopeTeams()));
+    public ZoneResult<PageRes<ApprovalRowRes>> page(@Valid @RequestBody ApprovalPageReq req) {
+        var p = approvalService.page(req, scopeTeams());
+        return ZoneResult.ok(new PageRes<>(p.records(), p.total()));
     }
 
     /** 批准：提额即时生效；接入进入待领取（领取即签发）。 */

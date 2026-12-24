@@ -74,6 +74,15 @@ public class AppController {
         return ZoneResult.ok(appAdminService.setDefaultRoute(req));
     }
 
+    /** 设置项目审批门槛（批 3b US3）：即时生效，在途申请不受影响；null=保持现值。 */
+    @Operation(summary = "设置审批门槛：签发/提额需审批（批 3b，即时生效）")
+    @PostMapping("/apps/approval-policy")
+    @Audited(action = "approval_policy", resourceType = "app")
+    public ZoneResult<com.zone.llmgateway.service.response.AppApprovalPolicyRes> setApprovalPolicy(
+            @Valid @RequestBody AppApprovalPolicyReq req) {
+        return ZoneResult.ok(appAdminService.setApprovalPolicy(req));
+    }
+
     /** 密钥分页：按应用检索密钥列表（含掩码展示与归属人）。 */
     @Operation(summary = "密钥分页：按应用检索密钥列表（掩码展示）")
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})

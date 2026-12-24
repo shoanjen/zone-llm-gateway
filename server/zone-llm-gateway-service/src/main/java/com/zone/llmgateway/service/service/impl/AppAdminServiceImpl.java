@@ -302,6 +302,22 @@ public class AppAdminServiceImpl implements AppAdminService {
     }
 
     @Override
+    public com.zone.llmgateway.service.response.AppApprovalPolicyRes setApprovalPolicy(AppApprovalPolicyReq req) {
+        return guard("setApprovalPolicy", () -> {
+            App app = appRepository.requireById(req.getAppId());
+            assertAppScope(app.getId());
+            int keyIssue = req.getKeyIssue() == null
+                    ? (app.getApprovalKeyIssue() == null ? 0 : app.getApprovalKeyIssue())
+                    : (req.getKeyIssue() ? 1 : 0);
+            int quota = req.getQuotaIncrease() == null
+                    ? (app.getApprovalQuotaIncrease() == null ? 0 : app.getApprovalQuotaIncrease())
+                    : (req.getQuotaIncrease() ? 1 : 0);
+            appRepository.setApprovalPolicy(app.getId(), keyIssue, quota);
+            return new com.zone.llmgateway.service.response.AppApprovalPolicyRes(app.getId(), keyIssue == 1, quota == 1);
+        });
+    }
+
+    @Override
     public ApiKeyRes setKeyLimit(KeyLimitReq req) {
         return guard("setKeyLimit", () -> doSetKeyLimit(req));
     }

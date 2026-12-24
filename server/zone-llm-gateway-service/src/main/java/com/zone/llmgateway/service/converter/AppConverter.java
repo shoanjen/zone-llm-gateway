@@ -16,7 +16,8 @@ public class AppConverter {
                 a.getConcurrencyLimit(), a.getDailyTokenQuota(), a.getMonthlyTokenQuota(), a.getDefaultRouteId(),
                 defaultRoute == null ? null : defaultRoute.getAlias(),
                 defaultRoute == null ? null : defaultRoute.getName(),
-                keyCount, a.getRemark(), a.getTeamId(), teamName);
+                keyCount, a.getRemark(), a.getTeamId(), teamName,
+                a.requiresApprovalForKeyIssue(), a.requiresApprovalForQuotaIncrease());
     }
 
     public AppRes toRes(App a, Route defaultRoute, Long keyCount) {

@@ -205,6 +205,26 @@ class ApprovalServiceTest {
         assertEquals(1000000L, ((Number) row.payload().get("currentValue")).longValue());
     }
 
+    @Test
+    void submitQuota_currentUnlimited_rejected() {
+        App unlim = new App();
+        unlim.setId(3L);
+        unlim.setTeamId(1L);
+        unlim.setName("不限项目");
+        unlim.setMonthlyTokenQuota(0L);   // 0=不限 → 「提额」语义不存在（申请正值实为加限）
+        when(apps.requireById(3L)).thenReturn(unlim);
+        QuotaSubmitReq q = new QuotaSubmitReq();
+        q.setAppId(3L);
+        q.setField("MONTHLY_QUOTA");
+        q.setDesiredValue(java.math.BigDecimal.valueOf(5_000_000));
+        ZoneBusinessException e = assertThrows(ZoneBusinessException.class, () -> svc.submitQuota(q, 7L));
+        assertEquals("BIZ-4001", e.getError().getCode());
+        // 预算未设同理：新设预算是加限不是提额，走管理员直接编辑
+        q.setField("BUDGET");
+        q.setDesiredValue(java.math.BigDecimal.valueOf(500));
+        assertThrows(ZoneBusinessException.class, () -> svc.submitQuota(q, 7L));
+    }
+
     private ApprovalActReq act(long id) {
         ApprovalActReq a = new ApprovalActReq();
         a.setId(id);

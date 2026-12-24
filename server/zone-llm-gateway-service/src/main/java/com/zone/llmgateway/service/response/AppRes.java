@@ -21,5 +21,7 @@ public record AppRes(
             @Schema(description = "密钥数量") Long keyCount,
             @Schema(description = "备注") String remark,
             @Schema(description = "归属团队 id") Long teamId,
-            @Schema(description = "归属团队名称") String teamName) {
+            @Schema(description = "归属团队名称") String teamName,
+            @Schema(description = "新密钥签发需审批（批 3b，默认 false）") boolean approvalKeyIssue,
+            @Schema(description = "提额需审批（批 3b，默认 false）") boolean approvalQuotaIncrease) {
 }
