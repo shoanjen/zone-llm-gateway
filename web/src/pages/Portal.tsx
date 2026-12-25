@@ -64,7 +64,7 @@ export default function Portal() {
     const [ov, kp, pr, md, mine] = await Promise.all([
       api<{ keyCount: number; projects: ProjectQuota[]; myUsage?: { monthRequests: number; monthTokens: number; monthCost: number } | null }>('POST', '/portal/overview', {}),
       api<{ total: number; records: KeyRow[] }>('POST', '/portal/keys/page', { page, size }),
-      fetchAllPages<PortalProject>('/portal/projects'),
+      api<PortalProject[]>('GET', '/portal/projects'),  // GET 白名单端点（fetchAllPages 走 POST 会 405，批2 潜伏缺陷浏览器实弹抓出）
       api<ModelRow[]>('POST', '/portal/models', {}),
       api<{ total: number; records: MyApproval[] }>('POST', '/portal/approvals/mine', { page: 1, size: 20 }),
     ]);

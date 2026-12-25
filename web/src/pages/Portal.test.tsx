@@ -36,6 +36,7 @@ beforeEach(() => {
     }
     if (path === '/portal/keys/issue') return { mode: 'ISSUED', key: { id: 6, name: 'self-key', keyDisplay: 'skllm…ew', plaintext: 'sk-llm-new' } };
     if (path === '/portal/approvals/mine') return { total: 0, records: [] };
+    if (path === '/portal/projects') return [{ id: 1, name: '门户项目一', teamName: '默认团队' }];
     return [];
   });
   mockedFetchAll.mockImplementation(async (path: string) => {
@@ -93,6 +94,7 @@ describe('Portal · 批3b 审批联动', () => {
       if (path === '/portal/overview') return { keyCount: 0, projects: [{ id: 1, name: '门户项目一', dailyTokenQuota: 0, monthlyTokenQuota: 0 }] };
       if (path === '/portal/keys/page') return { total: 0, records: [] };
       if (path === '/portal/approvals/mine') return { total: 0, records: [] };
+      if (path === '/portal/projects') return [{ id: 1, name: '门户项目一', teamName: null }];
       if (path === '/portal/keys/issue') return { mode: 'REQUEST', requestId: 9, message: null };
       return [];
     });
@@ -110,6 +112,7 @@ describe('Portal · 批3b 审批联动', () => {
       if (path === '/portal/overview') return { keyCount: 0, projects: [] };
       if (path === '/portal/keys/page') return { total: 0, records: [] };
       if (path === '/portal/approvals/mine') return { total: 1, records: [mineRow] };
+      if (path === '/portal/projects') return [];
       if (path === '/portal/approvals/claim') return { id: 30, name: 'gated-key', keyDisplay: 'skllm…gk', plaintext: 'sk-llm-claim-once' };
       return [];
     });
@@ -124,6 +127,7 @@ describe('Portal · 批3b 审批联动', () => {
       if (path === '/portal/overview') return { keyCount: 0, projects: [{ id: 1, name: '门户项目一', dailyTokenQuota: 1000000, monthlyTokenQuota: 1000000 }] };
       if (path === '/portal/keys/page') return { total: 0, records: [] };
       if (path === '/portal/approvals/mine') return { total: 0, records: [] };
+      if (path === '/portal/projects') return [{ id: 1, name: '门户项目一', teamName: null }];
       return [];
     });
     renderPortal();
