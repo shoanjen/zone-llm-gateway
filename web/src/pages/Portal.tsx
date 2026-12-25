@@ -143,6 +143,7 @@ export default function Portal() {
     setQuotaModal(null);
     setQuotaForm({ field: 'MONTHLY_QUOTA', desired: '', reason: '' });
     message.success('提额申请已提交，批准后即时生效（可在审批进度中查看）');
+    load();  // 我的申请即时可见新单
   };
 
   const cancelApproval = async (r: MyApproval) => {
