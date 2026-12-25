@@ -269,7 +269,7 @@ RCODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/v1/chat/comp
 echo "关停恢复 200 ✓"
 
 # 11.2 密钥级 QPM：签发 qpmLimit=1 密钥 → 同分钟第 2 次 429（点名密钥）
-EKEY=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e-limit","qpmLimit":1}' | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['plaintext'])")
+EKEY=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" '{"appId":2,"name":"e2e-limit","qpmLimit":1}' | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['key']['plaintext'])")
 sleep 2
 curl -s -o /dev/null --max-time 30 "$BASE/v1/chat/completions" -H "Authorization: Bearer $EKEY" -H 'Content-Type: application/json' -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":4}'
 K429=$(curl -s -o /tmp/gw-e2e-kqpm.txt -w '%{http_code}' --max-time 15 "$BASE/v1/chat/completions" -H "Authorization: Bearer $EKEY" -H 'Content-Type: application/json' -d '{"model":"glm-4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":4}')
