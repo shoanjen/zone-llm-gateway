@@ -347,7 +347,7 @@ assert d['data']['mode'] == 'REQUEST' and d['data'].get('key') is None, d['data'
 print(d['data']['requestId'])
 PYG1
 )
-echo "门槛开：签发转申请 requestId=$RID（无明文）✓"
+echo "门槛开：签发转申请 requestId=${RID}（无明文）✓"
 signed_admin POST /api/admin/v1/approvals/approve "$TOKEN" "{\"id\":$RID}" > /tmp/gw-e2e-appr.json
 python3 - <<'PYAPPR'
 import json
@@ -397,7 +397,7 @@ echo "$Q2" | grep -q 'BIZ-7010' || { echo "同字段在途提额应去重 BIZ-70
 echo "提额提交 + 同字段在途去重 BIZ-7010 ✓"
 signed_admin POST /api/admin/v1/approvals/approve "$TOKEN" "{\"id\":$QID}" > /tmp/gw-e2e-qa.json
 NEW=$(MYSQL_Q "SELECT monthly_token_quota FROM gw_app WHERE id=2")
-[ "$NEW" = "$DESIRED" ] || { echo "提额批准后月配额应 $DESIRED，库值 $NEW"; exit 1; }
+[ "$NEW" = "$DESIRED" ] || { echo "提额批准后月配额应 ${DESIRED}，库值 $NEW"; exit 1; }
 echo "提额批准即生效落库 ${CUR}→${NEW} ✓"
 
 # 恢复现场：门槛关 + 配额回滚 + 申请单清理（e2e-gate-off/e2e-gated 两把密钥沿用既有卫生债保留）
