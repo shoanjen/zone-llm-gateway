@@ -9,8 +9,10 @@ import com.zone.llmgateway.domain.repository.ApprovalQuery;
 import com.zone.llmgateway.domain.repository.ApprovalRequestRepository;
 import com.zone.llmgateway.domain.repository.MemberRepository;
 import com.zone.llmgateway.domain.repository.PageResult;
+import com.zone.llmgateway.domain.valueobject.ActorContext;
 import com.zone.llmgateway.domain.valueobject.ApprovalStatus;
 import com.zone.llmgateway.domain.valueobject.ApprovalType;
+import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.service.manager.KeyIssuer;
 import com.zone.llmgateway.service.request.ApprovalActReq;
 import com.zone.llmgateway.service.request.ApprovalPageReq;
@@ -47,6 +49,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     private final AppRepository appRepository;
     private final MemberRepository memberRepository;
     private final KeyIssuer keyIssuer;
+    private final org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     @Override
     public ApprovalRowRes submitKeyIssue(KeyIssueReq req, long applicantId) {
@@ -114,6 +117,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     public ApprovalRowRes approve(ApprovalActReq req, long approverId) {
         return guard("approve", () -> {
             ApprovalRequest r = requirePending(req.getId());
+            assertDecisionScope(r);
             LocalDateTime claimUntil = r.getType() == ApprovalType.KEY_ISSUE
                     ? LocalDateTime.now().plusDays(CLAIM_WINDOW_DAYS) : null;
             if (!approvalRepository.decide(req.getId(), ApprovalStatus.APPROVED, approverId, null, claimUntil)) {
@@ -133,7 +137,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public ApprovalRowRes reject(ApprovalRejectReq req, long approverId) {
         return guard("reject", () -> {
-            requirePending(req.getId());
+            assertDecisionScope(requirePending(req.getId()));
             if (!approvalRepository.decide(req.getId(), ApprovalStatus.REJECTED, approverId, req.getReason(), null)) {
                 throw new ZoneBusinessException(GatewayBizError.APPROVAL_STATE_INVALID, "申请已被处理");
             }
@@ -176,21 +180,24 @@ public class ApprovalServiceImpl implements ApprovalService {
                 throw new ZoneBusinessException(GatewayBizError.APPROVAL_STATE_INVALID,
                         "当前状态不可领取（需已通过且未领取且在窗口内）: " + r.getStatus());
             }
-            if (!approvalRepository.claim(req.getId())) {
-                throw new ZoneBusinessException(GatewayBizError.APPROVAL_STATE_INVALID, "已被领取（并发仅一次）");
-            }
-            Object routeIdRaw = r.getPayload().get("routeId");
-            Long routeId = routeIdRaw == null ? null : Long.valueOf(String.valueOf(routeIdRaw));
-            Integer qpm = num(r.getPayload().get("qpmLimit"));
-            Integer conc = num(r.getPayload().get("concurrencyLimit"));
-            Long daily = r.getPayload().get("dailyTokenQuota") == null ? null
-                    : Long.valueOf(String.valueOf(r.getPayload().get("dailyTokenQuota")));
-            LocalDateTime expireAt = r.getPayload().get("expireAt") == null ? null
-                    : LocalDateTime.parse(String.valueOf(r.getPayload().get("expireAt")));
-            return keyIssuer.issue(r.getAppId(), String.valueOf(r.getPayload().get("name")),
-                    r.getPayload().get("owner") == null ? null : String.valueOf(r.getPayload().get("owner")),
-                    routeId, expireAt, qpm, conc, daily,
-                    applicantId, applicantId, "approval:" + r.getId());
+            // CAS 领取与签发同事务：签发失败（如窗口期内路由被停用）回滚 claimed，领取权不被吞（终审红线③）
+            return transactionTemplate.execute(tx -> {
+                if (!approvalRepository.claim(req.getId())) {
+                    throw new ZoneBusinessException(GatewayBizError.APPROVAL_STATE_INVALID, "已被领取（并发仅一次）");
+                }
+                Object routeIdRaw = r.getPayload().get("routeId");
+                Long routeId = routeIdRaw == null ? null : Long.valueOf(String.valueOf(routeIdRaw));
+                Integer qpm = num(r.getPayload().get("qpmLimit"));
+                Integer conc = num(r.getPayload().get("concurrencyLimit"));
+                Long daily = r.getPayload().get("dailyTokenQuota") == null ? null
+                        : Long.valueOf(String.valueOf(r.getPayload().get("dailyTokenQuota")));
+                LocalDateTime expireAt = r.getPayload().get("expireAt") == null ? null
+                        : LocalDateTime.parse(String.valueOf(r.getPayload().get("expireAt")));
+                return keyIssuer.issue(r.getAppId(), String.valueOf(r.getPayload().get("name")),
+                        r.getPayload().get("owner") == null ? null : String.valueOf(r.getPayload().get("owner")),
+                        routeId, expireAt, qpm, conc, daily,
+                        applicantId, applicantId, "approval:" + r.getId());
+            });
         });
     }
 
@@ -230,6 +237,15 @@ public class ApprovalServiceImpl implements ApprovalService {
             throw new ZoneBusinessException(GatewayBizError.APPROVAL_STATE_INVALID, "申请非待批状态: " + r.getStatus());
         }
         return r;
+    }
+
+    /** 决策范围（批 3b US4）：PA 恒放行；TA 限管辖团队——跨团队按 id 直批/直驳拒 BIZ-4003；无 actor=系统路径放行。 */
+    private static void assertDecisionScope(ApprovalRequest r) {
+        ActorContext actor = ActorContextHolder.current();
+        if (actor == null || actor.inScope(r.getTeamId())) {
+            return;
+        }
+        throw new ZoneBusinessException(BusinessError.FORBIDDEN, "无权处理该团队的审批申请");
     }
 
     private static BigDecimal currentValue(App app, String field) {

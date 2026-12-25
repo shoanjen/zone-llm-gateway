@@ -51,7 +51,7 @@ class ApprovalServiceTest {
 
     @BeforeEach
     void setUp() {
-        svc = new ApprovalServiceImpl(approvals, apps, members, keyIssuer);
+        svc = new ApprovalServiceImpl(approvals, apps, members, keyIssuer, TxTestSupport.passthrough());
         App app = new App();
         app.setId(2L);
         app.setTeamId(1L);
@@ -110,6 +110,51 @@ class ApprovalServiceTest {
         svc.approve(act(11L), 1L);
         verify(keyIssuer, never()).issue(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(approvals).decide(eq(11L), eq(ApprovalStatus.APPROVED), eq(1L), eq(null), any());
+    }
+
+    @Test
+    void approve_outOfScopeTeamAdmin_rejected() {
+        when(approvals.findById(11L)).thenReturn(pending(ApprovalType.KEY_ISSUE));   // 单据 teamId=1
+        com.zone.llmgateway.service.manager.ActorContextHolder.set(
+                new com.zone.llmgateway.domain.valueobject.ActorContext(9L, "ta-other", "MEMBER", List.of(2L)));
+        try {
+            ZoneBusinessException e = assertThrows(ZoneBusinessException.class, () -> svc.approve(act(11L), 9L));
+            assertEquals("BIZ-4003", e.getError().getCode(), "跨团队 TA 按 id 直批须拒");
+            verify(approvals, never()).decide(anyLong(), any(), anyLong(), any(), any());
+        } finally {
+            com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        }
+    }
+
+    @Test
+    void reject_outOfScopeTeamAdmin_rejected() {
+        when(approvals.findById(11L)).thenReturn(pending(ApprovalType.KEY_ISSUE));
+        com.zone.llmgateway.service.manager.ActorContextHolder.set(
+                new com.zone.llmgateway.domain.valueobject.ActorContext(9L, "ta-other", "MEMBER", List.of(2L)));
+        try {
+            ApprovalRejectReq rr = new ApprovalRejectReq();
+            rr.setId(11L);
+            rr.setReason("越权驳回");
+            ZoneBusinessException e = assertThrows(ZoneBusinessException.class, () -> svc.reject(rr, 9L));
+            assertEquals("BIZ-4003", e.getError().getCode());
+            verify(approvals, never()).decide(anyLong(), any(), anyLong(), any(), any());
+        } finally {
+            com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        }
+    }
+
+    @Test
+    void approve_platformAdmin_anyTeam_allowed() {
+        when(approvals.findById(11L)).thenReturn(pending(ApprovalType.KEY_ISSUE));
+        when(approvals.decide(anyLong(), any(), anyLong(), any(), any())).thenReturn(true);
+        com.zone.llmgateway.service.manager.ActorContextHolder.set(
+                new com.zone.llmgateway.domain.valueobject.ActorContext(1L, "admin", "PLATFORM_ADMIN", List.of()));
+        try {
+            svc.approve(act(11L), 1L);
+            verify(approvals).decide(eq(11L), eq(ApprovalStatus.APPROVED), eq(1L), eq(null), any());
+        } finally {
+            com.zone.llmgateway.service.manager.ActorContextHolder.clear();
+        }
     }
 
     @Test
@@ -203,6 +248,24 @@ class ApprovalServiceTest {
         var row = svc.submitQuota(q, 7L);
         assertEquals("PENDING", row.status());
         assertEquals(1000000L, ((Number) row.payload().get("currentValue")).longValue());
+    }
+
+    @Test
+    void claim_issuanceFailure_propagatesBizCode_withinTx() {
+        // 领取窗口内路由被停用等签发失败：BIZ 码原样传导（CAS+签发同事务，claimed 回滚不吞领取权）
+        ApprovalRequest r = pending(ApprovalType.KEY_ISSUE);
+        r.setStatus(ApprovalStatus.APPROVED);
+        r.setPendingFlag(null);
+        r.setClaimed(0);
+        r.setClaimExpireAt(LocalDateTime.now().plusDays(1));
+        when(approvals.findById(11L)).thenReturn(r);
+        when(approvals.claim(11L)).thenReturn(true);
+        when(keyIssuer.issue(anyLong(), any(), any(), any(), any(), any(), any(), any(), anyLong(), anyLong(), any()))
+                .thenThrow(new ZoneBusinessException(
+                        com.zone.llmgateway.common.error.GatewayBizError.ROUTE_NOT_FOUND, "route not found or disabled: 77"));
+        ZoneBusinessException e = assertThrows(ZoneBusinessException.class, () -> svc.claim(act(11L), 7L));
+        assertEquals("BIZ-7001", e.getError().getCode());
+        verify(approvals).claim(11L);
     }
 
     @Test

@@ -34,7 +34,8 @@ class ApprovalScopeTest {
 
     @BeforeEach
     void setUp() {
-        svc = new ApprovalServiceImpl(approvals, mock(AppRepository.class), members, mock(KeyIssuer.class));
+        svc = new ApprovalServiceImpl(approvals, mock(AppRepository.class), members, mock(KeyIssuer.class),
+                TxTestSupport.passthrough());
         when(approvals.pageByScope(any())).thenReturn(new PageResult<>(List.of(), 0));
         when(members.findByIds(any())).thenReturn(List.of());
     }
