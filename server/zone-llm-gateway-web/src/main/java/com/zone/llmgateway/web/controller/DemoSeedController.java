@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Tag(name = "演示数据", description = "演示数据导入（demo- 前缀：mock 上游零外部请求零费用，幂等可重入）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
     @RequireRole({RequireRole.PLATFORM_ADMIN})
 @RequiredArgsConstructor

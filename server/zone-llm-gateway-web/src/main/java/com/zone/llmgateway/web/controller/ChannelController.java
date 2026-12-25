@@ -25,7 +25,7 @@ import java.util.List;
  */
 @Tag(name = "渠道与模型", description = "上游渠道 CRUD/克隆/探活与渠道模型·单价维护（FR-05/06、FR-25 / spec admin-api R3）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
 @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor

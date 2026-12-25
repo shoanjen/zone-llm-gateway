@@ -29,7 +29,7 @@ import java.util.List;
  */
 @Tag(name = "路由管理", description = "路由别名 CRUD 与容灾候选链维护（FR-07 / spec admin-api R4）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
 @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor

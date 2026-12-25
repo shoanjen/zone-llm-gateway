@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Tag(name = "实时监控", description = "进程内实时窗口快照：QPM/5 分钟请求量/错误率/渠道健康（FR-22 / spec admin-api R7）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
 @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor

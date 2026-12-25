@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Tag(name = "接入代码", description = "按应用生成三语言接入示例（curl/Python/Node），密钥以占位符防泄露（FR-27 / spec admin-api R8/R9）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
 @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor

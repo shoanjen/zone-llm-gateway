@@ -62,7 +62,7 @@ public class OpenApiConfig {
      * @return 仅覆盖管理面路径的分组
      */
     @Bean
-    public GroupedOpenApi adminGroup(@Value("${llm-gateway.admin.path-prefix:/api/admin}") String adminPrefix) {
+    public GroupedOpenApi adminGroup(@Value("${llm-gateway.admin.path-prefix:/api/admin/v1}") String adminPrefix) {
         return GroupedOpenApi.builder().group("管理面").pathsToMatch(adminPrefix + "/**").build();
     }
 

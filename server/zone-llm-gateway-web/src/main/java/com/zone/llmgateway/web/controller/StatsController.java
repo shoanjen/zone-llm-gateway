@@ -25,7 +25,7 @@ import java.util.List;
  */
 @Tag(name = "统计与配额", description = "配额用量/总览/趋势/分组统计/成本核算与 CSV 导出（FR-11 / FR-24 / spec admin-api R6）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck(requireLogin = true)   // 管理面签名鉴权链：签名 + 登录态（api-sign-auth）
 @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.READ_ONLY})
 @RequiredArgsConstructor

@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @Tag(name = "认证", description = "管理员登录/登出/会话自省（spec admin-api R1）")
 @RestController
-@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin}")
+@RequestMapping("${llm-gateway.admin.path-prefix:/api/admin/v1}")
 @ZoneSignCheck   // 管理面签名鉴权链；login 为唯一免登录态端点（类级只验签名）
 @RequiredArgsConstructor
 public class AuthController {
