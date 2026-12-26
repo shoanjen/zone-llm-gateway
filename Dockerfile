@@ -23,7 +23,7 @@ RUN cd server && mvn -B -q -pl zone-llm-gateway-bootstrap -am clean package -Pco
 FROM eclipse-temurin:21-jre-jammy
 RUN useradd --system --uid 1001 --create-home gateway
 WORKDIR /app
-COPY --from=server-builder /build/server/zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.1.0.jar app.jar
+COPY --from=server-builder /build/server/zone-llm-gateway-bootstrap/target/zone-llm-gateway-bootstrap-1.2.0.jar app.jar
 USER gateway
 EXPOSE 8215
 ENV JAVA_OPTS=""

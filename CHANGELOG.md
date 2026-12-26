@@ -2,7 +2,7 @@
 
 本文件格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化。
 
-## [Unreleased]
+## [1.2.0] - 2026-12-26
 
 ### 新增（批 3b · 准入与提额审批流，specs/005-approval-workflow）
 
@@ -13,6 +13,10 @@
 - **新表 `gw_approval_request`**：单表双类型 + `pending_flag` 部分唯一防在途重复；状态机流转全经 CAS（并发双批仅一人成功，败者得终态回显不重复生效）。
 - 管理面新端点：`/approvals/page|approve|reject|quota-submit|pending-count`、`/portal/approvals/mine|cancel|claim`、`/apps/approval-policy`（均动作式 POST + 签名链 + `@RequireRole` 矩阵）。
 - 错误码：`BIZ-7010`（APPROVAL_STATE_INVALID：申请状态非法/在途重复/领取窗口过期或已领取）。
+
+### 验证
+
+- 后端分段全绿（service 219 / web 41 含 ApprovalWorkflowIT 集成 6/6）+ 前端 143 全绿 + tsc/build 零错；e2e 十二段单轮全绿（真实 zhipu，含审批闭环与 /v1 实调）；裸调矩阵 9 新端点全 401/BIZ-4002；浏览器全链走查（门槛→申请→批准→领取→提额→驳回→徽标）。
 
 ### 新增（批 3a · 用量治理与成本分摊，specs/004-usage-governance）
 
