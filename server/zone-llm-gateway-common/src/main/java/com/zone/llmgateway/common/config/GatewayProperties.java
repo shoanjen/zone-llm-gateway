@@ -16,6 +16,7 @@ public class GatewayProperties {
     private Failover failover = new Failover();
     private RateLimit ratelimit = new RateLimit();
     private Metering metering = new Metering();
+    private Audit audit = new Audit();
     private Platform platform = new Platform();
     private Playground playground = new Playground();
     private Security security = new Security();
@@ -131,6 +132,25 @@ public class GatewayProperties {
          * 失败洪峰下保证计费行与平台日志通道不被挤占
          */
         private int rejectLinesPerSecond = 200;
+    }
+
+    /**
+     * 管理操作审计（批 4，data-model §2；Metering 同构）：切面常开、落库可关（enabled=false 仅计数丢弃）
+     */
+    @Data
+    public static class Audit {
+        /** 关=切面仍投递但仅计数丢弃，不落库（离线/排障位） */
+        private boolean enabled = true;
+        /** 保留期天数（下限 7 防误设 0 即清空；Retention Job 用） */
+        private int retentionDays = 180;
+        /** 内存有界队列容量（满即丢弃计数） */
+        private int queueCapacity = 2000;
+        /** 微批大小 */
+        private int batchSize = 100;
+        /** 发射间隔 ms */
+        private long flushIntervalMs = 1000;
+        /** 摘要截断上限字符（超限附 _truncated:true） */
+        private int summaryMaxChars = 2000;
     }
 
     @Data

@@ -188,7 +188,8 @@ class OAuthMergeIntegrationTest {
     private static String loadSchema() throws Exception {
         StringBuilder sb = new StringBuilder();
         for (String name : new String[]{"V1__init_schema.sql", "V2__migrate_logging_to_platform.sql",
-                "V3__identity_and_permission.sql", "V4__usage_governance.sql", "V5__approval_workflow.sql"}) {
+                "V3__identity_and_permission.sql", "V4__usage_governance.sql", "V5__approval_workflow.sql",
+                    "V6__operation_audit.sql"}) {
             try (var in = OAuthMergeIntegrationTest.class.getResourceAsStream("/db/migration/" + name)) {
                 if (in == null) {
                     throw new IllegalStateException(name + " 不在 classpath");
