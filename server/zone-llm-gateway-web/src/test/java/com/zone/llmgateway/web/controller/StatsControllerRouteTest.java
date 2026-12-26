@@ -38,7 +38,7 @@ class StatsControllerRouteTest {
     void byTeam_shouldRouteAndReturnEnvelope() throws Exception {
         when(statsService.byTeam(any())).thenReturn(List.of(
                 new com.zone.llmgateway.service.response.GroupRowRes("数据组", 5, 4, 60, 60, 120, new BigDecimal("1.00"), 100)));
-        mvc.perform(post("/api/admin/stats/by-team").contentType("application/json").content("{}"))
+        mvc.perform(post("/api/admin/v1/stats/by-team").contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("200"))
                 .andExpect(jsonPath("$.data[0].key").value("数据组"));
@@ -49,7 +49,7 @@ class StatsControllerRouteTest {
         when(statsService.allocation(any())).thenReturn(new com.zone.llmgateway.service.response.AllocationRes(
                 List.of(), null,
                 new com.zone.llmgateway.service.response.AllocationRowRes(null, "合计", null, 0, 0, 0, BigDecimal.ZERO, BigDecimal.ONE)));
-        mvc.perform(post("/api/admin/stats/allocation").contentType("application/json").content("{\"groupBy\":\"TEAM\"}"))
+        mvc.perform(post("/api/admin/v1/stats/allocation").contentType("application/json").content("{\"groupBy\":\"TEAM\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total.targetName").value("合计"));
         ArgumentCaptor<com.zone.llmgateway.service.request.AllocationReq> cap =
@@ -61,7 +61,7 @@ class StatsControllerRouteTest {
     @Test
     void allocationCsv_getBindsQueryParams() throws Exception {
         when(statsService.exportAllocationCsv(any())).thenReturn("a,b\n");
-        mvc.perform(get("/api/admin/stats/allocation/export.csv")
+        mvc.perform(get("/api/admin/v1/stats/allocation/export.csv")
                         .param("groupBy", "MEMBER").param("from", "2026-12-01").param("to", "2026-12-22"))
                 .andExpect(status().isOk());
         ArgumentCaptor<com.zone.llmgateway.service.request.AllocationReq> cap =
@@ -74,7 +74,7 @@ class StatsControllerRouteTest {
     @Test
     void byKey_shouldBindPageDefaults() throws Exception {
         when(statsService.byKey(any())).thenReturn(new PageRes<>(List.of(), 0));
-        mvc.perform(post("/api/admin/stats/by-key").contentType("application/json")
+        mvc.perform(post("/api/admin/v1/stats/by-key").contentType("application/json")
                         .content("{\"page\":1,\"size\":10}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
