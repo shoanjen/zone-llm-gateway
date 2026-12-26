@@ -42,8 +42,7 @@ public class ApprovalController {
     @Operation(summary = "审批台分页（范围按角色裁决）")
     @PostMapping("/approvals/page")
     public ZoneResult<PageRes<ApprovalRowRes>> page(@Valid @RequestBody ApprovalPageReq req) {
-        var p = approvalService.page(req, scopeTeams());
-        return ZoneResult.ok(new PageRes<>(p.records(), p.total()));
+        return ZoneResult.ok(approvalService.page(req, scopeTeams()));
     }
 
     /** 批准：提额即时生效；接入进入待领取（领取即签发）。 */

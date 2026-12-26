@@ -21,6 +21,7 @@ import com.zone.llmgateway.service.request.KeyIssueReq;
 import com.zone.llmgateway.service.request.QuotaSubmitReq;
 import com.zone.llmgateway.service.response.ApprovalRowRes;
 import com.zone.llmgateway.service.response.KeyIssuedRes;
+import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.service.service.ApprovalService;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -202,7 +203,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     @Override
-    public PageResult<ApprovalRowRes> page(ApprovalPageReq req, List<Long> scopeTeamIds) {
+    public PageRes<ApprovalRowRes> page(ApprovalPageReq req, List<Long> scopeTeamIds) {
         return guard("page", () -> {
             ApprovalStatus status = req.getStatus() == null || req.getStatus().isBlank()
                     ? ApprovalStatus.PENDING : ApprovalStatus.valueOf(req.getStatus());
@@ -210,7 +211,7 @@ public class ApprovalServiceImpl implements ApprovalService {
                     req.getType() == null || req.getType().isBlank() ? null : req.getType(),
                     status, req.getPage(), req.getSize());
             PageResult<ApprovalRequest> p = approvalRepository.pageByScope(q);
-            return new PageResult<>(rows(p.records()), p.total());
+            return new PageRes<>(rows(p.records()), p.total());
         });
     }
 

@@ -1,6 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
-import com.zone.llmgateway.domain.repository.PageResult;
+import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.domain.valueobject.ActorContext;
 import com.zone.llmgateway.service.manager.ActorContextHolder;
 import com.zone.llmgateway.service.response.ApprovalRowRes;
@@ -52,7 +52,7 @@ class ApprovalControllerRouteTest {
     @Test
     void page_platformAdmin_scopeIsNull_andEnvelopeIsPageRes() throws Exception {
         ActorContextHolder.set(new ActorContext(1L, "admin", "PLATFORM_ADMIN", List.of()));
-        when(service.page(any(), isNull())).thenReturn(new PageResult<>(List.of(row()), 1));
+        when(service.page(any(), isNull())).thenReturn(new PageRes<>(List.of(row()), 1));
         mvc.perform(post("/api/admin/v1/approvals/page").contentType("application/json")
                         .content("{\"page\":1,\"size\":20}"))
                 .andExpect(status().isOk())
@@ -64,7 +64,7 @@ class ApprovalControllerRouteTest {
     @Test
     void page_teamAdmin_scopeIsManagedTeams() throws Exception {
         ActorContextHolder.set(new ActorContext(9L, "ta", "MEMBER", List.of(2L)));
-        when(service.page(any(), eq(List.of(2L)))).thenReturn(new PageResult<>(List.of(), 0));
+        when(service.page(any(), eq(List.of(2L)))).thenReturn(new PageRes<>(List.of(), 0));
         mvc.perform(post("/api/admin/v1/approvals/page").contentType("application/json")
                         .content("{\"page\":1,\"size\":20,\"type\":\"QUOTA_INCREASE\"}"))
                 .andExpect(status().isOk())

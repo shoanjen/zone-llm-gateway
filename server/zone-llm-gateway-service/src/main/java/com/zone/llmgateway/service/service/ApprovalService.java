@@ -1,6 +1,7 @@
 package com.zone.llmgateway.service.service;
 
 import com.zone.llmgateway.domain.repository.PageResult;
+import com.zone.llmgateway.service.response.PageRes;
 import com.zone.llmgateway.service.request.ApprovalActReq;
 import com.zone.llmgateway.service.request.ApprovalPageReq;
 import com.zone.llmgateway.service.request.ApprovalRejectReq;
@@ -33,7 +34,8 @@ public interface ApprovalService {
     KeyIssuedRes claim(ApprovalActReq req, long applicantId);
 
     /** 审批台分页（范围由调用方传 teamIds，null=全量）。 */
-    PageResult<ApprovalRowRes> page(ApprovalPageReq req, java.util.List<Long> scopeTeamIds);
+    /** 返回 web 契约 PageRes（接出层零触碰 domain PageResult——ArchUnit 规则3 方法调用级）。 */
+    PageRes<ApprovalRowRes> page(ApprovalPageReq req, java.util.List<Long> scopeTeamIds);
 
     /** 我的申请分页。 */
     PageResult<ApprovalRowRes> pageMine(long applicantId, long page, long size);
