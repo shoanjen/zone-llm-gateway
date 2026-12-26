@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>操作审计 · Zone LLM Gateway</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* ===== v6 设计令牌（对齐 web/src/styles/tokens.css Aurora NOC v6，与 approvals.html/usage.html 同源） ===== */
+:root {
+  --brand:#4F46E5; --brand-dark:#4338CA; --brand-light:#EEF2FF; --brand-border:#C7D2FE;
+  --violet:#7C3AED; --cyan:#0891B2; --emerald:#059669; --amber:#D97706; --rose:#E11D48;
+  --bg-deep:#F8FAFC; --bg-surface:#F1F5F9; --bg-card:#FFFFFF;
+  --sidebar:#0F172A; --sidebar-2:#1E293B;
+  --text-primary:#0F172A; --text-secondary:#475569; --text-muted:#94A3B8;
+  --border:#E2E8F0; --border-strong:#CBD5E1;
+  --radius-card:16px; --radius-control:10px;
+  --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+  --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --shadow-pop:0 12px 40px rgba(15,23,42,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-deep);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D3DCE6;border-radius:8px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s var(--ease) both}
+
+/* 布局（内容区复刻；侧边栏详见 Shell） */
+.main{margin-left:220px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.page-head{display:flex;justify-content:space-between;align-items:center}
+.h1{font-size:18px;font-weight:600}
+.sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn{cursor:pointer;border-radius:var(--radius-control);font-size:13px;padding:8px 14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-secondary)}
+.btn.primary{background:rgba(79,70,229,.15);border-color:rgba(79,70,229,.4);color:var(--brand)}
+.btn.primary:hover{background:rgba(79,70,229,.25)}
+.btn.icon{padding:6px 9px;font-size:12px}
+.scroller{overflow-x:auto}
+.filterbar{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.filterbar select,.filterbar input{border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px;background:var(--bg-card);color:var(--text-secondary)}
+.filterbar input{width:200px}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11px;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td.wrap{white-space:normal;word-break:break-all;max-width:420px}
+tr:hover td{background:var(--bg-surface)}
+.pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:10.5px;color:var(--text-secondary);margin-right:4px}
+.pill.brand{border-color:rgba(79,70,229,.4);color:var(--brand)}
+.pill.cyan{border-color:rgba(8,145,178,.4);color:var(--cyan)}
+.pill.warn{border-color:rgba(217,119,6,.4);color:var(--amber)}
+.pill.bad{border-color:rgba(225,29,72,.4);color:var(--rose)}
+.pill.ok{border-color:rgba(5,150,105,.4);color:var(--emerald)}
+.pill.dim{border-color:var(--border-strong);color:var(--text-muted)}
+.actor-sys{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--violet);background:rgba(124,58,237,.08);border:1px solid rgba(124,58,237,.3);border-radius:999px;padding:1px 9px}
+
+.pager{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:12px 16px;font-size:12px;color:var(--text-muted)}
+.pager button{border:1px solid var(--border);background:var(--bg-card);border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px;color:var(--text-secondary)}
+.pager button.on{background:rgba(79,70,229,.12);border-color:rgba(79,70,229,.35);color:var(--brand);font-weight:600}
+
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;place-items:center;z-index:100}
+.overlay.show{display:grid}
+.modal{width:560px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-pop);padding:22px 24px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;font-size:12.5px;margin-bottom:12px}
+.kv .k{color:var(--text-muted);font-size:11.5px}
+.kv .v{word-break:break-all}
+.kv .v.mono{font-size:11.5px}
+.summary{background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:11.5px;word-break:break-all;white-space:pre-wrap;max-height:220px;overflow-y:auto}
+.info-strip{background:rgba(8,145,178,.06);border:1px solid rgba(8,145,178,.3);color:var(--cyan);border-radius:8px;padding:8px 12px;font-size:11.5px;margin-bottom:12px}
+.row-end{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="main">
+  <div class="content">
+
+    <div class="page-head fade-up">
+      <div>
+        <div class="h1">操作审计</div>
+        <div class="sub">管理面写操作全量台账（失败亦录）· 认证安全事件 · 只读不可改删 · 保留期自动清理</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn primary" title="导出当前筛选结果 CSV（导出动作自身亦留痕）"><i class="fa-solid fa-file-arrow-down" style="margin-right:6px"></i>导出 CSV</button>
+        <select class="btn" style="padding:7px 10px"><option>近 30 天</option><option>近 7 天</option><option>本月</option></select>
+      </div>
+    </div>
+
+    <div class="card fade-up">
+      <div class="filterbar">
+        <select title="时间范围"><option>全部时间</option><option>近 24 小时</option><option>近 7 天</option><option>近 30 天</option></select>
+        <select title="操作者"><option>全部操作者</option><option>admin</option><option>ta-lin（团队管理员）</option><option>SYSTEM（系统）</option></select>
+        <select title="动作"><option>全部动作</option><option>create_app</option><option>issue_key</option><option>delete_channel</option><option>login_fail</option><option>approve_request</option></select>
+        <select title="资源类型"><option>全部资源</option><option>app</option><option>api_key</option><option>channel</option><option>member</option><option>approval</option><option>auth</option></select>
+        <select title="结果"><option>全部结果</option><option>成功</option><option style="color:var(--rose)">失败</option></select>
+        <input placeholder="关键词：资源 id / IP / 摘要…" class="mono">
+        <span class="hint" style="margin:0;color:var(--text-muted);font-size:11px">仅平台管理员/只读可见 · 服务端分页（size 钳 100）· 时间倒序</span>
+      </div>
+      <div class="scroller"><table style="min-width:1020px">
+        <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>资源</th><th>摘要</th><th>结果</th><th>traceId</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 09:41:22.318</td>
+            <td>admin</td>
+            <td class="mono" style="font-size:11.5px">issue_key</td>
+            <td><span class="pill brand">api_key</span><span class="mono" style="font-size:11px">#128</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">name=gated-key · app=示例应用(2) · 限额 —/—/—</td>
+            <td><span class="pill ok">成功</span></td>
+            <td><a class="mono" style="font-size:11px;color:var(--brand);cursor:pointer" title="跳转日志平台按 trace 互查（Grafana）">t-20261226-3f21ab</a></td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 09:38:10.774</td>
+            <td><span class="actor-sys"><i class="fa-solid fa-robot"></i>SYSTEM</span></td>
+            <td class="mono" style="font-size:11.5px">login_fail</td>
+            <td><span class="pill cyan">auth</span><span class="mono" style="font-size:11px">admin</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">ip=10.2.3.4 · 第 3/5 次失败 · username=admin</td>
+            <td><span class="pill bad">失败</span></td>
+            <td><span class="mono" style="font-size:11px;color:var(--text-muted)">—</span></td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 09:30:55.002</td>
+            <td>ta-lin <span class="pill dim">TEAM_ADMIN</span></td>
+            <td class="mono" style="font-size:11.5px">approve_request</td>
+            <td><span class="pill brand">approval</span><span class="mono" style="font-size:11px">#37</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">KEY_ISSUE · app=示例应用(2) · 申请人=爱丽丝(70)</td>
+            <td><span class="pill ok">成功</span></td>
+            <td><a class="mono" style="font-size:11px;color:var(--brand);cursor:pointer">t-20261226-9c04de</a></td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 09:12:03.917</td>
+            <td>admin</td>
+            <td class="mono" style="font-size:11.5px">delete_channel</td>
+            <td><span class="pill bad">channel</span><span class="mono" style="font-size:11px">#7</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">code=deepseek-prod · 数据冲突：存在启用路由引用（BIZ-4002）</td>
+            <td><span class="pill bad">失败</span></td>
+            <td><a class="mono" style="font-size:11px;color:var(--brand);cursor:pointer">t-20261226-1a77e2</a></td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 08:58:44.551</td>
+            <td><span class="actor-sys"><i class="fa-solid fa-robot"></i>SYSTEM</span></td>
+            <td class="mono" style="font-size:11.5px">session_revoked</td>
+            <td><span class="pill cyan">auth</span><span class="mono" style="font-size:11px">bob</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">单端互斥踢线：新登录顶掉旧会话（member=42）</td>
+            <td><span class="pill ok">成功</span></td>
+            <td><span class="mono" style="font-size:11px;color:var(--text-muted)">—</span></td>
+          </tr>
+          <tr>
+            <td class="mono" style="font-size:11px;color:var(--text-muted)">12-26 08:40:19.240</td>
+            <td>admin</td>
+            <td class="mono" style="font-size:11.5px">update_member</td>
+            <td><span class="pill brand">member</span><span class="mono" style="font-size:11px">#42</span></td>
+            <td class="wrap mono" style="font-size:11px;color:var(--text-secondary)">status=DISABLED · 级联停密钥 3 把 + 吊销会话</td>
+            <td><span class="pill ok">成功</span></td>
+            <td><a class="mono" style="font-size:11px;color:var(--brand);cursor:pointer">t-20261226-77b010</a></td>
+          </tr>
+        </tbody>
+      </table></div>
+      <div class="pager">
+        <span>共 12,847 条 · 每页 100</span>
+        <button>上一页</button><button class="on">1</button><button>2</button><button>3</button><span>…</span><button>129</button><button>下一页</button>
+      </div>
+    </div>
+
+    <div class="info-strip fade-up" style="margin:0"><i class="fa-solid fa-shield-halved" style="margin-right:6px"></i>只增不改不删（合规台账）；敏感载荷双层掩码（字段名黑名单 + 值形态识别，sk-xx…yy 展示态保留）；审计故障不阻断业务（丢弃计数入监控快照）；保留期默认 180 天自动清理。</div>
+
+  </div>
+</div>
+
+<!-- 明细弹层（只读：无编辑/删除入口） -->
+<div class="overlay" id="m-detail">
+  <div class="modal">
+    <h3 style="font-weight:500;margin-bottom:14px">审计明细 · <span class="mono" style="font-size:14px">issue_key #41002</span></h3>
+    <div class="kv">
+      <span class="k">时间</span><span class="v mono">2026-12-26 09:41:22.318</span>
+      <span class="k">操作者</span><span class="v">admin（PLATFORM_ADMIN · memberId=1）· ip=10.2.3.4</span>
+      <span class="k">动作 / 资源</span><span class="v">issue_key · api_key #128</span>
+      <span class="k">结果</span><span class="v"><span class="pill ok">成功</span></span>
+      <span class="k">traceId</span><span class="v mono">t-20261226-3f21ab <span style="color:var(--cyan);cursor:pointer" title="日志平台按 traceId 互查（Grafana）">↗ 平台互查</span></span>
+      <span class="k">reqId</span><span class="v mono">r-8f31c2</span>
+    </div>
+    <div class="field" style="margin-bottom:10px">
+      <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:5px">载荷摘要（掩码后全文）<span style="font-size:10px;color:var(--text-muted);font-family:var(--mono);margin-left:6px">masked summary</span></label>
+      <div class="summary">{"name":"gated-key","appId":2,"qpmLimit":null,"concurrencyLimit":null,"dailyTokenQuota":null,"plaintext":"sk-llm-9f2c…0912","password":"***","_truncated":false}</div>
+    </div>
+    <div class="info-strip" style="margin-bottom:0"><i class="fa-solid fa-fingerprint" style="margin-right:6px"></i>traceId 可在日志平台互查该次调用全链路；导出 CSV 与本页同筛选同口径；本页只读——无编辑/删除入口（合规台账只增不改）。</div>
+    <div class="row-end"><button class="btn" onclick="hide('m-detail')">关闭</button></div>
+  </div>
+</div>
+
+<script>
+function show(id){document.getElementById(id).classList.add('show')}
+function hide(id){document.getElementById(id).classList.remove('show')}
+document.querySelectorAll('tbody tr').forEach(tr=>tr.addEventListener('click',()=>show('m-detail')));
+/* 密表宽度纪律自检（浏览器控制台）：document.querySelectorAll('.scroller').forEach(s=>console.log(s.scrollWidth===s.clientWidth||s.querySelector('table').offsetWidth)) */
+</script>
+</body>
+</html>
