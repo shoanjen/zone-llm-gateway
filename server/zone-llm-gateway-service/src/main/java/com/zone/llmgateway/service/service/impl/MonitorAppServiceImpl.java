@@ -31,6 +31,8 @@ public class MonitorAppServiceImpl implements MonitorAppService {
     private final BlacklistRepository blacklistRepository;
     private final ChannelHealthRepository healthRepository;
     private final GatewayConfigRepository configRepository;
+    /** 批 4：审计丢弃计数观测（domain 端口，infra Recorder 实现） */
+    private final com.zone.llmgateway.domain.gateway.AuditSink auditSink;
     /** 监控快照：读进程内实时窗口（60s QPM/5min 请求量与错误率）与渠道健康滑动窗。 */
     public MonitorSnapshotRes snapshot() {
         return guard("snapshot", () -> doSnapshot());
@@ -63,7 +65,7 @@ public class MonitorAppServiceImpl implements MonitorAppService {
         return new MonitorSnapshotRes(meterWindow.qpmRecent(), meterWindow.requests5m(),
                 meterWindow.errorRate5m(), meterWindow.activeStreams(), concurrencyLimiter.totalActive(),
                 meteringRepository.droppedCount(), meteringRepository.droppedFailureCount(),
-                meteringRepository.suppressedFailureCount(), channels);
+                meteringRepository.suppressedFailureCount(), auditSink.droppedCount(), channels);
     }
 
     /** 未预期异常兜底：定码异常透传，其余留痕重抛（全局 advice SYS-9999 兜底；禁吞破坏状态一致性）。 */

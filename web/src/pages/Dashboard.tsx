@@ -6,7 +6,7 @@ import { getLogPlatformUrl } from '../api/runtimeConfig';
 
 interface Overview { requests: number; success: number; tokens: number; cost: number; }
 interface Monitor {
-  qpsRecent1m: number; requests5m: number; errorRate5m: number; activeStreams: number; activeConcurrency: number; meterDropped: number;
+  qpsRecent1m: number; requests5m: number; errorRate5m: number; activeStreams: number; activeConcurrency: number; meterDropped: number; droppedAudits?: number;
   channels: Array<{ channelId: number; code: string; name: string; provider: string; health: string; blacklistTtlSec?: number; windowSamples: number; windowFails: number }>;
 }
 interface TrendRow { date: string; requests: number; tokens: number; cost: number; errors: number; }

@@ -15,5 +15,6 @@ public record MonitorSnapshotRes(
             @Schema(description = "计量队列丢弃数（计费行）") long meterDropped,
             @Schema(description = "失败访问行队列丢弃数") long failureLinesDropped,
             @Schema(description = "失败访问行超每秒上限抑制数") long failureLinesSuppressed,
+            @Schema(description = "审计队列丢弃/仅计数总数（批 4）") long droppedAudits,
             @Schema(description = "渠道健康列表") java.util.List<MonitorChannelRes> channels) {
 }

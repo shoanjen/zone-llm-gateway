@@ -131,6 +131,63 @@ class AuditAspectTest {
     }
 
     @Test
+    void overLongArgs_truncatedWithMark() throws Throwable {
+        GatewayProperties small = new GatewayProperties();
+        small.getAudit().setSummaryMaxChars(80);
+        AuditAspect tight = new AuditAspect(sink, small);
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        when(pjp.getArgs()).thenReturn(new Object[]{"描述内容很长的载荷".repeat(30)});
+        when(pjp.proceed()).thenReturn(ZoneResult.ok(new SampleData(5L, "t")));
+
+        tight.around(pjp, audited("create_app"));
+
+        AuditEntry e = lastEntry();
+        assertTrue(e.summary().length() <= 80, "截断上限 " + e.summary().length());
+        assertTrue(e.summary().contains("\"_truncated\":true"), "超限须带截断标记");
+    }
+
+    @Test
+    void concurrentCalls_actorAndTraceStayThreadLocal() throws Throwable {
+        // 10 并发各绑不同操作者：切面 ThreadLocal 读取不得串号
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(10);
+        List<java.util.concurrent.Callable<AuditEntry>> tasks = new java.util.ArrayList<>();
+        org.mockito.ArgumentCaptor<AuditEntry> cap = org.mockito.ArgumentCaptor.forClass(AuditEntry.class);
+        try {
+            for (int i = 0; i < 10; i++) {
+                final long memberId = 100 + i;
+                final String name = "user-" + i;
+                tasks.add(() -> {
+                    ActorContextHolder.set(new ActorContext(memberId, name, "MEMBER", List.of()));
+                    try {
+                        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+                        when(pjp.getArgs()).thenReturn(new Object[]{"x"});
+                        when(pjp.proceed()).thenReturn(ZoneResult.ok(new SampleData(1L, "x")));
+                        aspect.around(pjp, audited("create_app"));
+                    } catch (Throwable ex) {
+                        throw new RuntimeException(ex);
+                    } finally {
+                        ActorContextHolder.clear();
+                    }
+                    return null;
+                });
+            }
+            java.util.concurrent.Future<?> all = null;
+            java.util.concurrent.CompletableFuture.allOf(
+                    tasks.stream().map(t -> java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        try { t.call(); } catch (Exception e) { throw new RuntimeException(e); }
+                    }, pool)).toArray(java.util.concurrent.CompletableFuture[]::new)).join();
+            org.mockito.Mockito.verify(sink, org.mockito.Mockito.times(10)).record(cap.capture());
+            for (int i = 0; i < 10; i++) {
+                final String expect = "user-" + i;
+                assertTrue(cap.getAllValues().stream().anyMatch(e -> expect.equals(e.actorName())),
+                        "操作者 " + expect + " 应有条目（ThreadLocal 不串号）");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void aspect_neverBlocksBusiness_onSinkError() throws Throwable {
         org.mockito.Mockito.doThrow(new RuntimeException("sink down"))
                 .when(sink).record(org.mockito.ArgumentMatchers.any(AuditEntry.class));

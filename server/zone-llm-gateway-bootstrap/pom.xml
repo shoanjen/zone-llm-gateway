@@ -18,6 +18,11 @@
             <groupId>com.zone.llmgateway</groupId>
             <artifactId>zone-llm-gateway-web</artifactId>
         </dependency>
+        <!-- 批 4 审计切面运行织入：装配根显式声明 aspectjweaver（@Aspect 生效与切面 IT 编译共用） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.zone.llmgateway</groupId>
             <artifactId>zone-llm-gateway-service</artifactId>
