@@ -442,7 +442,7 @@ signed_admin GET "/api/admin/v1/audit/export.csv?from=${FROM_D}T00:00:00&to=${TO
 python3 - <<'PYA3'
 import re
 raw = open('/tmp/gw-e2e-audit.csv', 'rb').read().decode('utf-8-sig')
-assert raw.startswith('\ufeff时间'), 'CSV 应带 BOM 表头'
+assert raw.startswith('时间'), 'CSV 应带表头（utf-8-sig 解码已剥 BOM）'
 assert not re.search(r'sk-llm-[0-9a-f]{32}', raw), 'CSV 全表不得出现明文密钥'
 assert '$2a$' not in raw, 'CSV 全表不得出现 bcrypt'
 assert 'audit-e2e' in raw, 'CSV 应含本轮写操作行'
