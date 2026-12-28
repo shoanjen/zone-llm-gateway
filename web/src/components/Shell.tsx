@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import {
-  GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie, ClipboardCheck,
+  GaugeHigh, KeySolid, Server, Building, DiagramProject, ChartPie, ClipboardCheck, ShieldHalved,
   Terminal, RightFromBracket, Bolt, UserGroup, IdCard,
 } from './Icons';
 import CommandPalette from './CommandPalette';
@@ -17,11 +17,11 @@ export default function Shell() {
   const crumb = pathname.startsWith('/') ? pathname.slice(1) : pathname;
   const titleMap: Record<string, string> = {
     dashboard: 'Dashboard', apps: 'Apps', channels: 'Channels', providers: 'Providers', routes: 'Routes',
-    stats: 'Stats', playground: 'Playground', members: 'Members', 'identity-sources': 'Identity Sources',
+    stats: 'Stats', playground: 'Playground', members: 'Members', 'identity-sources': 'Identity Sources', audit: 'Audit',
   };
   const zhMap: Record<string, string> = {
     dashboard: '总览', apps: '应用与密钥', channels: '渠道与模型', providers: '厂商管理', routes: '路由管理',
-    stats: '用量统计', playground: 'Playground', members: '成员与团队', 'identity-sources': '身份源',
+    stats: '用量统计', playground: 'Playground', members: '成员与团队', 'identity-sources': '身份源', audit: '操作审计',
   };
 
   // 分组导航（调用日志/告警与审计两页退役，检索与审计追溯跳平台 Grafana）
@@ -75,6 +75,7 @@ export default function Shell() {
       items: [
         { to: '/stats', icon: <ChartPie />, label: '用量统计', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
         { to: '/approvals', icon: <ClipboardCheck />, label: '准入审批', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'READ_ONLY']) },
+        { to: '/audit', icon: <ShieldHalved />, label: '操作审计', show: visible(['PLATFORM_ADMIN', 'READ_ONLY']) },
         { to: '/playground', icon: <Terminal />, label: 'Playground', show: visible(['PLATFORM_ADMIN', 'TEAM_ADMIN', 'MEMBER']) },
       ],
     },

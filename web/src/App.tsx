@@ -13,6 +13,7 @@ import Setup from './pages/Setup';
 import Portal from './pages/Portal';
 import Stats from './pages/Stats';
 import Approvals from './pages/Approvals';
+import Audit from './pages/Audit';
 import Playground from './pages/Playground';
 import { useAuth } from './stores/auth';
 
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="/routes" element={<RoutePages />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/approvals" element={<Approvals />} />
+        <Route path="/audit" element={<Audit />} />
         <Route path="/members" element={<Members />} />
         <Route path="/identity-sources" element={<IdentitySources />} />
         <Route path="/portal" element={<Portal />} />
