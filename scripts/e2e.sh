@@ -448,7 +448,7 @@ assert '$2a$' not in raw, 'CSV 全表不得出现 bcrypt'
 assert 'audit-e2e' in raw, 'CSV 应含本轮写操作行'
 print('CSV 导出全表秘密零出现 ✓')
 PYA3
-signed_admin POST /api/admin/v1/apps/delete "$TOKEN" "{"id":$AUDIT_APP_ID}" > /tmp/gw-e2e-audit-del.json
+signed_admin POST /api/admin/v1/apps/delete "$TOKEN" "{\"id\":$AUDIT_APP_ID}" > /tmp/gw-e2e-audit-del.json
 python3 -c "import json;d=json.load(open('/tmp/gw-e2e-audit-del.json'));assert d['success'],d"
 sleep 2
 signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"action":"delete_app","keyword":"audit-e2e"}' > /tmp/gw-e2e-audit-del2.json
