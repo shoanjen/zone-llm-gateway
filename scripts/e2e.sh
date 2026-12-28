@@ -438,7 +438,7 @@ assert not re.search(r'sk-llm-[0-9a-f]{32}', brief), '列表摘要不得出现�
 print('签发审计行命中且摘要无明文 ✓')
 PYA2
 FROM_D=$(date -v-30d +%Y-%m-%d 2>/dev/null || date -d "30 days ago" +%Y-%m-%d); TO_D=$(date +%Y-%m-%d)
-signed_admin GET "/api/admin/v1/audit/export.csv?from=${FROM_D}&to=${TO_D}&page=1&size=100" "$TOKEN" - > /tmp/gw-e2e-audit.csv
+signed_admin GET "/api/admin/v1/audit/export.csv?from=${FROM_D}T00:00:00&to=${TO_D}T23:59:59&page=1&size=100" "$TOKEN" - > /tmp/gw-e2e-audit.csv
 python3 - <<'PYA3'
 import re
 raw = open('/tmp/gw-e2e-audit.csv', 'rb').read().decode('utf-8-sig')
