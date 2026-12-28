@@ -409,6 +409,7 @@ echo "审批闭环现场已恢复（门槛关/配额回滚/申请单清理）✓
 # 13. 批 4 操作审计：管理写 → /audit/page 命中 → /audit/export.csv 全表秘密零出现
 # ============================================================
 echo "== 13. 操作审计（批 4）=="
+MYSQL_Q "DELETE FROM gw_api_key WHERE app_id IN (SELECT id FROM gw_app WHERE app_code='audit-e2e'); DELETE FROM gw_app WHERE app_code='audit-e2e'"   # 幂等：上轮残留撞 appCode 唯一
 signed_admin POST /api/admin/v1/apps/create "$TOKEN" '{"appCode":"audit-e2e","name":"审计E2E应用","qpmLimit":30}' > /tmp/gw-e2e-audit-app.json
 AUDIT_APP_ID=$(python3 -c "import json;print(json.load(open('/tmp/gw-e2e-audit-app.json'))['data']['id'])")
 sleep 2
