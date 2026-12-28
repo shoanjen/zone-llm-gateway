@@ -43,6 +43,8 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
     private final SessionTokenGateway sessionTokenGateway;
     private final LoginIdentityRepository loginIdentityRepository;
     private final List<IdentityAuthProvider> providers;
+    /** 批 4 US4：认证事件显式发射（research D4——不入切面序列化路径，口令零出现） */
+    private final com.zone.llmgateway.domain.gateway.AuditSink auditSink;
 
     private final org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder encoder =
             new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
@@ -66,11 +68,19 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
         }
         Member user = memberRepository.findByUsername(username);
         if (user == null || !user.isActive() || !encoder.matches(password, user.getPasswordHash())) {
-            loginGuard.recordFail(clientIp);
+            int failsNow = loginGuard.recordFail(clientIp);
+            emitAuth(null, username, clientIp, "login_fail",
+                    "{\"username\":\"" + username + "\",\"ip\":\"" + clientIp + "\",\"fails\":" + failsNow + "}");
+            if (failsNow >= MAX_FAILS) {
+                emitAuth(null, username, clientIp, "lockout_triggered",
+                        "{\"username\":\"" + username + "\",\"ip\":\"" + clientIp + "\",\"lockSeconds\":" + LOCK_TTL.toSeconds() + "}");
+            }
             throw new ZoneBusinessException(BusinessError.UNAUTHORIZED, "用户名或密码错误");
         }
         loginGuard.clear(clientIp);
         memberRepository.recordLogin(user.getId(), LocalDateTime.now());
+        emitAuth(user.getId(), user.getUsername(), clientIp, "login_success",
+                "{\"username\":\"" + user.getUsername() + "\",\"ip\":\"" + clientIp + "\",\"kicksOldSession\":true}");
         // suite 会话令牌（Redis 可吊销，zone.middleware.security.token.ttl=2h，单设备=签发即吊销旧令牌）；globalRole 随载荷快照
         String token = sessionTokenGateway.issue(String.valueOf(user.getId()), user.getUsername(), user.getGlobalRole());
         return new LoginRes(token, user.getUsername());
@@ -98,7 +108,9 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
         try {
             ext = provider.exchangeIdentity(cmd.code(), cmd.redirectUri());
         } catch (RuntimeException e) {
-            loginGuard.recordFail(clientIp);
+            int failsNow = loginGuard.recordFail(clientIp);
+            emitAuth(null, cmd.source() + ":oauth", clientIp, "login_fail",
+                    "{\"reason\":\"identity_unavailable\",\"ip\":\"" + clientIp + "\",\"fails\":" + failsNow + "}");
             throw new ZoneBusinessException(GatewayBizError.IDENTITY_SOURCE_UNAVAILABLE,
                     "身份源认证失败: " + e.getMessage());
         }
@@ -127,7 +139,10 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
             loginIdentityRepository.save(bind);
         }
         if (member == null || !member.isActive()) {
-            loginGuard.recordFail(clientIp);
+            int failsNow = loginGuard.recordFail(clientIp);
+            emitAuth(member == null ? null : member.getId(), member == null ? "external" : member.getUsername(),
+                    clientIp, "login_fail",
+                    "{\"reason\":\"member_inactive\",\"ip\":\"" + clientIp + "\",\"fails\":" + failsNow + "}");
             throw new ZoneBusinessException(BusinessError.UNAUTHORIZED, "成员不存在或已停用");
         }
         loginGuard.clear(clientIp);
@@ -187,6 +202,33 @@ public class AdminAuthAppServiceImpl implements AdminAuthAppService {
 
     private void doRevokeAllSessions(Long adminUserId) {
         sessionTokenGateway.revokeAllForUser(String.valueOf(adminUserId));
+        var actor = com.zone.llmgateway.service.manager.ActorContextHolder.current();
+        emit(actor == null ? null : actor.memberId(),
+                actor == null ? "system" : actor.username(),
+                null, "session_revoked",
+                "{\"targetMemberId\":" + adminUserId + ",\"kind\":\"forced_reset\"}");
+    }
+
+    /** 认证事件统一发射口（fail-open：审计故障不影响认证结果；resourceType=auth，result 恒 OK）。 */
+    private void emitAuth(Long memberId, String actorName, String clientIp, String action, String summary) {
+        emit(memberId, actorName, clientIp, action, summary);
+    }
+
+    private void emit(Long memberId, String actorName, String clientIp, String action, String summary) {
+        try {
+            auditSink.record(new com.zone.llmgateway.domain.valueobject.AuditEntry(
+                    memberId, actorName,
+                    memberId == null && "system".equals(actorName)
+                            ? com.zone.llmgateway.domain.valueobject.AuditEntry.KIND_SYSTEM
+                            : com.zone.llmgateway.domain.valueobject.AuditEntry.KIND_MEMBER,
+                    action, "auth", "auth:" + actorName, summary,
+                    com.zone.llmgateway.domain.valueobject.AuditEntry.RESULT_OK,
+                    null, clientIp,
+                    com.zone.middleware.log.ZoneTraceContext.getTraceId(),
+                    com.zone.middleware.log.ZoneTraceContext.getReqId()));
+        } catch (RuntimeException ignored) {
+            // fail-open
+        }
     }
 
     /**

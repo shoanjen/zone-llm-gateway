@@ -20,6 +20,13 @@ interface AuditDetail extends AuditRow {
   summary: string; clientIp: string | null; reqId: string | null;
 }
 
+/** 批 4 US4：认证动作中文标签（列表/明细复用；未映射动作显示原名） */
+const ACTION_LABELS: Record<string, string> = {
+  login_success: '登录成功', login_fail: '登录失败', lockout_triggered: '触发锁定',
+  logout: '主动登出', session_revoked: '会话吊销（强制下线）',
+};
+const actionLabel = (a: string) => ACTION_LABELS[a] ?? a;
+
 const RESULT_META: Record<string, { color: string; label: string }> = {
   OK: { color: 'var(--success)', label: '成功' },
   FAIL: { color: 'var(--danger, #E11D48)', label: '失败' },
@@ -117,7 +124,8 @@ export default function Audit() {
                         </span>
                         : <span>{r.actorName}{r.code === null && r.actorMemberId != null ? '' : ''}</span>}
                     </td>
-                    <td className="mono" style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 11.5, whiteSpace: 'nowrap' }}>{r.action}</td>
+                    <td className="mono" style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 11.5, whiteSpace: 'nowrap' }}
+                      title={r.action}>{actionLabel(r.action)}</td>
                     <td style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
                       <span className="badge" style={{ borderColor: 'rgba(79,70,229,.4)', color: 'var(--primary)' }}>{r.resourceType}</span>
                       {r.resourceId && <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>{r.resourceId}</span>}
@@ -146,7 +154,7 @@ export default function Audit() {
         只增不改不删（合规台账）；敏感载荷双层掩码；审计故障不阻断业务（丢弃计数入监控快照 droppedAudits）；保留期默认 180 天自动清理。
       </div>
 
-      <Modal open={!!detail} title={`审计明细 · ${detail?.action ?? ''} #${detail?.id ?? ''}`} onCancel={() => setDetail(null)} footer={null} width={620}>
+      <Modal open={!!detail} title={`审计明细 · ${actionLabel(detail?.action ?? '')} #${detail?.id ?? ''}`} onCancel={() => setDetail(null)} footer={null} width={620}>
         <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: '8px 12px', fontSize: 12.5, marginBottom: 12 }}>
           <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>时间</span><span className="mono" style={{ wordBreak: 'break-all' }}>{fmtTime(detail?.createdAt ?? null)}</span>
           <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>操作者</span>

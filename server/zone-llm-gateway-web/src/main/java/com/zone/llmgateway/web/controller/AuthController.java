@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AdminAuthAppService authAppService;
+    private final com.zone.llmgateway.domain.gateway.AuditSink auditSink;
     private final com.zone.llmgateway.service.service.ActorQueryService actorQueryService;
     private final com.zone.llmgateway.service.service.IdentitySourceAdminService identitySourceAdminService;
 
@@ -74,7 +75,32 @@ public class AuthController {
     @PostMapping("/auth/logout")
     public ZoneResult<LogoutRes> logout(HttpServletRequest request) {
         String token = ZoneAuthTokenResolver.resolve(request);
-        return ZoneResult.ok(authAppService.logout(token));
+        LogoutRes res = ZoneResult.ok(authAppService.logout(token)).getData();
+        // 批 4 US4：主动登出事件（与强制重置 session_revoked/单端互斥 kicksOldSession 可区分）
+        try {
+            AdminSession session = com.zone.middleware.security.context.ZoneSecurityContext.currentUser(AdminSession.class);
+            String username = session == null ? "unknown" : session.username();
+            Long memberId = session == null ? null : safeParse(session.userId());
+            auditSink.record(new com.zone.llmgateway.domain.valueobject.AuditEntry(
+                    memberId, username, com.zone.llmgateway.domain.valueobject.AuditEntry.KIND_MEMBER,
+                    "logout", "auth", "auth:" + username,
+                    "{\"username\":\"" + username + "\",\"kind\":\"explicit_logout\"}",
+                    com.zone.llmgateway.domain.valueobject.AuditEntry.RESULT_OK, null,
+                    com.zone.middleware.common.util.ZoneIpUtils.getClientIp(request),
+                    com.zone.middleware.log.ZoneTraceContext.getTraceId(),
+                    com.zone.middleware.log.ZoneTraceContext.getReqId()));
+        } catch (RuntimeException ignored) {
+            // fail-open：审计不阻断登出
+        }
+        return ZoneResult.ok(res);
+    }
+
+    private static Long safeParse(String v) {
+        try {
+            return Long.valueOf(v);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**

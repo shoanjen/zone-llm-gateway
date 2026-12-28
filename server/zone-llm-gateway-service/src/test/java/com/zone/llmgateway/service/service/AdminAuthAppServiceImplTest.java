@@ -36,8 +36,10 @@ class AdminAuthAppServiceImplTest {
             mock(com.zone.llmgateway.domain.repository.LoginIdentityRepository.class);
     private final com.zone.llmgateway.domain.gateway.IdentityAuthProvider feishuProvider =
             mock(com.zone.llmgateway.domain.gateway.IdentityAuthProvider.class);
+    private final com.zone.llmgateway.domain.gateway.AuditSink auditSink =
+            mock(com.zone.llmgateway.domain.gateway.AuditSink.class);
     private final AdminAuthAppService service = new AdminAuthAppServiceImpl(memberRepository, loginGuard,
-            sessionTokenGateway, loginIdentityRepository, java.util.List.of(feishuProvider));
+            sessionTokenGateway, loginIdentityRepository, java.util.List.of(feishuProvider), auditSink);
 
     private Member activeAdmin() {
         Member m = new Member();

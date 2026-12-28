@@ -51,6 +51,8 @@ describe('Audit · 批4 操作审计页', () => {
     expect(document.querySelectorAll('i.fa-robot').length).toBeGreaterThan(0);
     // traceId 有值/无值两态
     expect(screen.getByText('t-20261226-3f21ab')).toBeInTheDocument();
+    // US4：认证动作中文标签
+    expect(screen.getByText('登录失败')).toBeInTheDocument();
   });
 
   it('click row opens detail with masked full summary', async () => {
