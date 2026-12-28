@@ -423,7 +423,7 @@ assert recs[0]['actorName'] == 'admin', recs[0]
 assert recs[0]['result'] == 'OK'
 print('审计分页命中 create_app（actor=admin/OK）✓')
 PYA1
-EKEY2=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" "{"appId":$AUDIT_APP_ID,"name":"audit-e2e-key"}" | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['key']['plaintext'])")
+EKEY2=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" "{\"appId\":$AUDIT_APP_ID,\"name\":\"audit-e2e-key\"}" | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['key']['plaintext'])")
 sleep 2
 signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"action":"issue_key"}' > /tmp/gw-e2e-audit-issue.json
 python3 - <<'PYA2'
