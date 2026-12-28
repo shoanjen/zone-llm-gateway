@@ -1,6 +1,7 @@
 package com.zone.llmgateway.service.service.impl;
 
 import com.zone.llmgateway.domain.entity.AuditRecord;
+import com.zone.llmgateway.common.config.GatewayProperties;
 import com.zone.llmgateway.domain.repository.AdminAuditRepository;
 import com.zone.llmgateway.domain.repository.AuditPageQuery;
 import com.zone.llmgateway.domain.repository.PageResult;
@@ -39,6 +40,7 @@ public class AuditQueryServiceImpl implements AuditQueryService {
     private static final long SIZE_CLAMP = 100;
 
     private final AdminAuditRepository auditRepository;
+    private final GatewayProperties props;
 
     @Override
     public PageRes<AuditRowRes> page(AuditPageReq req) {
@@ -93,6 +95,23 @@ public class AuditQueryServiceImpl implements AuditQueryService {
                         .append(csv(r.summaryBrief())).append('\n');
             }
             return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        });
+    }
+
+    @Override
+    public long purgeExpired() {
+        return guard("purgeExpired", () -> {
+            int days = Math.max(props.getAudit().getRetentionDays(), 7);   // 下限护栏：防误设 0 即清空
+            LocalDateTime cutoff = LocalDateTime.now().minusDays(days);
+            long total = 0;
+            long batch;
+            while ((batch = auditRepository.deleteOlderBatch(cutoff, 5000)) > 0) {
+                total += batch;
+            }
+            if (total > 0) {
+                ZoneLog.info("AuditQueryServiceImpl", "purgeExpired", "审计保留期清理完成：共 {} 条（保留 {} 天）", total, days);
+            }
+            return total;
         });
     }
 

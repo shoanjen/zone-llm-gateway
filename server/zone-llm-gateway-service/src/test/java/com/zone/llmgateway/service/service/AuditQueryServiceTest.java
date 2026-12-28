@@ -36,7 +36,8 @@ class AuditQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        svc = new com.zone.llmgateway.service.service.impl.AuditQueryServiceImpl(repository);
+        com.zone.llmgateway.common.config.GatewayProperties props = new com.zone.llmgateway.common.config.GatewayProperties();
+        svc = new com.zone.llmgateway.service.service.impl.AuditQueryServiceImpl(repository, props);
         when(repository.pageByFilter(any())).thenReturn(new PageResult<>(List.of(), 0));
     }
 
@@ -160,6 +161,43 @@ class AuditQueryServiceTest {
         when(repository.pageByFilter(any())).thenReturn(new PageResult<>(List.of(row(1L), row(2L), row(3L)), 3));
         List<com.zone.llmgateway.service.response.AuditRowRes> rows = svc.exportRows(new AuditPageReq());
         assertEquals(3, rows.size());
+    }
+
+    @Test
+    void purge_loopsBatchesUntilZero() {
+        com.zone.llmgateway.common.config.GatewayProperties props2 = new com.zone.llmgateway.common.config.GatewayProperties();
+        var svc2 = new com.zone.llmgateway.service.service.impl.AuditQueryServiceImpl(repository, props2);
+        when(repository.deleteOlderBatch(any(), org.mockito.ArgumentMatchers.eq(5000)))
+                .thenReturn(5000L, 5000L, 0L);
+        long n = svc2.purgeExpired();
+        assertEquals(10_000L, n);
+        verify(repository, org.mockito.Mockito.times(3)).deleteOlderBatch(any(), org.mockito.ArgumentMatchers.eq(5000));
+    }
+
+    @Test
+    void purge_retentionFloorPreventsZeroWipe() {
+        com.zone.llmgateway.common.config.GatewayProperties props2 = new com.zone.llmgateway.common.config.GatewayProperties();
+        props2.getAudit().setRetentionDays(0);   // 误设 0 → 护栏按 7 天
+        var svc2 = new com.zone.llmgateway.service.service.impl.AuditQueryServiceImpl(repository, props2);
+        when(repository.deleteOlderBatch(any(), org.mockito.ArgumentMatchers.eq(5000))).thenReturn(0L);
+        svc2.purgeExpired();
+        ArgumentCaptor<LocalDateTime> cap = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(repository).deleteOlderBatch(cap.capture(), org.mockito.ArgumentMatchers.eq(5000));
+        long days = java.time.Duration.between(cap.getValue(), LocalDateTime.now()).toHours() / 24;
+        assertTrue(days >= 6 && days <= 8, "cutoff 应为 now-7 天（护栏生效），实际 " + days);
+    }
+
+    @Test
+    void purge_freshRowsWithinRetention_untouchedByCutoff() {
+        com.zone.llmgateway.common.config.GatewayProperties props2 = new com.zone.llmgateway.common.config.GatewayProperties();
+        props2.getAudit().setRetentionDays(180);
+        var svc2 = new com.zone.llmgateway.service.service.impl.AuditQueryServiceImpl(repository, props2);
+        when(repository.deleteOlderBatch(any(), org.mockito.ArgumentMatchers.eq(5000))).thenReturn(0L);
+        svc2.purgeExpired();
+        ArgumentCaptor<LocalDateTime> cap = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(repository).deleteOlderBatch(cap.capture(), org.mockito.ArgumentMatchers.eq(5000));
+        assertTrue(java.time.Duration.between(cap.getValue(), LocalDateTime.now()).toDays() >= 179,
+                "180 天保留 → cutoff≈now-180d（窗口内的行不被触碰）");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.service.request.IdReq;
 import com.zone.llmgateway.service.request.TeamMemberRoleReq;
 import com.zone.llmgateway.service.request.TeamPageReq;
@@ -50,6 +51,7 @@ public class TeamController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/create")
+    @Audited(action = "create_team", resourceType = "team")
     public ZoneResult<TeamRes> create(@Valid @RequestBody TeamUpsertReq req) {
         return ZoneResult.ok(teamAdminService.create(req));
     }
@@ -61,6 +63,7 @@ public class TeamController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/update")
+    @Audited(action = "update_team", resourceType = "team")
     public ZoneResult<TeamRes> update(@Valid @RequestBody TeamUpsertReq req) {
         return ZoneResult.ok(teamAdminService.update(req));
     }
@@ -72,6 +75,7 @@ public class TeamController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/teams/delete")
+    @Audited(action = "delete_team", resourceType = "team")
     public ZoneResult<DeletedRes> delete(@Valid @RequestBody IdReq req) {
         return ZoneResult.ok(teamAdminService.delete(req));
     }
@@ -82,6 +86,7 @@ public class TeamController {
     @Operation(summary = "设置团队成员角色（TEAM_ADMIN/MEMBER）")
     @ZoneSignCheck(requireLogin = true)
     @PostMapping("/teams/set-member-role")
+    @Audited(action = "set_team_member_role", resourceType = "team")
     public ZoneResult<TeamRes> setMemberRole(@Valid @RequestBody TeamMemberRoleReq req) {
         return ZoneResult.ok(teamAdminService.setMemberRole(req));
     }

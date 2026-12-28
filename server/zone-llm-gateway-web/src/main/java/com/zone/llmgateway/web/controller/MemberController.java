@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.domain.valueobject.AdminSession;
 import com.zone.llmgateway.service.request.BindIdentityReq;
 import com.zone.llmgateway.service.request.ChangePasswordReq;
@@ -74,6 +75,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/create")
+    @Audited(action = "create_member", resourceType = "member")
     public ZoneResult<MemberRes> create(@Valid @RequestBody MemberUpsertReq req) {
         return ZoneResult.ok(memberAdminService.create(req));
     }
@@ -85,6 +87,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/update")
+    @Audited(action = "update_member", resourceType = "member")
     public ZoneResult<MemberRes> update(@Valid @RequestBody MemberUpsertReq req) {
         return ZoneResult.ok(memberAdminService.update(req));
     }
@@ -96,6 +99,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/status")
+    @Audited(action = "update_member_status", resourceType = "member")
     public ZoneResult<MemberRes> status(@Valid @RequestBody MemberStatusReq req) {
         return ZoneResult.ok(memberAdminService.status(req));
     }
@@ -107,6 +111,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN})
     @PostMapping("/members/teams")
+    @Audited(action = "update_member_teams", resourceType = "member")
     public ZoneResult<MemberRes> teams(@Valid @RequestBody MemberTeamsReq req) {
         return ZoneResult.ok(memberAdminService.teams(req));
     }
@@ -118,6 +123,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/transfer-keys")
+    @Audited(action = "transfer_keys", resourceType = "api_key")
     public ZoneResult<TransferKeysRes> transferKeys(@Valid @RequestBody TransferKeysReq req) {
         return ZoneResult.ok(memberAdminService.transferKeys(req));
     }
@@ -129,6 +135,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/reset-password")
+    @Audited(action = "reset_member_password", resourceType = "member")
     public ZoneResult<ResetPasswordRes> resetPassword(@Valid @RequestBody ResetPasswordReq req) {
         return ZoneResult.ok(memberAdminService.resetPassword(req));
     }
@@ -139,6 +146,7 @@ public class MemberController {
     @Operation(summary = "本人改密")
     @ZoneSignCheck(requireLogin = true)
     @PostMapping("/members/change-password")
+    @Audited(action = "change_password", resourceType = "member")
     public ZoneResult<ChangePasswordRes> changePassword(@Valid @RequestBody ChangePasswordReq req) {
         return ZoneResult.ok(memberAdminService.changePassword(selfMemberId(), req));
     }
@@ -150,6 +158,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/identities/bind")
+    @Audited(action = "bind_identity", resourceType = "member")
     public ZoneResult<MemberRes> bindIdentity(@Valid @RequestBody BindIdentityReq req) {
         return ZoneResult.ok(memberAdminService.bindIdentity(req.getMemberId(), req.getSource(),
                 req.getExternalId(), req.getDisplayName()));
@@ -162,6 +171,7 @@ public class MemberController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/members/identities/unbind")
+    @Audited(action = "unbind_identity", resourceType = "member")
     public ZoneResult<MemberRes> unbindIdentity(@Valid @RequestBody UnbindIdentityReq req) {
         return ZoneResult.ok(memberAdminService.unbindIdentity(req.getMemberId(), req.getIdentityId()));
     }

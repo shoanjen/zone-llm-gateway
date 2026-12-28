@@ -47,4 +47,12 @@ public interface AuditQueryService {
      * @throws com.zone.middleware.common.exception.ZoneBusinessException BIZ-4001 超护栏
      */
     byte[] exportCsv(AuditPageReq req);
+
+    /**
+     * 保留期清理（批 4 US3 T020，唯授权删除路径）：批删 created_at 早于 retentionDays 的条目
+     * （LIMIT 5000 循环至清空；retentionDays 下限 7 防误设 0 即清空）。
+     *
+     * @return 本轮清理总条数
+     */
+    long purgeExpired();
 }

@@ -12,6 +12,7 @@ import com.zone.llmgateway.service.response.PortalOverviewRes;
 import com.zone.llmgateway.service.response.PortalProjectRes;
 import com.zone.llmgateway.service.service.MemberAdminService;
 import com.zone.llmgateway.service.service.PortalAppService;
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.web.auth.RequireRole;
 import com.zone.middleware.common.error.BusinessError;
 import com.zone.middleware.common.exception.ZoneBusinessException;
@@ -106,6 +107,7 @@ public class PortalController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
     @PostMapping("/portal/keys/issue")
+    @Audited(action = "portal_issue_key", resourceType = "api_key")
     public ZoneResult<com.zone.llmgateway.service.response.IssueOutcomeRes> issue(@Valid @RequestBody KeyIssueReq req) {
         return ZoneResult.ok(portalAppService.issueKey(scope(), req));
     }
@@ -117,6 +119,7 @@ public class PortalController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
     @PostMapping("/portal/keys/status")
+    @Audited(action = "portal_update_key_status", resourceType = "api_key")
     public ZoneResult<ApiKeyRes> keyStatus(@Valid @RequestBody com.zone.llmgateway.service.request.KeyStatusReq req) {
         return ZoneResult.ok(portalAppService.keyStatus(scope(), req.getKeyId(), req.getStatus()));
     }
@@ -128,6 +131,7 @@ public class PortalController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN, RequireRole.TEAM_ADMIN, RequireRole.MEMBER})
     @PostMapping("/portal/keys/delete")
+    @Audited(action = "portal_delete_key", resourceType = "api_key")
     public ZoneResult<DeletedRes> keyDelete(@Valid @RequestBody com.zone.llmgateway.service.request.IdReq req) {
         return ZoneResult.ok(portalAppService.keyDelete(scope(), req.getId()));
     }

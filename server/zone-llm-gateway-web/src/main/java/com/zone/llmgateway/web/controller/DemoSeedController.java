@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.service.response.DemoSeedRes;
 import com.zone.llmgateway.service.service.DemoSeedAppService;
 import com.zone.middleware.common.result.ZoneResult;
@@ -28,6 +29,7 @@ public class DemoSeedController {
     /** 导入演示数据（幂等：demo- 前缀厂商已存在则跳过）。 */
     @Operation(summary = "导入演示数据（幂等：demo- 前缀厂商已存在则跳过）")
     @PostMapping("/demo/import")
+    @Audited(action = "import_demo", resourceType = "demo")
     public ZoneResult<DemoSeedRes> importDemo() {
         return ZoneResult.ok(new DemoSeedRes(demoSeedAppService.importDemo()));
     }

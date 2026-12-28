@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.service.request.BudgetPageReq;
 import com.zone.llmgateway.service.request.BudgetSaveReq;
 import com.zone.llmgateway.service.response.BudgetRowRes;
@@ -41,6 +42,7 @@ public class BudgetController {
     /** 保存预算：null 保持现值、-1 解限；硬停未设预算拒绝（BIZ-7008）；保存即失效快照。 */
     @Operation(summary = "保存预算：回显最新状态灯（批 3a）")
     @PostMapping("/budgets/save")
+    @Audited(action = "save_budget", resourceType = "budget")
     public ZoneResult<BudgetRowRes> save(@Valid @RequestBody BudgetSaveReq req) {
         return ZoneResult.ok(budgetAdminService.save(req));
     }

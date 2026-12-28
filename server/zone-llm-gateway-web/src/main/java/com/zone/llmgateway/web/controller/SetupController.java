@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.service.request.SetupAdminReq;
 import com.zone.llmgateway.service.request.SetupIdentitySourceReq;
 import com.zone.llmgateway.service.response.IdentitySourceRes;
@@ -49,6 +50,7 @@ public class SetupController {
      */
     @Operation(summary = "向导建超管（成功即登录）")
     @PostMapping("/setup/admin")
+    @Audited(action = "setup_admin", resourceType = "member")
     public ZoneResult<LoginRes> admin(@Valid @RequestBody SetupAdminReq req) {
         return ZoneResult.ok(setupAppService.admin(req));
     }
@@ -58,6 +60,7 @@ public class SetupController {
      */
     @Operation(summary = "向导配身份源（可选）")
     @PostMapping("/setup/identity-source")
+    @Audited(action = "setup_identity_source", resourceType = "identity_source")
     public ZoneResult<IdentitySourceRes> identitySource(@Valid @RequestBody SetupIdentitySourceReq req,
                                                         jakarta.servlet.http.HttpServletRequest request) {
         // 第二步窗口：第一步返回的 token 天然携带（平台管理员）——web 侧解析（落位表：parse 侧归 web）

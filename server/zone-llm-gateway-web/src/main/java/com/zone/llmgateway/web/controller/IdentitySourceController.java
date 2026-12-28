@@ -1,5 +1,6 @@
 package com.zone.llmgateway.web.controller;
 
+import com.zone.llmgateway.web.audit.Audited;
 import com.zone.llmgateway.service.request.IdentitySourceSaveReq;
 import com.zone.llmgateway.service.request.IdentitySourceStatusReq;
 import com.zone.llmgateway.service.response.IdentitySourceRes;
@@ -50,6 +51,7 @@ public class IdentitySourceController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/identity-sources/save")
+    @Audited(action = "save_identity_source", resourceType = "identity_source")
     public ZoneResult<IdentitySourceRes> save(@Valid @RequestBody IdentitySourceSaveReq req) {
         return ZoneResult.ok(identitySourceAdminService.save(req));
     }
@@ -61,6 +63,7 @@ public class IdentitySourceController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/identity-sources/status")
+    @Audited(action = "update_identity_source_status", resourceType = "identity_source")
     public ZoneResult<IdentitySourceRes> status(@Valid @RequestBody IdentitySourceStatusReq req) {
         return ZoneResult.ok(identitySourceAdminService.status(req));
     }
@@ -72,6 +75,7 @@ public class IdentitySourceController {
     @ZoneSignCheck(requireLogin = true)
     @RequireRole({RequireRole.PLATFORM_ADMIN})
     @PostMapping("/identity-sources/sync")
+    @Audited(action = "sync_identity_source", resourceType = "identity_source")
     public ZoneResult<com.zone.llmgateway.service.response.SyncRunRes> sync(
             @org.springframework.web.bind.annotation.RequestBody @jakarta.validation.Valid com.zone.llmgateway.service.request.IdentitySourceTestReq req) {
         return ZoneResult.ok(directorySyncService.sync(req.getType(), true));
