@@ -405,4 +405,59 @@ MYSQL_Q "UPDATE gw_app SET approval_key_issue=0, approval_quota_increase=0, mont
 MYSQL_Q "DELETE FROM gw_approval_request WHERE app_id=2"
 echo "审批闭环现场已恢复（门槛关/配额回滚/申请单清理）✓"
 
-echo "✅ E2E 全部通过（12 段）"
+# ============================================================
+# 13. 批 4 操作审计：管理写 → /audit/page 命中 → /audit/export.csv 全表秘密零出现
+# ============================================================
+echo "== 13. 操作审计（批 4）=="
+signed_admin POST /api/admin/v1/apps/create "$TOKEN" '{"appCode":"audit-e2e","name":"审计E2E应用","qpmLimit":30}' > /tmp/gw-e2e-audit-app.json
+AUDIT_APP_ID=$(python3 -c "import json;print(json.load(open('/tmp/gw-e2e-audit-app.json'))['data']['id'])")
+sleep 2
+signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"keyword":"audit-e2e"}' > /tmp/gw-e2e-audit-page.json
+python3 - <<'PYA1'
+import json
+d = json.load(open('/tmp/gw-e2e-audit-page.json'))
+assert d['success'], d
+recs = d['data']['records']
+assert recs and recs[0]['action'] == 'create_app', recs[:1]
+assert recs[0]['actorName'] == 'admin', recs[0]
+assert recs[0]['result'] == 'OK'
+print('审计分页命中 create_app（actor=admin/OK）✓')
+PYA1
+EKEY2=$(signed_admin POST /api/admin/v1/apps/keys/issue "$TOKEN" "{"appId":$AUDIT_APP_ID,"name":"audit-e2e-key"}" | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['key']['plaintext'])")
+sleep 2
+signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"action":"issue_key"}' > /tmp/gw-e2e-audit-issue.json
+python3 - <<'PYA2'
+import json
+d = json.load(open('/tmp/gw-e2e-audit-issue.json'))
+recs = d['data']['records']
+assert recs and recs[0]['action'] == 'issue_key', recs[:1]
+brief = json.dumps(recs[0], ensure_ascii=False)
+import re
+assert not re.search(r'sk-llm-[0-9a-f]{32}', brief), '列表摘要不得出现明文'
+print('签发审计行命中且摘要无明文 ✓')
+PYA2
+FROM_D=$(date -v-30d +%Y-%m-%d 2>/dev/null || date -d "30 days ago" +%Y-%m-%d); TO_D=$(date +%Y-%m-%d)
+signed_admin GET "/api/admin/v1/audit/export.csv?from=${FROM_D}&to=${TO_D}&page=1&size=100" "$TOKEN" - > /tmp/gw-e2e-audit.csv
+python3 - <<'PYA3'
+import re
+raw = open('/tmp/gw-e2e-audit.csv', 'rb').read().decode('utf-8-sig')
+assert raw.startswith('\ufeff时间'), 'CSV 应带 BOM 表头'
+assert not re.search(r'sk-llm-[0-9a-f]{32}', raw), 'CSV 全表不得出现明文密钥'
+assert '$2a$' not in raw, 'CSV 全表不得出现 bcrypt'
+assert 'audit-e2e' in raw, 'CSV 应含本轮写操作行'
+print('CSV 导出全表秘密零出现 ✓')
+PYA3
+signed_admin POST /api/admin/v1/apps/delete "$TOKEN" "{"id":$AUDIT_APP_ID}" > /tmp/gw-e2e-audit-del.json
+python3 -c "import json;d=json.load(open('/tmp/gw-e2e-audit-del.json'));assert d['success'],d"
+sleep 2
+signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"action":"delete_app","keyword":"audit-e2e"}' > /tmp/gw-e2e-audit-del2.json
+python3 - <<'PYA4'
+import json
+d = json.load(open('/tmp/gw-e2e-audit-del2.json'))
+recs = d['data']['records']
+assert recs and recs[0]['action'] == 'delete_app', recs[:1]
+print('删除审计行命中 ✓（台账闭环）')
+PYA4
+echo "操作审计现场已核（应用已删/审计行保留=只增台账）✓"
+
+echo "✅ E2E 全部通过（13 段）"

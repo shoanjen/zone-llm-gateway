@@ -2,6 +2,16 @@
 
 本文件格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化。
 
+## [Unreleased]
+
+### 新增（批 4 · 管理操作审计，specs/006-operation-audit）
+
+- **写操作全量台账**：`gw_admin_audit` 只增表（Flyway V6，DATETIME(3) 库时间、四索引）+ @Audited 切面自动捕获管理面全部写端点（含审批/门户/初始化，20 处存量补齐 + AuditCoverageTest 双向对账：写端点 100% 标注、只读白名单 36 条逐条理由零误入）；失败亦录（FAIL 带失败码）；敏感载荷双层掩码（字段名黑名单 + sk-llm-32hex/bcrypt/长密钥串值形态；`sk-xx…yy` 展示态保留）。
+- **认证安全事件**：登录成功/失败（IP 锁计数语义）/触发锁定/主动登出/强制下线（session_revoked `kind=forced_reset`，与单端互斥 `kicksOldSession` 可区分）显式发射，口令形态零出现。
+- **审计查询页**：控制台「操作审计」（PA/RO），筛选六控件 + 时间倒序 + 结果色标 + SYSTEM 徽标 + 明细弹层（掩码全文 + traceId 平台互查提示）+ CSV 导出（与页面同口径，5 万行护栏；GET 白名单 +1 `/audit/export.csv`，导出动作自身亦留痕）。
+- **保留期**：每日 03:30 自动批删（LIMIT 5000 循环），`llm-gateway.audit.retention-days`（默认 180，下限 7）；`enabled=false` 离线位（仅计数丢弃，监控快照 `droppedAudits` 观测）。
+- 错误码：无新增（复用 BIZ-4001/4004）。
+
 ## [1.2.0] - 2026-12-26
 
 ### 新增（批 3b · 准入与提额审批流，specs/005-approval-workflow）
