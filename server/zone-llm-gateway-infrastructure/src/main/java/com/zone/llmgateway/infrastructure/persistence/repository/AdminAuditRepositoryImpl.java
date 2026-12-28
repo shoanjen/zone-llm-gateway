@@ -36,6 +36,11 @@ public class AdminAuditRepositoryImpl implements AdminAuditRepository {
     }
 
     @Override
+    public AuditRecord findById(Long id) {
+        return id == null ? null : GwAdminAuditTranslator.toEntity(mapper.selectById(id));
+    }
+
+    @Override
     public PageResult<AuditRecord> pageByFilter(AuditPageQuery query) {
         LambdaQueryWrapper<GwAdminAuditDO> qw = new LambdaQueryWrapper<GwAdminAuditDO>()
                 .ge(query.from() != null, GwAdminAuditDO::getCreatedAt, query.from())
