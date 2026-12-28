@@ -451,7 +451,7 @@ PYA3
 signed_admin POST /api/admin/v1/apps/delete "$TOKEN" "{\"id\":$AUDIT_APP_ID}" > /tmp/gw-e2e-audit-del.json
 python3 -c "import json;d=json.load(open('/tmp/gw-e2e-audit-del.json'));assert d['success'],d"
 sleep 2
-signed_admin POST /api/admin/v1/audit/page "$TOKEN" '{"page":1,"size":10,"action":"delete_app","keyword":"audit-e2e"}' > /tmp/gw-e2e-audit-del2.json
+signed_admin POST /api/admin/v1/audit/page "$TOKEN" "{\"page\":1,\"size\":10,\"action\":\"delete_app\",\"resourceId\":$AUDIT_APP_ID}" > /tmp/gw-e2e-audit-del2.json
 python3 - <<'PYA4'
 import json
 d = json.load(open('/tmp/gw-e2e-audit-del2.json'))
