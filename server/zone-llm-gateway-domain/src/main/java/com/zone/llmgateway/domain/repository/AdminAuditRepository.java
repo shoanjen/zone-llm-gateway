@@ -19,6 +19,14 @@ public interface AdminAuditRepository {
     void batchInsert(List<AuditRecord> records);
 
     /**
+     * 按 id 查单条（明细全量）；不存在返回 null。
+     *
+     * @param id 审计行 id
+     * @return 行或 null
+     */
+    AuditRecord findById(Long id);
+
+    /**
      * 筛选分页（时间倒序 + id 次键稳定排序）。
      *
      * @param query 筛选参数（全可选）
